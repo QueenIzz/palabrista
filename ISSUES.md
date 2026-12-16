@@ -124,7 +124,17 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   level; Settings › Languages edits and removes languages. Adding words says when they start
   ("18 already waiting, so these start on Thursday") instead of "added to today's new cards".
   Stage colours now match the design system (Seen #D6EEF4, Recall #5FAFBF).
-- [ ] Words · [ ] Study and All cards · [ ] Review C · [ ] Diario · [ ] Library ·
+- [x] **Words** (sw v28), checked against the "Words: list + word" board. List on the left
+  (round search with icon, stage chips, Sort/From as inline text menus, rows with dot, word,
+  meaning, #rank, ↑ ↓ and Enter), the chosen word on the right (big title, pos · meaning · rank,
+  Study this word (a practice session of just that word) and Edit (a sheet), four stage tiles
+  with "You are here", the next step in rose, Forms (present and preterite, More tenses folds the
+  rest and the drill), Where you met it, Cards as chips that open the editor). Phones: the list,
+  and a word opens its own page with the same pieces stacked. Kept beyond the board, on purpose:
+  a Hear-it button by the title, "Look it up", I've used it / I already knew it, Note a mistake,
+  Delete; Mistakes show only when there are some. The map, holes and bands moved to Goals.
+  Content is now 1360px wide like the boards (was 1180).
+- [ ] Study and All cards · [ ] Review C · [ ] Diario · [ ] Library ·
   [ ] Settings, ? guide, Tips · [ ] Sign-in and first run.
 - [ ] Word list (step 3), then Common words and Goals.
 

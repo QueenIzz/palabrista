@@ -6,6 +6,7 @@ import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { LEVELS, SKILLS, LEVEL_INFO, VOCAB, CAN_DO, skillProgress, vocabLevel } from '../../model/cefr.js';
 import { addSheet } from './add.js';
+import { everydayCards } from './words.js';
 
 const builtinId = (langId, key) => `cefr-${langId}-${key.replace(/\./g, '-')}`;
 
@@ -67,6 +68,7 @@ export function goalsView(app, { lang: id }) {
       title: 'Goals', kicker: [l.name, ' · what you can do, and how it’s growing'], wide: true,
       body: h('div', { class: 'dash' },
         h('div', { class: 'stack' },
+          everydayCards(app, l),
           h('section', { class: 'card pad stack' },
             h('h2', null, 'Your own goals'),
             h('p', { class: 'small muted', style: { margin: 0 } }, 'What do you want to be able to do? Real things you care about beat any level.'),

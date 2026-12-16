@@ -222,7 +222,7 @@ export function markKnown(store, langId, lemma, now = Date.now()) {
 /**
  * Practice: cards picked by a filter, for a session that doesn't touch the schedule.
  * `f`: { src (source id), stage (1-4), kind, hardest (true: most forgotten / hardest first),
- * recent (days: words added in the last N days), limit }. Paused cards and known words stay out.
+ * recent (days: words added in the last N days), word (one lemma), limit }. Paused cards and known words stay out.
  */
 export function practiceCards(store, langId, f = {}, now = Date.now()) {
   const stage = stageMap(store, langId);
@@ -233,6 +233,7 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
   let list = cards(store, langId).filter((c) => {
     if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
     if (f.kind && c.kind !== f.kind) return false;
+    if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
     if (fromSrc && !fromSrc.has(c.wordKey)) return false;
     const lemma = c.wordKey?.split(':').slice(2).join(':');
     if (f.stage && (stage.get(lemma) ?? 1) !== Number(f.stage)) return false;

@@ -28,70 +28,35 @@ export function coverage(list, stageOf, minStage = 2) {
   return all ? known / all : 0;
 }
 
+const wideScreen = () => matchMedia('(min-width: 900px)').matches;
+
+/**
+ * Words: the list of her words (search, stages, sort, source) and, on a wide screen, the chosen
+ * word beside it. On a phone a word opens its own page. How much of everyday speech she knows
+ * (the map and the bands) lives on Goals.
+ */
 export function wordsView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
   const ws = q.words(store, id);
-  const stages = q.stageMap(store, id);
   const lem = q.lemmatizer(store, id);
-  const freqList = q.frequencyList(store, id);
-  const freq = freqList?.words || [];
-  const stageOfWord = (w) => stages.get(lem(w));
+  const freq = q.frequencyList(store, id)?.words || [];
   const unitName = l.signed ? 'signs' : 'words';
   const counts = q.stageCounts(store, id);
-  const filter = query.stage != null ? Number(query.stage) : null;
+  const filter = query.stage != null && query.stage !== '' ? Number(query.stage) : null;
   const search = query.q || '';
+  const wide = wideScreen();
 
-  let mapCard;
-  let headline;
-  let kicker = null;
-  if (freq.length) {
-    const knownCount = ws.filter((w) => w.stage >= 2).length;
-    kicker = `${knownCount.toLocaleString()} ${unitName} you know`;
-    if (l.signed) {
-      // ASL-LEX ranks by how often signers say they see a sign, not by counts: no coverage %.
-      const top1k = freq.slice(0, 1000);
-      const knownTop = top1k.filter((w) => (stageOfWord(w) ?? 0) >= 2).length;
-      headline = ['You know ', h('b', null, knownTop), ` of the ${top1k.length.toLocaleString()} most common signs.`];
-    } else {
-      const pct = Math.round(coverage(freq, stageOfWord) * 100);
-      headline = ['You know ', h('b', null, `≈${pct}%`), ' of the words in everyday ', l.name, '.'];
-    }
-    const stageAt = freq.map((w) => stageOfWord(w) ?? null);
-    const month = Date.now() - 30 * 864e5;
-    const filled = ws.filter((w) => w.stage >= 2 && !w.knownAt && (w.createdAt || 0) >= month).length;
-    // Words that already have cards are on their way: they aren't holes, even before they hold.
-    const carded = new Set(ws.filter((w) => w.cards?.length).map((w) => w.lemma));
-    const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2 && !carded.has(lem(w)));
-    mapCard = [
-      fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded),
-      h('div', { class: 'grid2' },
-        h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Filled in this month'), h('span', null, h('b', null, `+${filled}`), ` ${unitName}`)),
-        holes.length
-          ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes, lem) },
-            h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn or mark known →'))
-          : h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Holes up top'), h('span', null, 'None. The common ones are all yours.'))),
-      bandsCard(app, l, freq, stageAt, unitName, lem, carded),
-    ];
-  } else {
-    headline = [h('b', null, ws.length.toLocaleString()), ` ${unitName}, `, h('b', null, counts[4] + counts[5]), ' you use or know.'];
-    mapCard = h('section', { class: 'card pad stack' },
-      h('h2', null, `Your ${unitName}`),
-      ws.length ? h('div', { class: 'dots' }, [...ws].sort((a, b) => a.createdAt - b.createdAt).slice(-400).map((w) => h('button', { title: `${w.lemma} · ${STAGE[w.stage].name}`, style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` }, onclick: () => app.go(`#/l/${id}/word/${encodeURIComponent(w.lemma)}`) }))) : h('p', { class: 'muted', style: { margin: 0 } }, `No ${unitName} yet.`),
-      legend(),
-      !l.signed && h('p', { class: 'small muted', style: { margin: 0 } }, 'Import a frequency list (Import → Frequency list) to see how much of everyday ', l.name, ' you know, and what to learn next.'));
-  }
-
-  // The list: search, stage, source, sort, and as many as she wants (200 at a time).
-  const sort = query.sort || 'added';
+  const sort = query.sort || (freq.length ? 'freq' : 'added');
   const src = query.src || '';
-  const goList = (patch) => app.go(`#/l/${id}/words?${new URLSearchParams(Object.entries({ stage: filter ?? '', q: search, sort: sort === 'added' ? '' : sort, src, ...patch }).filter(([, v]) => v !== '' && v != null))}`);
+  const params = (patch) => new URLSearchParams(Object.entries({ stage: filter ?? '', q: search, sort: query.sort || '', src, w: query.w || '', ...patch }).filter(([, v]) => v !== '' && v != null));
+  const goList = (patch) => app.go(`#/l/${id}/words?${params({ w: '', ...patch })}`);
   const rank = new Map(freq.map((w, i) => [lem(w), i]));
   const fromSrc = src ? new Set(q.captures(store, id).filter((c) => c.sourceId === src).map((c) => c.lemma)) : null;
   const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
   const sorters = {
     added: (a, b) => b.createdAt - a.createdAt,
-    freq: (a, b) => (rank.get(a.lemma) ?? 1e9) - (rank.get(b.lemma) ?? 1e9),
+    freq: (a, b) => (rank.get(a.lemma) ?? 1e9) - (rank.get(b.lemma) ?? 1e9) || b.createdAt - a.createdAt,
     stage: (a, b) => b.stage - a.stage || b.createdAt - a.createdAt,
     due: (a, b) => nextDue(a) - nextDue(b),
     az: (a, b) => a.lemma.localeCompare(b.lemma, l.code || 'es'),
@@ -100,35 +65,84 @@ export function wordsView(app, { lang: id }, query) {
     .filter((w) => (filter == null || w.stage === filter) && (!fromSrc || fromSrc.has(w.lemma)) && (!search || w.lemma.includes(fold(search)) || (w.meaning || '').toLowerCase().includes(search.toLowerCase())))
     .sort(sorters[sort] || sorters.added);
   const list = matching.slice(0, Number(query.n) || 200);
-  const searchBox = input({ placeholder: `Search your ${unitName}`, value: search, type: 'search', onchange: (e) => goList({ q: e.target.value }) });
-  const sel = (opts, value, key, label) => h('select', { class: 'inp', 'aria-label': label, onchange: (e) => goList({ [key]: e.target.value }) }, opts.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+  const chosen = wide ? (list.find((w) => w.lemma === query.w) || ws.find((w) => w.lemma === query.w) || list[0]) : null;
+  const wordHref = (w) => (wide ? `#/l/${id}/words?${params({ w: w.lemma })}` : `#/l/${id}/word/${encodeURIComponent(w.lemma)}`);
+
+  const searchBox = input({ class: 'inp search', placeholder: `Search ${unitName} or meanings`, value: search, type: 'search', onchange: (e) => goList({ q: e.target.value }) });
+  const sel = (opts, value, key, label) => h('label', { class: 'mini-sel' }, h('span', null, label, ' '),
+    h('select', { 'aria-label': label, onchange: (e) => goList({ [key]: e.target.value }) }, opts.map(([v, t]) => h('option', { value: v, selected: v === value }, t))));
   const sources = q.sources(store, id);
-  const listTools = h('div', { class: 'filters' },
-    sel([['added', 'Newest first'], ...(freq.length ? [['freq', 'Most common first']] : []), ['stage', 'Furthest along'], ['due', 'Due soonest'], ['az', 'A–Z']], sort, 'sort', 'Sort'),
-    sources.length > 0 && sel([['', 'From anywhere'], ...sources.map((s) => [s.id, s.title])], src, 'src', 'Source'),
-    h('a', { class: 'btn-small', href: `#/l/${id}/cards` }, 'All cards →'));
+  const chips = [['', `All ${ws.length.toLocaleString()}`], ...STAGE.slice(1).map((st, i) => [String(i + 1), `${st.name} ${counts[i + 1].toLocaleString()}`]).filter(([k], i) => i < 4 || counts[5])];
+
+  const rows = list.map((w) => h('a', { class: `wrow${chosen && w.lemma === chosen.lemma ? ' on' : ''}`, href: wordHref(w), 'data-lemma': w.lemma },
+    h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
+    h('b', { class: 'wrow-w ellipsis' }, l.signed ? w.lemma.toUpperCase() : w.lemma),
+    h('span', { class: 'small muted grow ellipsis' }, w.meaning),
+    h('span', { class: 'tiny muted' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : '—')));
+
+  const listPane = h('section', { class: 'card pad stack words-list' },
+    searchBox,
+    h('div', { class: 'chips' }, chips.map(([k, label]) => h('button', { class: `chip-s${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
+    h('div', { class: 'row between wrap', style: { gap: '6px' } },
+      sel([...(freq.length ? [['freq', 'most common first']] : []), ['added', 'newest first'], ['stage', 'furthest along'], ['due', 'due soonest'], ['az', 'A–Z']], sort, 'sort', 'Sort:'),
+      sources.length > 0 && sel([['', 'any source'], ...sources.map((x) => [x.id, x.title])], src, 'src', 'From:')),
+    list.length ? h('div', { class: 'wrows' }, rows) : h('p', { class: 'muted small', style: { margin: 0 } }, ws.length ? 'Nothing matches.' : `No ${unitName} yet. Save some from your Library, or Add → A word or phrase.`),
+    matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) }),
+    wide && list.length > 1 && h('span', { class: 'tiny muted' }, '↑ ↓ to move · Enter to open'));
+
+  // ↑ ↓ move through the list on a wide screen.
+  const onKey = (e) => {
+    if (!wide || !chosen || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
+    const i = list.findIndex((w) => w.lemma === chosen.lemma);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const nx = list[i + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!nx) return;
+      e.preventDefault();
+      history.replaceState(null, '', `#/l/${id}/words?${params({ w: nx.lemma })}`);
+      app.rerender();
+    } else if (e.key === 'Enter') app.go(`#/l/${id}/word/${encodeURIComponent(chosen.lemma)}?full=1`);
+  };
+  addEventListener('keydown', onKey);
+  if (wide && chosen) requestAnimationFrame(() => document.querySelector('.wrow.on')?.scrollIntoView({ block: 'nearest' }));
 
   return {
     el: screen({
-      back: { href: `#/l/${id}`, label: 'Today' }, tag: `${l.name} · ${l.signed ? 'Signs' : 'Words'}`,
-      kicker,
-      title: h('span', { class: 'title m', style: { display: 'block' } }, headline),
+      kicker: wide ? null : [h('b', null, ws.length.toLocaleString()), ` ${unitName} · `, h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know'],
+      title: wide ? null : (l.signed ? 'Signs' : 'Words'),
       wide: true,
-      body: h('div', { class: 'split' },
-        h('div', { class: 'stack split-a' }, mapCard),
-        h('section', { class: 'card pad stack split-b' },
-          searchBox,
-          h('div', { class: 'seg' }, [['', 'All'], ...STAGE.slice(1).map((s, i) => [String(i + 1), `${s.name} ${counts[i + 1]}`]).filter(([k], i) => i < 4 || counts[5])].map(([k, label]) => h('button', { class: `segl${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
-          listTools,
-          list.length ? h('div', null, list.map((w) => h('a', { class: 'word-row', href: `#/l/${id}/word/${encodeURIComponent(w.lemma)}` },
-            h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
-            h('b', null, l.signed ? w.lemma.toUpperCase() : w.lemma),
-            h('span', { class: 'small muted grow ellipsis' }, w.meaning),
-            h('span', { class: 'tiny muted' }, STAGE[w.stage].name)))) : h('p', { class: 'muted small', style: { margin: 0 } }, 'Nothing matches.'),
-          matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) }))),
+      body: wide ? h('div', { class: 'words-split' }, listPane, chosen ? wordPane(app, l, chosen) : h('section', { class: 'card pad muted' }, `Pick a ${unitName.slice(0, -1)} on the left.`)) : listPane,
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
+    destroy: () => removeEventListener('keydown', onKey),
   };
+}
+
+/** How much of everyday speech she knows: the map of the list, holes up top, and the bands. On Goals. */
+export function everydayCards(app, l) {
+  const { store } = app;
+  const id = l.id;
+  const freqList = q.frequencyList(store, id);
+  const freq = freqList?.words || [];
+  if (!freq.length) return null;
+  const ws = q.words(store, id);
+  const stages = q.stageMap(store, id);
+  const lem = q.lemmatizer(store, id);
+  const unitName = l.signed ? 'signs' : 'words';
+  const stageAt = freq.map((w) => stages.get(lem(w)) ?? null);
+  const month = Date.now() - 30 * 864e5;
+  const filled = ws.filter((w) => w.stage >= 2 && !w.knownAt && (w.createdAt || 0) >= month).length;
+  const carded = new Set(ws.filter((w) => w.cards?.length).map((w) => w.lemma));
+  const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2 && !carded.has(lem(w)));
+  return [
+    fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded),
+    h('div', { class: 'grid2' },
+      h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Filled in this month'), h('span', null, h('b', null, `+${filled}`), ` ${unitName}`)),
+      holes.length
+        ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes, lem) },
+          h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn or mark known →'))
+        : h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Holes up top'), h('span', null, 'None. The common ones are all yours.'))),
+    bandsCard(app, l, freq, stageAt, unitName, lem, carded),
+  ];
 }
 
 const EMPTY = '#EEF3F5';
@@ -337,91 +351,119 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
 
 /* ── Word page ────────────────────────────────────────────────────────────────────────────── */
 
-export function wordView(app, { lang: id, lemma: raw }) {
+export function wordView(app, { lang: id, lemma: raw }, query = {}) {
   const { store } = app;
   const l = q.lang(store, id);
   const lemma = fold(raw);
-  const key = `word:${id}:${lemma}`;
   const w = q.words(store, id).find((x) => x.lemma === lemma);
   if (!w) {
     return {
       el: screen({
-        back: { href: `#/l/${id}/words`, label: 'Words' }, tag: l.name, title: lemma,
+        back: { href: `#/l/${id}/words`, label: 'Words' }, title: lemma,
         body: h('section', { class: 'card pad stack' }, h('p', { style: { margin: 0 } }, 'Not in your words yet.'),
           h('div', { class: 'row wrap' }, smallButton('Add it', { class: 'btn-small solid', href: `#/l/${id}/word-new?w=${encodeURIComponent(lemma)}` }), smallButton('I know it', { onclick: () => q.markKnown(store, id, lemma) }))),
       }),
     };
   }
+  // On a wide screen a word shows beside the list.
+  if (wideScreen() && !query.full) {
+    history.replaceState(null, '', `#/l/${id}/words?w=${encodeURIComponent(lemma)}`);
+    return wordsView(app, { lang: id }, { w: lemma });
+  }
+  return {
+    el: screen({
+      back: { href: `#/l/${id}/words`, label: 'Words' },
+      wide: true,
+      body: wordPane(app, l, w),
+    }),
+  };
+}
+
+/** Edit a word's meaning, kind and notes. */
+function editWordSheet(app, l, w) {
+  const meaning = input({ value: w.meaning || '', placeholder: 'meaning' });
+  const pos = input({ value: w.pos || '', placeholder: 'noun, f. · verb, -ar…' });
+  const notes = textarea({ value: w.notes || '', placeholder: 'Notes: register, where it is used, a mnemonic…', style: { minHeight: '90px' } });
+  const s = sheet(h('div', { class: 'stack' },
+    h('div', { class: 'sheet-head' }, h('h2', null, l.signed ? w.lemma.toUpperCase() : w.lemma), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    field('Meaning', meaning), field('Kind of word', pos), field('Notes', notes),
+    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), notes: notes.value })); s.close(); } })), { label: 'Edit word' });
+}
+
+/** One word, whole: its stages and next step, forms, where she met it, its cards. */
+function wordPane(app, l, w) {
+  const { store } = app;
+  const id = l.id;
+  const lemma = w.lemma;
+  const key = `word:${id}:${lemma}`;
   const caps = q.captures(store, id).filter((c) => c.lemma === lemma).sort((a, b) => a.createdAt - b.createdAt);
   const lem = q.lemmatizer(store, id);
   const used = q.entries(store, id).filter((e) => lemmasIn(e.text || '', lem).has(lemma));
   const save = (patch) => store.update(key, (x) => ({ ...x, ...patch }));
-  const meaning = input({ value: w.meaning || '', placeholder: 'meaning', onchange: (e) => save({ meaning: e.target.value.trim() }) });
-  const pos = input({ value: w.pos || '', placeholder: 'noun, f. · verb, -ar…', onchange: (e) => save({ pos: e.target.value.trim() }) });
-  const notes = textarea({ value: w.notes || '', placeholder: 'Notes: register, where it is used, a mnemonic…', style: { minHeight: '70px' }, onchange: (e) => save({ notes: e.target.value }) });
-
+  const freq = q.frequencyList(store, id)?.words || [];
+  const rankI = freq.findIndex((x) => lem(x) === lemma);
   const known = w.stage === 5;
-  const tiles = h('div', { class: 'grid2', style: { gap: '8px' } }, STAGE.slice(1, 5).map((s, i) => {
+
+  const tiles = h('div', { class: 'stage-tiles' }, STAGE.slice(1, 5).map((st, i) => {
     const k = i + 1;
-    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? 'Recognition card holding' : k === 3 ? 'Recall card holding' : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : 'Use it in your diario';
-    return h('div', { style: { borderRadius: '14px', padding: '10px 12px', background: k <= w.stage ? s.bg : 'var(--soft)', color: k === 4 && w.stage >= 4 ? '#fff' : 'var(--ink)' } },
-      h('div', { style: { fontWeight: k === w.stage ? 800 : 500 } }, s.name), h('div', { class: 'tiny', style: { opacity: 0.85 } }, why));
+    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recognition holding' : 'Next step') : k === 3 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recall holding' : k === w.stage + 1 ? 'Next step' : 'Later') : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : 'Write it in your diario';
+    return h('div', { class: `stile${k < w.stage ? ' past' : ''}${k === w.stage ? ' now' : ''}`, style: k <= w.stage ? { background: st.bg, color: k === 4 ? '#fff' : 'var(--ink)' } : null },
+      h('b', null, st.name), h('span', { class: 'tiny' }, k === w.stage && k !== 2 && k !== 3 ? 'You are here' : why));
   }));
 
-  const cardsList = w.cards.map((c) => h('div', { class: 'word-row' },
-    h('b', { style: { flex: 'none' } }, KIND_NAME[c.kind] || c.kind),
-    h('span', { class: 'small muted grow' }, cardWhen(c), c.fsrs.reps ? ` · ${c.fsrs.reps} reviews` : '', c.front || c.back ? ' · edited' : ''),
-    smallButton('Edit', { class: 'btn-small plain', onclick: () => editCard(app, c) }),
-    smallButton(c.suspended ? 'Resume' : 'Pause', { class: 'btn-small plain', onclick: () => store.put(`card:${c.id}`, { ...c, suspended: !c.suspended }) }),
-    h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete card', onclick: () => store.remove(`card:${c.id}`) }, icon('trash', 14))));
+  // Each card a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
+  const cardsList = h('div', { class: 'kind-chips' }, w.cards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit this card', onclick: () => editCard(app, c) },
+    h('b', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
+    h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
   const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !w.cards.some((c) => c.kind === k));
+  const practice = w.cards.some((c) => !c.suspended) && `#/review?${new URLSearchParams({ lang: id, practice: '1', word: lemma, limit: '20' })}`;
 
-  return {
-    el: screen({
-      back: { href: `#/l/${id}/words`, label: 'Words' }, tag: l.name,
-      title: l.signed ? w.lemma.toUpperCase() : w.lemma,
-      body: [
-        h('section', { class: 'card pad stack' },
-          h('div', { class: 'grid2', style: { gap: '8px' } }, field('Meaning', meaning), field('Kind of word', pos)),
-          h('div', { class: 'row', style: { gap: '10px' } },
-            speakButton(w.lemma, l, 'Hear it'),
-            h('a', { href: lookupUrl(l, w.lemma), target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'Look it up ↗')),
-          notes),
+  const met = caps.length > 0 && h('div', { class: 'stack s' }, h('h2', null, `Where you met it · ${caps.length}`),
+    caps.map((c) => {
+      const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
+      return h('div', { class: 'ctx' },
+        c.sentence ? h('i', null, '“', marked(c.sentence, c.span), '”') : h('span', null, c.text),
+        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => confirm('Delete this sentence? Cards made from it go too.') && (store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)), store.remove(`capture:${c.id}`)) }, 'delete')]));
+    }));
+
+  return h('section', { class: 'card pad stack word-pane' },
+    h('div', { class: 'wp-head' },
+      h('div', { class: 'stack', style: { gap: '2px', minWidth: 0 } },
+        h('div', { class: 'row', style: { gap: '10px' } }, h('h1', { class: 'wp-title' }, l.signed ? lemma.toUpperCase() : lemma), speakButton(lemma, l, 'Hear it')),
+        h('span', { class: 'muted' }, [w.pos, w.meaning || h('i', null, 'no meaning yet'), rankI >= 0 && `#${(rankI + 1).toLocaleString()}`].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))),
+      h('div', { class: 'row', style: { gap: '8px', flex: 'none' } },
+        practice && h('a', { class: 'btn-outline', href: practice }, 'Study this word'),
+        h('button', { class: 'btn-outline', onclick: () => editWordSheet(app, l, w) }, 'Edit'))),
+    w.notes && h('p', { class: 'small', style: { margin: 0, whiteSpace: 'pre-wrap' } }, w.notes),
+    known
+      ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
+      : [tiles, nextStep(app, l, w)],
+    h('div', { class: 'wp-cols' },
+      h('div', { class: 'stack' },
+        verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean), { compact: true }),
         claudeCard(l, w, save),
-        h('section', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', null, 'Progress'), known && h('span', { class: 'pill dark' }, 'Known before Palabrista')),
-          known ? h('p', { class: 'small muted', style: { margin: 0 } }, 'You marked this one as known, so it stays out of review and your Library to-dos. It still counts toward how much you know.') : tiles,
-          !known && nextStep(app, l, w),
-          h('div', { class: 'row wrap' },
-            !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
-            !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
-            known && smallButton('Learn it after all', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, knownAt: null }) }),
-            !known && w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }))),
-        verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean)),
-        !l.signed && wordMistakes(app, l, lemma),
-        caps.length > 0 && h('section', { class: 'card pad stack' }, h('h2', null, `Where you met it · ${caps.length}`),
-          caps.map((c) => {
-            const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
-            return h('div', { class: 'ctx' },
-              c.sentence ? h('span', null, marked(c.sentence, c.span)) : h('span', null, c.text),
-              h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'from your phone' : 'quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '']),
-              h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', color: 'var(--muted)' }, onclick: () => confirm('Delete this sentence? Cards made from it go too.') && (store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)), store.remove(`capture:${c.id}`)) }, 'delete'));
-          })),
-        h('section', { class: 'card pad stack' }, h('h2', null, 'Cards'),
-          w.cards.length ? h('div', null, cardsList) : h('p', { class: 'muted small', style: { margin: 0 } }, 'No cards yet.'),
-          missing.length > 0 && h('div', { class: 'row wrap' }, missing.map((k) => smallButton(`+ ${k.includes('recognize') ? (l.signed ? 'Sign → meaning' : 'Word → meaning') : l.signed ? 'Meaning → sign' : 'Meaning → word'}`, { onclick: () => q.addWordCards(store, id, lemma, [k]) })))),
-        h('button', {
-          class: 'btn-link small', style: { alignSelf: 'center', color: 'var(--muted)' },
-          onclick: () => {
-            if (!confirm(`Delete “${lemma}”, its ${plural(w.cards.length, 'card')} and ${plural(caps.length, 'saved sentence')}?`)) return;
-            w.cards.forEach((c) => store.remove(`card:${c.id}`));
-            caps.forEach((c) => store.remove(`capture:${c.id}`));
-            store.remove(key);
-            app.go(`#/l/${id}/words`);
-          },
-        }, 'Delete this word'),
-      ],
-    }),
-  };
+        !l.signed && store.list('mistake:').some((m) => m.lang === id && m.lemma === lemma) && wordMistakes(app, l, lemma)),
+      h('div', { class: 'stack' },
+        met,
+        h('div', { class: 'stack s' }, h('h2', null, `Cards · ${w.cards.length}`),
+          w.cards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'No cards yet.'),
+          missing.length > 0 && h('div', { class: 'row wrap' }, missing.map((k) => smallButton(`+ ${k.includes('recognize') ? (l.signed ? 'Sign → meaning' : 'Word → meaning') : l.signed ? 'Meaning → sign' : 'Meaning → word'}`, { onclick: () => q.addWordCards(store, id, lemma, [k]) })))))),
+    h('div', { class: 'row wrap', style: { gap: '8px' } },
+      h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ↗'),
+      !l.signed && smallButton('Note a mistake', { class: 'btn-small plain', onclick: () => import('./mistakes.js').then((m) => m.mistakeSheet(app, l, null, { lemma })) }),
+      !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
+      !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
+      !known && w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
+      h('button', {
+        class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
+        onclick: () => {
+          if (!confirm(`Delete “${lemma}”, its ${plural(w.cards.length, 'card')} and ${plural(caps.length, 'saved sentence')}?`)) return;
+          w.cards.forEach((c) => store.remove(`card:${c.id}`));
+          caps.forEach((c) => store.remove(`capture:${c.id}`));
+          store.remove(key);
+          app.go(`#/l/${id}/words`);
+        },
+      }, 'Delete this word')));
 }
 
 /** What Claude filled in through the connector: example sentences, grammar notes, a picture. */

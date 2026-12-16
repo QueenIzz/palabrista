@@ -69,7 +69,7 @@ export function tenseToggles(app, l) {
 }
 
 /** The table on a verb's page. `met`: forms she saved (highlighted). */
-export function verbSection(app, l, w, met = []) {
+export function verbSection(app, l, w, met = [], { compact = false } = {}) {
   const t = verbTable(l, w.lemma, w.pos);
   if (!t) return null;
   const metSet = new Set(met.map((m) => fold(m)));
@@ -78,11 +78,22 @@ export function verbSection(app, l, w, met = []) {
   const block = (tenses) => h('table', { class: 'conj' },
     h('thead', null, h('tr', null, h('th'), tenses.map((k) => h('th', null, TENSES[k], h('span', { class: 'tiny muted' }, ` ${TENSE_ES[k]}`))))),
     h('tbody', null, PERSONS.map((p, i) => h('tr', null, h('th', { class: 'tiny muted' }, p), tenses.map((k) => cell(k, i))))));
+  const drill = [
+    h('span', { class: 'small muted' }, 'Drill these tenses with Conjugation cards for all your verbs:'),
+    tenseToggles(app, l),
+    h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Worked out by rule, so a rare verb can come out wrong. No vosotros.'),
+  ];
+  if (compact) {
+    // The word page: present and preterite, the rest (and the drill) one tap away.
+    return h('section', { class: 'card pad stack s' },
+      h('h2', null, 'Forms · present and preterite'),
+      h('div', { class: 'conj-wrap' }, block(['pres', 'pret'])),
+      h('span', { class: 'tiny muted' }, metSet.size > 0 ? [h('span', { class: 'met-key' }, 'Highlighted'), ': forms you met · '] : '', 'gerund ', h('b', null, t.ger), ' · participle ', h('b', null, t.part)),
+      h('details', { class: 'conj-more' }, h('summary', null, 'More tenses ▾'), h('div', { class: 'stack s' }, h('div', { class: 'conj-wrap' }, block(['impf', 'fut']), block(['cond', 'subj'])), drill)));
+  }
   return h('section', { class: 'card pad stack' },
     h('div', { class: 'row between wrap' }, h('h2', null, 'Conjugation'), h('span', { class: 'small muted' }, 'gerund ', h('b', null, t.ger), ' · participle ', h('b', null, t.part))),
     metSet.size > 0 && h('p', { class: 'small muted', style: { margin: 0 } }, h('span', { class: 'met-key' }, 'Highlighted'), ': forms you met.'),
     h('div', { class: 'conj-wrap' }, block(['pres', 'pret', 'impf']), block(['fut', 'cond', 'subj'])),
-    h('span', { class: 'small muted' }, 'Drill these tenses with Conjugation cards for all your verbs:'),
-    tenseToggles(app, l),
-    h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Worked out by rule, so a rare verb can come out wrong. No vosotros.'));
+    ...drill);
 }
