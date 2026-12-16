@@ -293,7 +293,8 @@ export function reviewView(app, params, query) {
     } else if (shown && ['1', '2', '3', '4'].includes(e.key)) {
       root.querySelectorAll('.grade')[Number(e.key) - 1]?.click();
     } else if ((e.key === 'z' || e.key === 'Z') && undo) {
-      undoLast();
+      undoLast();    } else if (e.key === 'h' || e.key === 'H') {
+      root.querySelector('.rprompt .with-speak button, .rpanel .with-speak button')?.click(); // hear it
     }
   };
   document.addEventListener('keydown', onKey);

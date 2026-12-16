@@ -3,6 +3,7 @@
 import { h, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { addLangSheet } from './home.js';
+import { openHelp } from './help.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
 
 export function syncBadge(app) {
@@ -23,7 +24,8 @@ function randomToken() {
   return 'pal_' + btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c]);
 }
 
-const SECTIONS = [['you', 'You and your study'], ['account', 'Account and sync'], ['languages', 'Languages'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['backup', 'Backup']];
+const SECTIONS = [['you', 'You'], ['languages', 'Languages'], ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
+const stepRow = (n, text, action) => h('div', { class: 'set-step' }, h('span', { class: 'help-n s' }, n), h('span', { class: 'grow' }, text), action);
 
 export function settingsView(app, params, query) {
   const { store, cloud } = app;
@@ -76,35 +78,42 @@ export function settingsView(app, params, query) {
   // capture token
   const tokenOut = h('div', { class: 'stack s' });
   const how = (title, ...body) => h('div', { class: 'how' }, h('b', null, title), ...body);
-  const tokenCard = h('section', { class: 'card pad stack', id: 'set-capture' },
-    h('h2', null, 'Save words from anywhere'),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'Words you save outside Palabrista land in your Inbox, with their sentence and a link back.'),
-    how('In Chrome or Brave', h('span', { class: 'small muted' }, 'The browser extension: highlight a word on any page to save it, or press Alt Shift P on a video to pick a word from the caption line. '), h('a', { class: 'small', href: 'https://github.com/QueenIzz/palabrista/blob/main/extension/README.md', target: '_blank', rel: 'noopener' }, 'How to install it ↗')),
-    how('On iPhone', h('span', { class: 'small muted' }, 'A Share-sheet Shortcut: share a page or selected text to Palabrista. '), h('a', { class: 'small', href: 'https://github.com/QueenIzz/palabrista/blob/main/docs/IOS-SHORTCUT.md', target: '_blank', rel: 'noopener' }, 'How to set it up ↗')),
-    how('Both need a capture token', h('span', { class: 'small muted' }, 'It lets them save to your account without signing in. Making a new one turns off the old one.')),
-    user ? smallButton('Make a capture token', {
-      onclick: async () => {
-        const token = randomToken();
-        try {
-          await cloud.client.upsertOwn('palabrista_capture_tokens', { user_id: user.id, token_hash: await sha256hex(token), created_at: new Date().toISOString() }, 'user_id');
-        } catch (e) {
-          tokenOut.replaceChildren(h('p', { class: 'small' }, `Couldn't save it: ${e.message}`));
-          return;
-        }
-        tokenOut.replaceChildren(
-          h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Paste it into the extension and the Shortcut.'),
-          h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, token),
-          h('div', { class: 'row wrap' },
-            smallButton('Copy token', { onclick: async () => toast((await copyText(token)) ? 'Copied.' : 'Copy it by hand.') }),
-            smallButton('Copy Shortcut settings', { onclick: async () => toast((await copyText(shortcutSettings(token, q.langs(store)))) ? 'Copied: paste into Notes, then follow docs/IOS-SHORTCUT.md.' : 'Copy failed.') })));
-      },
-    }) : h('p', { class: 'small', style: { margin: 0 } }, 'Sign in first.'),
+  const makeToken = async () => {
+    const token = randomToken();
+    try {
+      await cloud.client.upsertOwn('palabrista_capture_tokens', { user_id: user.id, token_hash: await sha256hex(token), created_at: new Date().toISOString() }, 'user_id');
+    } catch (e) {
+      tokenOut.replaceChildren(h('p', { class: 'small' }, `Couldn't save it: ${e.message}`));
+      return;
+    }
+    tokenOut.replaceChildren(
+      h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Paste it into the extension and the Shortcut.'),
+      h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, token),
+      h('div', { class: 'row wrap' },
+        smallButton('Copy token', { onclick: async () => toast((await copyText(token)) ? 'Copied.' : 'Copy it by hand.') }),
+        smallButton('Copy Shortcut settings', { onclick: async () => toast((await copyText(shortcutSettings(token, q.langs(store)))) ? 'Copied: paste it when the Shortcut asks.' : 'Copy failed.') })));
+  };
+  const tokenCard = h('section', { class: 'card pad stack set-card', id: 'set-capture' },
+    h('div', null, h('h2', null, 'Save words from anywhere'), h('p', { class: 'small muted', style: { margin: '4px 0 0' } }, 'Words you save outside the app land in your inbox, with their sentence and a link back.')),
+    h('h3', null, 'Browser extension (Chrome, Brave)'),
+    h('div', { class: 'set-steps' },
+      stepRow('1', 'Download Palabrista and unzip it: the extension is the “extension” folder', h('a', { class: 'btn-small', href: 'https://github.com/QueenIzz/palabrista/archive/refs/heads/main.zip' }, 'Download ↓')),
+      stepRow('2', ['Open ', h('code', { class: 'kbd-code' }, 'chrome://extensions'), ', turn on Developer mode, click Load unpacked, pick the folder'], null),
+      stepRow('3', 'Paste your capture token into the extension once (step below)', null)),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Then highlight any word to save it, or press ', h('b', { style: { color: 'var(--ink)' } }, 'Alt Shift P'), ' on a video to pick a word from the caption line. ', h('a', { href: 'https://github.com/QueenIzz/palabrista/blob/main/extension/README.md', target: '_blank', rel: 'noopener' }, 'More help ↗')),
+    h('h3', null, 'iPhone Share sheet'),
+    h('div', { class: 'set-steps' },
+      stepRow('1', 'Get the Palabrista Shortcut', h('a', { class: 'btn-small', href: 'https://github.com/QueenIzz/palabrista/blob/main/docs/IOS-SHORTCUT.md', target: '_blank', rel: 'noopener' }, 'Open the guide →')),
+      stepRow('2', 'Paste its settings when the Shortcut asks (they hold your capture token)', null)),
+    h('div', { class: 'set-token' },
+      h('span', { class: 'grow' }, h('b', null, 'Capture token'), h('span', { class: 'small muted' }, ' · lets the extension and the Shortcut save to your account without signing in. A new one turns off the old one.')),
+      user ? smallButton('Make a new one', { onclick: makeToken }) : h('span', { class: 'small' }, 'Sign in first.')),
     tokenOut);
 
   // Claude connector: a private link for the Claude app (supabase/functions/palabrista-mcp)
   const linkOut = h('div', { class: 'stack s' });
   const KEYS = 'palabrista_connector_keys';
-  const claudeCard = h('section', { class: 'card pad stack', id: 'set-ai' },
+  const claudeCard = h('section', { class: 'card pad stack set-card', id: 'set-ai' },
     h('h2', null, 'AI assistant connector'),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Lets an AI assistant that supports custom connectors (MCP), such as Claude, fill your words with example sentences, grammar notes and pictures, and fix words filed under the wrong base word. Add the link where your assistant adds custom connectors (in Claude: Settings → Connectors → Add custom connector). Making a new link turns off the old one.'),
     user ? h('div', { class: 'row wrap' },
@@ -142,41 +151,51 @@ export function settingsView(app, params, query) {
     linkOut);
 
   // backup
-  const backup = h('section', { class: 'card pad stack', id: 'set-backup' },
+  const backup = h('section', { class: 'card pad stack set-card', id: 'set-backup' },
     h('h2', null, 'Backup'),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Everything as one file, for safe keeping. Restoring adds what is missing and keeps newer edits.'),
     h('div', { class: 'row wrap' },
       smallButton('Download backup', { onclick: () => downloadBackup(store) }),
       h('label', { class: 'btn-small' }, 'Restore from file', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => restoreBackup(store, e.target.files[0]) }))));
 
-  if (query.s) setTimeout(() => document.getElementById(`set-${query.s}`)?.scrollIntoView({ block: 'start' }), 50);
+  const synced = user && cloud.status?.state !== 'error';
+  const cards = {
+    you: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'You'), field('Name', name)),
+    study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
+      field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
+      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in and Conjugation cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
+    account: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Account & sync'), account),
+    languages: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Languages'),
+      q.langs(store).map((l) => h('div', { class: 'row between lang-row' },
+        h('span', null, h('b', null, l.name), l.goal ? h('span', { class: 'small muted' }, ` · ${l.goal}`) : ''),
+        h('span', { class: 'row', style: { gap: '6px' } },
+          smallButton('Edit', { onclick: () => addLangSheet(app, l) }),
+          h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: () => {
+            if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
+            store.remove(`lang:${l.id}`);
+            toast(`${l.name} removed.`);
+          } }, 'Remove')))),
+      h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
+    capture: tokenCard,
+    ai: claudeCard,
+    backup,
+    help: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Help'),
+      h('div', { class: 'row wrap' }, smallButton('How Palabrista works', { onclick: () => openHelp(0) }), smallButton('Shortcuts and tips', { onclick: () => openHelp('tips') })),
+      h('p', { class: 'small muted', style: { margin: 0 } }, 'Something not working, or an idea? Tell Claude in your next session: everything is tracked in ISSUES.md.'),
+      h('p', { class: 'tiny muted', style: { margin: 0 } }, `Device ${store.meta.deviceId}`)),
+  };
+  const wide = matchMedia('(min-width: 900px)').matches;
+  const chosen = cards[query.s] ? query.s : wide ? 'you' : null;
+  const badge = (sid) => (sid === 'languages' ? h('span', { class: 'muted' }, q.langs(store).length) : sid === 'account' && synced ? h('span', { class: 'sync-ok', title: 'Synced' }, '☁✓') : null);
+  const nav = h('nav', { class: 'set-nav card', 'aria-label': 'Settings sections' }, SECTIONS.map(([sid, label]) => h('a', { class: `set-link${chosen === sid ? ' on' : ''}`, href: `#/settings?s=${sid}` }, h('span', { class: 'grow' }, label), badge(sid), !wide && h('span', { class: 'muted' }, '›'))));
+  if (!wide && chosen) {
+    return { el: screen({ back: { href: '#/settings', label: 'Settings' }, title: SECTIONS.find(([k]) => k === chosen)[1], body: h('div', { class: 'set-detail' }, cards[chosen]) }) };
+  }
   return {
     el: screen({
-      back: { href: '#/', label: q.langs(store).length ? 'Today' : 'Languages' }, title: 'Settings', wide: true,
-      body: h('div', { class: 'settings' },
-        h('nav', { class: 'set-nav', 'aria-label': 'Settings sections' }, SECTIONS.map(([sid, label]) => h('button', { class: `set-link${query.s === sid ? ' on' : ''}`, onclick: (e) => {
-          e.currentTarget.parentNode.querySelectorAll('.set-link').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
-          document.getElementById(`set-${sid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } }, label))),
-        h('div', { class: 'stack set-body' },
-          h('section', { class: 'card pad stack', id: 'set-you' }, h('h2', null, 'You and your study'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
-            h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in and Conjugation cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
-          h('section', { class: 'card pad stack', id: 'set-account' }, h('h2', null, 'Account and sync'), account),
-          h('section', { class: 'card pad stack', id: 'set-languages' }, h('h2', null, 'Languages'),
-            q.langs(store).map((l) => h('div', { class: 'row between lang-row' },
-              h('span', null, h('b', null, l.name), l.goal ? h('span', { class: 'small muted' }, ` · ${l.goal}`) : ''),
-              h('span', { class: 'row', style: { gap: '6px' } },
-                smallButton('Edit', { onclick: () => addLangSheet(app, l) }),
-                h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: () => {
-                  if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
-                  store.remove(`lang:${l.id}`);
-                  toast(`${l.name} removed.`);
-                } }, 'Remove')))),
-            h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
-          tokenCard,
-          claudeCard,
-          backup,
-          h('p', { class: 'tiny muted', style: { textAlign: 'center' } }, `Device ${store.meta.deviceId}`))),
+      // With a language there is a header to get back by; without one, a way back to the start.
+      back: q.langs(store).length ? null : { href: '#/', label: 'Languages' }, title: 'Settings', wide: true,
+      body: wide ? h('div', { class: 'settings' }, nav, h('div', { class: 'stack set-body' }, cards[chosen])) : nav,
     }),
   };
 }

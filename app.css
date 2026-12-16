@@ -805,3 +805,37 @@ textarea.dtext { overflow: hidden; height: auto; }
   .lib-inbox .lib-ic { width: 32px; height: 32px; background: none !important; }
   .lib-bar { max-width: none; }
 }
+
+/* ── Redesign: Settings, ? guide, Tips ────────────────────────────────────────────────────── */
+.set-nav.card { display: flex; flex-direction: column; gap: 2px; padding: 12px; overflow: visible; }
+.set-nav .set-link { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-radius: 14px; background: none; text-decoration: none; color: var(--ink); font-size: 16px; }
+.set-nav .set-link:hover { background: var(--soft); color: var(--ink); }
+.set-nav .set-link.on { background: var(--sky3); font-weight: 800; }
+.sync-ok { color: #5FAFBF; font-size: 13px; letter-spacing: -1px; }
+.set-card { padding: 30px 32px; gap: 16px; }
+.set-card h3 { margin: 4px 0 0; font-size: 17px; }
+.set-steps { display: flex; flex-direction: column; }
+.set-step { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.set-step:last-child { border-bottom: none; }
+.help-n.s { width: 26px; height: 26px; font-size: 13px; flex: none; }
+.kbd-code { font-weight: 800; font-family: inherit; background: var(--soft); padding: 2px 8px; border-radius: 8px; }
+.set-token { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 18px; border-radius: 18px; background: var(--soft); }
+.set-token .btn-small { background: #fff; }
+.set-detail .set-card > h2:first-child { display: none; }
+@media (min-width: 900px) {
+  .settings { grid-template-columns: 300px minmax(0, 1fr); gap: 22px; }
+  .set-nav.card { position: sticky; top: 20px; }
+}
+.sheet.wide-help { width: min(1020px, 100%); }
+.tips-grid { display: grid; gap: 22px; }
+.tips-grid h3 { margin: 0 0 2px; }
+@media (min-width: 900px) { .tips-grid { grid-template-columns: 1fr 1fr; gap: 28px; } }
+.set-detail .set-card > div:first-child > h2 { display: none; }
+.set-card .inp { max-width: 420px; }
+@media (max-width: 899px) {
+  .set-card { padding: 20px 18px; }
+  .set-step { flex-wrap: wrap; }
+  .set-step > .grow { flex: 1 1 200px; }
+  .set-step > .btn-small { margin-left: 40px; }
+  .set-detail ~ * {}
+}

@@ -31,18 +31,24 @@ const PAGES = [
 const KEYS = [
   ['Show the answer', ['Space']],
   ['Again · Hard · Good · Easy', ['1', '2', '3', '4']],
-  ['Pressed the wrong grade? Take it back', ['Z']],
+  [['Pressed the wrong grade? Take it back ', h('span', { class: 'tiny muted' }, '(same as ↶ Undo)')], ['Z']],
+  ['Hear it', ['H']],
+  ['Search words and cards', ['/']],
   ['Add something', ['A']],
   ['Go to Today · Words · Study · Diario · Library · Goals', ['G', 'then', 'T', 'W', 'S', 'D', 'L', 'O']],
   ['This help', ['?']],
 ];
 
-const TIPS = [
+const go = (href, label, s) => h('a', { href, onclick: () => s.close(), style: { fontWeight: 800 } }, label);
+const lang = () => localStorage.getItem('palabrista.lastLang');
+const TIPS = (s) => [
   ['Ten minutes a day beats an hour on Sunday.', 'Cards are timed for daily visits.'],
-  ['Already know a word?', 'Mark it known and it stops coming up in review and in your Library to-dos.'],
-  ['Save words from anywhere.', 'The browser extension (Alt Shift P picks a word from the caption line) and the iPhone Share sheet send words to your inbox. Set them up in Settings.'],
-  ['What do A1 to C2 mean?', 'The Goals page (More → Goals) explains the levels in plain words, with can-do lists for each.'],
-  ['Let an AI assistant fill in the rest.', 'Connect any assistant that supports connectors (MCP) in Settings, and it can add examples, grammar notes and pictures to new words.'],
+  ['Need something to watch or read?', ['Library → Find something new suggests shows, YouTube channels, podcasts and books at your level. ', lang() && go(`#/l/${lang()}/library`, 'Find something →', s)]],
+  ['Already know a word?', 'Mark it Known and it stops coming up in review and in your Library to-dos.'],
+  ["Stars in the Library are words you're learning.", 'Tap one in a transcript to add that line to where you met it.'],
+  ['A card that keeps slipping?', "Forgotten four times or more, it gets a ⚑. Doing it again won't help; give it a new angle: a picture, a mnemonic, your own sentence."],
+  ['What do A1 to C2 mean?', ['The Goals page explains the levels in plain words, with can-do lists for each. ', lang() && go(`#/l/${lang()}/goals`, 'Goals →', s)]],
+  ['Let an AI assistant fill in the rest.', ['Connect any assistant that supports connectors (MCP) and it can add examples, grammar notes and pictures to new words. ', go('#/settings?s=ai', 'Connect one →', s)]],
 ];
 
 export function openHelp(start = 0) {
@@ -66,13 +72,24 @@ export function openHelp(start = 0) {
         i > 0 ? h('button', { class: 'btn-small', onclick: () => page(i - 1) }, '← Back') : h('button', { class: 'btn-small', onclick: tips }, 'Shortcuts and tips'),
         i < PAGES.length - 1 ? h('button', { class: 'btn-small solid', onclick: () => page(i + 1) }, 'Next: making it yours →') : h('button', { class: 'btn-small solid', onclick: () => s.close() }, 'Got it')));
   };
-  const tips = () => fill(body,
-    head('Shortcuts and tips', h('button', { class: 'btn-link small', onclick: () => page(0) }, '← How Palabrista works')),
-    h('h3', null, 'Keyboard'),
-    h('div', { class: 'stack s' }, KEYS.map(([what, keys]) => h('div', { class: 'row between help-key' }, h('span', null, what), h('span', { class: 'row', style: { gap: '4px' } }, keys.map((k) => (k === 'then' ? h('span', { class: 'tiny muted' }, 'then') : h('kbd', null, k))))))),
-    h('h3', { style: { marginTop: '6px' } }, 'Tips'),
-    TIPS.map(([t, x]) => h('div', { class: 'help-step' }, h('div', null, h('b', null, t), ' ', h('span', { class: 'muted' }, x)))),
-    h('a', { class: 'btn-small', href: '#/settings?s=capture', onclick: () => s.close(), style: { alignSelf: 'flex-start' } }, 'Set up saving from anywhere →'));
+  const keyRow = (what, keys) => h('div', { class: 'row between help-key' }, h('span', null, what), h('span', { class: 'row', style: { gap: '4px', flex: 'none' } }, keys.map((k) => (k === 'then' ? h('span', { class: 'tiny muted' }, 'then') : h('kbd', null, k)))));
+  const tips = () => {
+    body.closest('.sheet')?.classList.add('wide-help');
+    fill(body,
+      h('div', { class: 'sheet-head' },
+        h('div', { class: 'stack', style: { gap: '4px', alignItems: 'flex-start' } }, h('button', { class: 'btn-link small', style: { textDecoration: 'none', color: 'var(--muted)', fontWeight: 400 }, onclick: () => { body.closest('.sheet')?.classList.remove('wide-help'); page(0); } }, '← How Palabrista works'), h('h2', { class: 'help-title' }, 'Shortcuts and tips')),
+        h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+      h('div', { class: 'tips-grid' },
+        h('div', { class: 'stack s' },
+          h('h3', null, 'Keyboard'),
+          KEYS.map(([what, keys]) => keyRow(what, keys)),
+          h('h3', { style: { marginTop: '10px' } }, 'Saving words from anywhere'),
+          keyRow(['Browser extension: pick from the caption line ', go('#/settings?s=capture', 'Set it up →', s)], ['Alt', 'Shift', 'P']),
+          h('div', { class: 'row between help-key' }, h('span', null, 'iPhone: Share → Palabrista'), go('#/settings?s=capture', 'Set it up →', s))),
+        h('div', { class: 'stack s' },
+          h('h3', null, 'Tips'),
+          TIPS(s).map(([t, x]) => h('div', { class: 'help-step' }, h('div', null, h('b', null, t), ' ', h('span', { class: 'muted' }, x)))))));
+  };
   start === 'tips' ? tips() : page(start);
   return s;
 }

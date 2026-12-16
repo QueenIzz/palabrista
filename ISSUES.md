@@ -183,7 +183,20 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   cards, search button opens Find something new. Differences, on purpose: the inbox card shows
   even when empty (it is the only way into the inbox from here); the phone has no "+ Add"
   button, the + in the nav does it.
-- [ ] Settings, ? guide, Tips
+- [x] **Settings, ? guide, Tips** (sw v33), checked against "Settings", "How it works" (1 and 2)
+  and "Shortcuts and tips". Settings: a white section list (You, Languages with a count, Study,
+  Save words from anywhere, AI assistant connector, Account & sync with ☁✓ when synced, Backup,
+  Help) and one section at a time beside it; on phones the list, then a page per section. Save
+  words from anywhere is numbered steps with their buttons (Download ↓, Open the guide →) and a
+  Capture token box (Make a new one). The ? guide pages already matched. Tips is wide with two
+  columns: Keyboard (now with H to hear it and / to search, both wired up) and Saving words from
+  anywhere | Tips (Find something new, Known, Stars, the leech ⚑, levels, AI assistant), each
+  with its link. Differences, on purpose: the board's "Capture token · made 3 Dec · used today"
+  and "Turn off" need the token's dates from the server, which the app can't read yet, so the
+  box explains the token instead; "Copy token" appears once a token is made (it is shown only
+  once); Download fetches the whole repo zip (the extension is its "extension" folder) since
+  there is no separate extension download; the "Also new in Settings" card was a note on the
+  board, not part of the page.
 - [ ] Sign-in and first run
 - [ ] Word list (step 3), then Common words and Goals.
 
