@@ -237,3 +237,15 @@ test('practice picks cards by source and never by known words; the week recap co
   assert.equal(r.remembered, 1);
   assert.equal(r.days, 1);
 });
+
+test('measured time adds up per day and activity, and skips a few seconds', () => {
+  const store = setup();
+  assert.equal(q.logAutoTime(store, 'es', 'Review', 20, { now: T0 }), 0);
+  q.logAutoTime(store, 'es', 'Review', 300, { now: T0 });
+  q.logAutoTime(store, 'es', 'Review', 120, { now: T0 + 60_000 });
+  q.logAutoTime(store, 'es', 'Watching', 600, { sourceId: 's1', now: T0 });
+  const logs = store.list('time:');
+  assert.equal(logs.length, 2);
+  assert.equal(logs.find((t) => t.activity === 'Review').minutes, 7);
+  assert.equal(q.minutesSince(store, 'es', T0 - 1), 17);
+});

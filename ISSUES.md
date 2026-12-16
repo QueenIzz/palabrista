@@ -99,7 +99,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
     estimate; a note or recording when she ticks one off.
 12. **Capsule and recordings.** Monthly Today row; recordings (capsule and signs) sync to her
     account. Needs a Supabase Storage bucket: one SQL paste for her.
-13. **Time logs itself:** review sessions, watching in the app, diario writing.
+13. ~~**Time logs itself:**~~ Deployed 2026-12-16 (merged into one line per day and activity, marked "auto"). review sessions, watching in the app, diario writing.
 
 ## Today
 - [x] The review checkmark goes back and forth, with no explanation.
@@ -235,6 +235,6 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [ ] The diario counts any form written anywhere as Use, even a word copied from the prompt.
 - [ ] The capsule always asks the same question (on purpose, for comparison), but never plays
   last month's next to this month's.
-- [ ] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
+- [x] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
   log time when she watches inside the app.
 - [ ] "More" mixes daily tools (mistakes, notebook) with one-offs (import, placement).

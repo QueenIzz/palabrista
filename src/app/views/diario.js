@@ -3,6 +3,7 @@
 
 import { h, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
+import { activeTimer } from '../timer.js';
 import { mistakesOf, mistakeCard } from './mistakes.js';
 import { newId } from '../../data/keys.js';
 import { tokenize } from '../../model/text.js';
@@ -144,6 +145,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     fill(live, tryList.length ? ['Try: ', ...tryList.flatMap((w, i) => [i ? ', ' : '', defWord(store, id, w, t.has(w.lemma))])] : '');
   };
   text.addEventListener('input', drawTry);
+  const clock = activeTimer(); // writing time logs itself
   // One past mistake to get right this time (a different one most days).
   const ms = isNew ? mistakesOf(store, id) : [];
   const pastMistake = ms.length ? ms[Math.floor(Date.now() / 864e5) % ms.length] : null;
@@ -193,7 +195,10 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
       ],
       foot: roseButton('Save entry', { onclick: save }),
     }),
-    destroy: () => edits.delete(eid),
+    destroy: () => {
+      edits.delete(eid);
+      q.logAutoTime(store, id, 'Writing', clock.stop());
+    },
   };
 }
 

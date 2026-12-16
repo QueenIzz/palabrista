@@ -193,7 +193,7 @@ export function timeView(app, { lang: id }, query) {
           })),
         h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/goals`, style: { textDecoration: 'none' } }, h('b', null, 'Goals →'), h('span', { class: 'small muted' }, 'Your own goals, your level, and what the levels mean')),
         logs.length > 0 && h('section', { class: 'card pad stack s' }, h('h2', null, 'Logged'),
-          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => store.remove(`time:${t.id}`) }, '×')))),
+          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => store.remove(`time:${t.id}`) }, '×')))),
       ],
     }),
   };

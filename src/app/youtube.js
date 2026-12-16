@@ -78,6 +78,7 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, onTime, on
     pause: () => whenReady(() => player.pauseVideo()),
     toggle: () => whenReady(() => (player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo())),
     time: () => (ready ? player.getCurrentTime() : 0),
+    playing: () => ready && typeof player.getPlayerState === 'function' && player.getPlayerState() === 1,
     setRate: (r) => whenReady(() => player.setPlaybackRate(r)),
     destroy() {
       clearInterval(timer);

@@ -2,6 +2,7 @@
 
 import { h, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
+import { activeTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
 import { parseTranscript, formatTime } from '../../model/transcript.js';
@@ -279,6 +280,8 @@ export function sourceView(app, { lang: id, source: sid }) {
   }
 
   if (src.youtubeId) player = youtubePlayer(playerBox, src.youtubeId, { onTime });
+  // Time here logs itself: watching while the video plays, reading while she's active on a text.
+  const clock = activeTimer(src.youtubeId ? () => !!player?.playing() : undefined);
 
   const header = h('div', { class: 'stack s' },
     src.youtubeId ? [playerBox, h('div', { class: 'player-bar' },
@@ -315,7 +318,10 @@ export function sourceView(app, { lang: id, source: sid }) {
       drawTranscript();
       drawSaved();
     },
-    destroy: () => player?.destroy(),
+    destroy: () => {
+      q.logAutoTime(store, id, src.youtubeId || ['show', 'video', 'podcast'].includes(src.type) ? 'Watching' : 'Reading', clock.stop(), { sourceId: sid });
+      player?.destroy();
+    },
   };
 }
 

@@ -12,6 +12,7 @@ import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
 import { speakButton } from '../speech.js';
 import { mistakeSheet } from './mistakes.js';
+import { activeTimer } from '../timer.js';
 import { verbTable, conjPerson } from './conjugation.js';
 import { isVerb, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
 
@@ -296,6 +297,9 @@ export function reviewView(app, params, query) {
     }
   };
   document.addEventListener('keydown', onKey);
+  // Time spent reviewing logs itself (per language of the cards seen).
+  const clock = activeTimer();
+  const logClock = () => { const s = clock.stop(); const lang = langId || results.at(-1)?.lang; if (results.length) q.logAutoTime(store, lang, 'Review', s); };
   // Phones: when the keyboard slides up, leave room under the card and keep the answer field in
   // view, so the field and the grades are never hidden behind it.
   const vv = window.visualViewport;
@@ -310,6 +314,7 @@ export function reviewView(app, params, query) {
     el: root,
     update: () => {}, // the card on screen stays put while syncing; the next one is picked fresh
     destroy: () => {
+      logClock();
       vv?.removeEventListener('resize', onViewport);
       document.documentElement.style.removeProperty('--kb');
       document.removeEventListener('keydown', onKey);

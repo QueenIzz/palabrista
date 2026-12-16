@@ -305,6 +305,24 @@ export function fileArrivals(store, now = Date.now()) {
 }
 
 /** Minutes logged per language for the last `days` days (Today's time card). */
+/**
+ * Time the app measured itself (review, watching, writing): added to that day's record for the
+ * same activity and source, so the log doesn't fill with one line per session. Under 30 seconds
+ * isn't logged. Returns the minutes added.
+ */
+export function logAutoTime(store, langId, activity, seconds, { sourceId = null, now = Date.now() } = {}) {
+  if (!langId || seconds < 30) return 0;
+  const add = Math.max(1, Math.round(seconds / 60));
+  const from = startOfDay(now);
+  const same = store.list('time:').find((t) => t.auto && t.lang === langId && t.activity === activity && (t.sourceId || null) === sourceId && t.at >= from);
+  if (same) store.put(`time:${same.id}`, { ...same, minutes: (same.minutes || 0) + add, at: now });
+  else {
+    const id = newId(now);
+    store.put(`time:${id}`, { id, lang: langId, activity, minutes: add, sourceId, at: now, auto: true });
+  }
+  return add;
+}
+
 export function minutesSince(store, langId, since) {
   return store.list('time:').filter((t) => t.lang === langId && t.at >= since).reduce((a, t) => a + (t.minutes || 0), 0);
 }
