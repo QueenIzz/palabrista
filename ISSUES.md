@@ -115,7 +115,15 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   - the second row of chips is gone: tab pages have none, deep pages get a quiet breadcrumb
     ("← Words"), and the language name isn't repeated;
   - Cards counts as Study in the nav; a proper cog icon for Settings.
-- [ ] Today (and retire More), with the Goals progress line on phones.
+- [x] **Today** (sw v27): A's checklist in B's grid (circles, a "Next" ring, done struck
+  through, "n of m done" with a bar). Rows: review, diario, Continue <source>, inbox, the next
+  can-do (her own goal first), the monthly capsule. Right side: Words (stage bar, four stages
+  that open their words, known, cards that keep slipping), Goals (% of everyday speech, next
+  can-do), Due this week (7 bars), Quick study chips. Phones: a glass Goals line under the title.
+  More is retired: old links land on Goals, which now links Time, Time capsule and Find my
+  level; Settings › Languages edits and removes languages. Adding words says when they start
+  ("18 already waiting, so these start on Thursday") instead of "added to today's new cards".
+  Stage colours now match the design system (Seen #D6EEF4, Recall #5FAFBF).
 - [ ] Words · [ ] Study and All cards · [ ] Review C · [ ] Diario · [ ] Library ·
   [ ] Settings, ? guide, Tips · [ ] Sign-in and first run.
 - [ ] Word list (step 3), then Common words and Goals.

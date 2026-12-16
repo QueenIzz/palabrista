@@ -249,3 +249,17 @@ test('measured time adds up per day and activity, and skips a few seconds', () =
   assert.equal(logs.find((t) => t.activity === 'Review').minutes, 7);
   assert.equal(q.minutesSince(store, 'es', T0 - 1), 17);
 });
+
+test('pacing: new cards wait behind the ones already queued, one slot per word a day', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 5 });
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 0, offset: 0 });
+  for (let i = 0; i < 12; i++) q.addWordCards(store, 'es', `palabra${i}`, ['recognize', 'produce'], T0);
+  // 12 words waiting, 5 a day: today takes 5, tomorrow 5, the day after 2, so new ones start in 2 days.
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 12, offset: 2 });
+  assert.equal(q.dayText(0, T0), 'today');
+  assert.equal(q.dayText(1, T0), 'tomorrow');
+  const week = q.dueByDay(store, 'es', T0);
+  assert.equal(week.length, 7);
+  assert.equal(week[0].n, 5);
+});

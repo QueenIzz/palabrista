@@ -64,7 +64,7 @@ export function goalsView(app, { lang: id }) {
 
   return {
     el: screen({
-      back: { href: `#/l/${id}/more`, label: 'More' }, tag: l.name, title: 'Goals', wide: true,
+      title: 'Goals', kicker: [l.name, ' · what you can do, and how it’s growing'], wide: true,
       body: h('div', { class: 'dash' },
         h('div', { class: 'stack' },
           h('section', { class: 'card pad stack' },
@@ -78,6 +78,11 @@ export function goalsView(app, { lang: id }) {
             h('h2', null, 'Words'),
             h('p', { style: { margin: 0 } }, h('b', null, known.toLocaleString()), ` ${l.signed ? 'signs' : 'words'} you know.`, vl ? [' That’s about what ', h('b', null, vl), ' learners know.'] : ''),
             h('span', { class: 'small muted' }, `A rough guide: ${LEVELS.map((lv) => `${lv} ${VOCAB[lv].toLocaleString()}`).join(' · ')}.`)),
+          h('section', { class: 'card pad stack s' },
+            h('h2', null, 'Time and recordings'),
+            h('a', { class: 'more-link', href: `#/l/${id}/time` }, h('b', null, 'Time'), h('div', { class: 'small muted' }, 'Minutes spent, by activity')),
+            !l.signed && h('a', { class: 'more-link', href: `#/l/${id}/capsule` }, h('b', null, 'Time capsule'), h('div', { class: 'small muted' }, 'Record yourself once a month, and hear how far you have come')),
+            h('a', { class: 'more-link', href: `#/l/${id}/placement` }, h('b', null, 'Find my level'), h('div', { class: 'small muted' }, 'A prompt for your AI assistant, then paste its answer back'))),
           cefrExplainer())),
       nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),

@@ -323,13 +323,14 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
     roseButton('Make cards', {
       onclick: () => {
         const left = active();
+        const pace = q.paceText(store, l.id);
         parseMeanings(reply.value, left.length).forEach((g) => (left[g.index].meaning.value ||= g.meaning));
         for (const r of left) {
           q.ensureWord(store, l.id, r.lemma, { meaning: r.meaning.value.trim() });
           q.addWordCards(store, l.id, r.lemma, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
         }
         s.close();
-        toast([left.length ? `${plural(left.length, 'word')} added to today's new cards` : 'No cards made', knownCount ? `, ${knownCount} marked known.` : '.']);
+        toast([left.length ? `${plural(left.length, 'word')} added. ${pace}` : 'No cards made.', knownCount ? ` ${knownCount} marked known.` : '']);
       },
     })), { label: 'Holes up top' });
 }

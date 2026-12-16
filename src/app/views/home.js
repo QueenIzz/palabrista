@@ -1,6 +1,9 @@
 // B: your languages, and A: a language's Today.
 
-import { h, screen, langNav, roseButton, ghostButton, stageBar, sheet, field, input, icon, plural, toast } from '../ui.js';
+import { h, screen, langNav, roseButton, ghostButton, stageBar, sheet, field, input, icon, plural, toast, STAGE } from '../ui.js';
+import { LEVELS, SKILLS, CAN_DO, skillProgress } from '../../model/cefr.js';
+import { coverage } from './words.js';
+import { goalsView } from './goals.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { addSheet } from './add.js';
@@ -118,8 +121,7 @@ function sourceRow(store, l, src, now) {
   const timed = store.list('time:').some((t) => t.sourceId === src.id && t.at >= since);
   const ticked = src.doneOn === dayKey(now);
   return {
-    pre: l.signed ? 'Watch' : src.type === 'book' ? 'Read' : src.type === 'audio' ? 'Listen to' : 'Continue',
-    key: src.title,
+    title: `${l.signed ? 'Watch' : src.type === 'book' ? 'Read' : src.type === 'audio' ? 'Listen to' : 'Continue'} ${src.title}`,
     meta: saved ? 'Saved words from it today' : timed ? 'Logged time on it today' : ticked ? 'Done for today' : 'From your Library · tap the circle when done',
     done: saved || timed || ticked,
     href: `#/l/${l.id}/source/${src.id}`,
@@ -133,11 +135,42 @@ function reviewRow(rs, id, now, mins, newWords) {
   const href = rs.due.length ? `#/review?lang=${id}` : null;
   if (rs.done) {
     const meta = rs.again ? `Done · ${plural(rs.again, 'card')} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
-    return { pre: 'Review', key: 'done', meta, done: true, href };
+    return { title: 'Review', meta, done: true, href };
   }
-  if (rs.due.length) return { pre: 'Review', key: plural(rs.fresh.length || rs.due.length, 'card'), meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}`, done: false, href };
-  if (rs.next) return { pre: 'Review', key: 'nothing due', meta: `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`, done: false, href: null };
-  return { pre: 'Review', key: 'nothing yet', meta: 'Save some words to make cards', done: false, href: null };
+  if (rs.due.length) return { title: `Review ${plural(rs.fresh.length || rs.due.length, 'card')}`, meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}`, done: false, href };
+  if (rs.next) return { title: 'Review', meta: `Nothing due · next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`, done: true, quiet: true, href: null };
+  return null;
+}
+
+const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+/** The next thing to aim for: her own open goal first, else the first open can-do a level up in her weakest skill. */
+export function nextCanDo(store, l) {
+  const goals = store.list('goal:').filter((g) => g.lang === l.id);
+  const own = goals.filter((g) => !g.builtin && !g.done).sort((a, b) => a.createdAt - b.createdAt)[0];
+  if (own) return { text: own.text, sub: 'Your goal' };
+  const done = new Set(goals.filter((g) => g.done && g.builtin).map((g) => g.builtin));
+  const levels = l.levels || {};
+  const order = Object.keys(SKILLS).sort((a, b) => LEVELS.indexOf(levels[a] || 'A0') - LEVELS.indexOf(levels[b] || 'A0'));
+  for (const sk of order) {
+    const p = skillProgress(sk, levels[sk] || null, (k) => done.has(k));
+    if (!p.next) continue;
+    const i = CAN_DO[p.next][sk].findIndex((_, j) => !done.has(`${p.next}.${sk}.${j}`));
+    if (i >= 0) return { text: CAN_DO[p.next][sk][i], sub: `Toward ${p.next} · ${SKILLS[sk].toLowerCase()}` };
+  }
+  return null;
+}
+
+function planItem(p, isNext) {
+  const mark = p.toggle
+    ? h('button', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-label': p.done ? 'Not done after all' : 'Mark done for today', 'aria-pressed': String(!!p.done), onclick: p.toggle }, p.done && icon('check', 14))
+    : h('span', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-hidden': 'true' }, p.done && icon('check', 14));
+  return h('div', { class: `plan-item${p.done && !p.quiet ? ' done' : ''}${isNext ? ' next' : ''}` },
+    mark,
+    h(p.href ? 'a' : 'div', { class: 'plan-txt', href: p.href },
+      h('b', null, p.title),
+      h('span', { class: 'small muted' }, p.meta)),
+    isNext && h('span', { class: 'next-tag' }, 'Next'));
 }
 
 export function today(app, { lang: id }) {
@@ -152,91 +185,113 @@ export function today(app, { lang: id }) {
   const inbox = q.inbox(store, id);
   const using = q.sources(store, id).filter((x) => x.status === 'using');
   const mins = Math.round(due.length * 0.4);
-  const diaryToday = !l.signed && q.entries(store, id).some((e) => e.createdAt >= q.startOfDay(now));
+  const since = q.startOfDay(now);
+  const diaryToday = !l.signed && q.entries(store, id).some((e) => e.createdAt >= since);
   const rs = q.reviewStatus(store, id, now);
-  const minutesWeek = q.minutesSince(store, id, now - 7 * DAY);
-  const mistakes = store.list('mistake:').filter((m) => m.lang === id);
   const newWords = due.filter((c) => c.fsrs.state === 'new').length;
+  const cando = nextCanDo(store, l);
+  const tickedToday = store.list('goal:').some((g) => g.lang === id && g.done && g.doneAt >= since);
+  const capsule = !l.signed && store.get(`capsule:${id}:${monthKey()}`);
+  const monthName = new Date().toLocaleDateString('en', { month: 'long' });
 
   const plan = [
     reviewRow(rs, id, now, mins, newWords),
-    !l.signed && { pre: 'Write in your', key: 'diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
-    inbox.length && { pre: 'Sort', key: plural(inbox.length, 'capture'), post: 'in your inbox', meta: 'Add meanings, make cards', done: false, href: `#/l/${id}/inbox` },
+    !total && { title: l.signed ? 'Save your first sign' : 'Find words in your Library', meta: l.signed ? 'Mark a moment in a video and add the gloss' : 'Tap any word in a transcript to save it', done: false, href: l.signed ? `#/l/${id}/sign` : `#/l/${id}/library` },
+    !l.signed && { title: 'Write in your diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     using[0] && sourceRow(store, l, using[0], now),
+    inbox.length && { title: `Sort ${plural(inbox.length, 'capture')} in your inbox`, meta: 'Add meanings, make cards', done: false, href: `#/l/${id}/inbox` },
+    cando && { title: `Try a can-do: ${cando.text.charAt(0).toLowerCase()}${cando.text.slice(1)}`, meta: tickedToday ? 'Ticked one off today' : cando.sub, done: tickedToday, href: `#/l/${id}/goals` },
+    !l.signed && (!capsule || capsule.at >= since) && { title: `Record your ${monthName} capsule`, meta: capsule ? 'Done · hear how far you have come →' : 'One minute, once a month', done: !!capsule, href: `#/l/${id}/capsule` },
   ].filter(Boolean);
+  const counted = plan.filter((p) => !p.quiet);
+  const doneN = counted.filter((p) => p.done).length;
+  const nextI = plan.findIndex((p) => !p.done && p.href);
 
-  const planCard = h('section', { class: 'card pad stack', style: { gap: '14px' } },
-    h('div', { class: 'row between' }, h('h2', null, "Today's plan"), h('span', { class: 'small muted' }, minutesWeek ? [h('b', null, minutesWeek), ' min this week'] : '')),
-    plan.map((p) => h('div', { class: 'plan-row' },
-      p.toggle
-        ? h('button', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-label': p.done ? 'Not done after all' : 'Mark done for today', 'aria-pressed': String(!!p.done), onclick: p.toggle }, p.done && icon('check', 14))
-        : h('span', { class: `plan-dot${p.done ? ' done' : ''}` }, p.done && icon('check', 14)),
-      h(p.href ? 'a' : 'div', { class: 'grow', href: p.href, style: { textDecoration: 'none' } },
-        h('div', null, p.pre, ' ', h('b', null, p.key), p.post ? ' ' + p.post : ''),
-        h('div', { class: 'small muted' }, p.meta)))),
-    due.length ? roseButton('Start review →', { href: `#/review?lang=${id}` }) : roseButton(l.signed ? '+ Save a sign' : '+ Find words in your Library', { href: l.signed ? `#/l/${id}/sign` : `#/l/${id}/library` }));
+  const planCard = h('section', { class: 'card pad stack plan-card' },
+    h('div', { class: 'row between' }, h('h2', null, "Today's plan"), h('span', { class: 'small muted' }, `${doneN} of ${counted.length} done`)),
+    h('div', { class: 'progress thin' }, h('div', { style: { width: `${counted.length ? Math.round((doneN / counted.length) * 100) : 0}%` } })),
+    plan.map((p, i) => planItem(p, i === nextI)));
 
-  const words = h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/words`, style: { textDecoration: 'none' } },
-    h('span', { class: 'small muted' }, l.signed ? 'Signs' : 'Words'),
-    h('span', { class: 'big-num' }, total.toLocaleString()),
-    stageBar(counts, 8),
-    h('span', { class: 'small muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[4] + counts[5]), ' you use or know'));
+  // Words: the stage bar and the four stages, each opening its words.
+  const stageLink = (i) => h('a', { class: 'stage-link', href: `#/l/${id}/words?stage=${i}` },
+    h('span', { class: 'row', style: { gap: '8px' } }, h('span', { class: 'dot', style: { background: STAGE[i].bg, boxShadow: `inset 0 0 0 1px ${STAGE[i].bd}` } }), STAGE[i].name),
+    h('b', null, counts[i].toLocaleString()));
+  const leeches = q.cards(store, id).filter((c) => !c.suspended && (c.fsrs.lapses || 0) >= 4).length;
+  const wordsCard = h('section', { class: 'card pad stack t-words' },
+    h('div', { class: 'row between' }, h('h2', null, l.signed ? 'Signs' : 'Words'), h('a', { class: 'more-a', href: `#/l/${id}/words` }, 'See all →')),
+    h('div', { class: 'row', style: { alignItems: 'baseline', gap: '8px' } }, h('span', { class: 'big-num' }, total.toLocaleString()), h('span', { class: 'small muted' }, `${unit(l, total)} · tap a stage`)),
+    stageBar(counts, 12),
+    h('div', { class: 'grid2 stage-links' }, [1, 2, 3, 4].map(stageLink)),
+    h('span', { class: 'tiny muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[5].toLocaleString()), ' known', leeches ? ` · ${plural(leeches, 'card')} keep slipping (need a new hint)` : ''));
 
-  const side = h('div', { class: 'stack', style: { gap: '12px' } },
-    h('a', { class: 'card s', href: `#/l/${id}/cards?kind=fix`, style: { padding: '12px 14px', textDecoration: 'none' } },
-      h('div', { class: 'small muted' }, 'Mistake bank'),
-      h('div', null, mistakes.length ? [h('b', null, mistakes.filter((m) => !m.carded).length), ' not on cards yet'] : 'Note one down')),
-    h('a', { class: 'card s', href: `#/l/${id}/goals`, style: { padding: '12px 14px', textDecoration: 'none' } },
-      h('div', { class: 'small muted' }, 'Goals and time'),
-      h('div', null, minutesWeek ? [h('b', null, minutesWeek), ' min this week'] : 'Log some time')));
+  // Goals: how much of everyday speech she knows, and the next can-do.
+  const freq = q.frequencyList(store, id)?.words || [];
+  const stages = q.stageMap(store, id);
+  const lem = q.lemmatizer(store, id);
+  const pct = !l.signed && freq.length ? Math.round(coverage(freq, (w) => stages.get(lem(w))) * 100) : null;
+  const goalsCard = h('a', { class: 'card pad stack s t-goals', href: `#/l/${id}/goals` },
+    h('div', { class: 'row between' }, h('h2', null, 'Goals'), h('span', { class: 'more-a' }, 'Open →')),
+    pct != null
+      ? h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, `${pct}%`), h('span', { class: 'small muted' }, `of everyday ${l.name}`))
+      : h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, (counts[4] + counts[5]).toLocaleString()), h('span', { class: 'small muted' }, 'you use or know')),
+    pct != null && h('div', { class: 'progress thin' }, h('div', { style: { width: `${pct}%` } })),
+    cando && h('span', { class: 'small' }, 'Next: ', h('b', null, cando.text)));
+
+  // The phone's way to Goals: one line under the title.
+  const goalLine = h('a', { class: 'goal-line glass', href: `#/l/${id}/goals` },
+    h('span', { class: 'grow stack', style: { gap: '5px' } },
+      h('span', { class: 'small' }, pct != null ? [h('b', null, `${pct}%`), ` of everyday ${l.name}`] : [h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know']),
+      cando && h('span', { class: 'tiny muted ellipsis' }, 'Next: ', cando.text),
+      pct != null && h('span', { class: 'progress thin' }, h('span', { style: { width: `${pct}%` } }))),
+    h('b', { class: 'small', style: { whiteSpace: 'nowrap' } }, 'Goals ›'));
+
+  // Due in the next 7 days.
+  const week = q.dueByDay(store, id, now);
+  const most = Math.max(1, ...week.map((d) => d.n));
+  const dueCard = h('section', { class: 'card pad stack s t-due' },
+    h('div', { class: 'row between' }, h('h2', null, 'Due this week'), h('span', { class: 'small muted' }, plural(week.reduce((a, d) => a + d.n, 0), 'card'))),
+    h('div', { class: 'due-chart' }, week.map((d, i) => h('div', { class: 'due-col', title: `${d.n} on ${new Date(d.at).toLocaleDateString('en', { weekday: 'long' })}` },
+      h('span', { class: 'tiny muted' }, d.n),
+      h('span', { class: `due-bar${i === 0 ? ' now' : ''}`, style: { height: `${Math.max(3, Math.round((d.n / most) * 54))}px` } }),
+      h('span', { class: 'tiny muted' }, i === 0 ? 'Today' : new Date(d.at).toLocaleDateString('en', { weekday: 'short' }))))));
+
+  // Quick study: ready-made practice, one tap each.
+  const caps = q.captures(store, id);
+  const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', ...f })}`;
+  const lastSrc = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id)).sort((a, b) => (b.touchedAt || b.createdAt || 0) - (a.touchedAt || a.createdAt || 0))[0];
+  const quick = [
+    lastSrc && [lastSrc.title, { src: lastSrc.id }],
+    !l.signed && ['Conjugation', { kind: 'conj' }],
+    ['Hardest 20', { hardest: '1' }],
+    ['Past mistakes', { kind: 'fix' }],
+    ['New this week', { recent: '7' }],
+  ].filter(Boolean).map(([label, f]) => ({ label, f, n: q.practiceCards(store, id, { ...f, limit: 9999 }, now).length })).filter((x) => x.n);
+  const quickCard = h('section', { class: 'card pad stack s t-quick' },
+    h('div', { class: 'row between' }, h('h2', null, 'Quick study'), h('a', { class: 'more-a', href: `#/l/${id}/study` }, 'Build your own →')),
+    quick.length
+      ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref(x.f) }, x.label, ' · ', Math.min(x.n, x.f.hardest ? 20 : x.n))))
+      : h('span', { class: 'small muted' }, 'Practice sessions show up here once you have cards.'));
+
+  const head = h('div', { class: 'today-head' },
+    h('div', null,
+      h('p', { class: 'kicker' }, greeting(l, s.name), counted.length ? [' · ', h('b', null, `${doneN} of ${counted.length} done`)] : ''),
+      h('h1', { class: 'title' }, 'Today')),
+    !l.signed && h('a', { class: 'btn-glass desk-only', href: `#/l/${id}/diario/new` }, 'Write in your diario →'));
 
   return {
     el: screen({
-      kicker: greeting(l, s.name),
-      title: 'Today',
-      right: h('a', { class: 'chip glass', href: `#/l/${id}/more` }, 'More ⋯'),
       wide: true,
-      body: h('div', { class: 'dash' }, planCard, h('div', { class: 'grid2 dash-side' }, words, side)),
+      body: [head, goalLine, h('div', { class: 'today-grid' }, planCard, h('div', { class: 'today-side' }, wordsCard, goalsCard, dueCard, quickCard))],
       nav: langNav(id, 'today', () => addSheet(app, l)),
     }),
   };
 }
 
-/** Everything else for a language: notebook, import, placement, settings for it. */
-export function more(app, { lang: id }) {
-  const l = q.lang(app.store, id);
-  const link = (href, title, sub) => h('a', { class: 'more-link', href }, h('b', null, title), h('div', { class: 'small muted' }, sub));
-  const group = (title, ...links) => h('section', { class: 'card pad stack s' }, h('h2', null, title), links);
-  return {
-    el: screen({
-      back: { href: `#/l/${id}`, label: 'Today' }, tag: l.name, title: 'More',
-      wide: true,
-      body: h('div', { class: 'stack' },
-        h('div', { class: 'more-grid' },
-          group('Your progress',
-            link(`#/l/${id}/goals`, 'Goals', 'Your own goals, your level for each skill, and what A1 to C2 mean'),
-            link(`#/l/${id}/time`, 'Time', 'Minutes spent, by activity'),
-            !l.signed && link(`#/l/${id}/capsule`, 'Time capsule', 'Record yourself once a month, and hear how far you have come')),
-          group('Your notes',
-            link(`#/l/${id}/notes`, 'Notebook', 'Grammar notes, class notes, anything you want to keep'),
-            !l.signed && link(`#/l/${id}/cards?kind=fix`, 'Mistakes', 'Every mistake and its fix (each also shows on its word)')),
-          group('Bring words in',
-            link(`#/l/${id}/import`, 'Import words', 'From Anki, a spreadsheet, markdown or a messy list'),
-            link(`#/l/${id}/placement`, 'Find my level', 'A prompt for your AI assistant, then paste its answer back'))),
-        h('h3', { class: 'more-h' }, l.name),
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn-small', onclick: () => addLangSheet(app, l) }, `Edit name and goal`),
-        h('button', {
-          class: 'btn-link small', style: { color: 'var(--muted)' },
-          onclick: () => {
-            if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
-            app.store.remove(`lang:${id}`);
-            toast(`${l.name} removed.`);
-            app.go('#/languages');
-          },
-        }, `Remove ${l.name}`))),
-      nav: langNav(id, null, () => addSheet(app, l)),
-    }),
-  };
+/** The old More page is gone: its pieces live on Goals (progress, time, capsule, level), in Add
+ *  (import) and in Settings (languages). Old links land on Goals. */
+export function more(app, { lang: id }, query) {
+  history.replaceState(null, '', `#/l/${id}/goals`);
+  return goalsView(app, { lang: id }, query);
 }
 
 export { BANDS, ghostButton };

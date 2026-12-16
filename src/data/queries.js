@@ -328,3 +328,53 @@ export function minutesSince(store, langId, since) {
 }
 
 export { startOfDay, DAY };
+
+/**
+ * When `count` new cards made now would start: they wait behind the new cards already queued.
+ * Words show one card a day (siblings wait), so the queue is counted in words. Returns
+ * { waiting, offset } where offset is days from today (0 = today).
+ */
+export function newCardsStart(store, langId, now = Date.now()) {
+  const perDay = Math.max(1, settings(store).newPerDay);
+  const known = new Set(store.list('word:').filter((w) => w.knownAt && w.lang === langId).map((w) => wordKey(w.lang, w.lemma)));
+  const queued = new Set();
+  for (const c of cards(store, langId)) {
+    if (c.suspended || c.fsrs.state !== 'new' || (c.wordKey && known.has(c.wordKey))) continue;
+    queued.add(c.wordKey || c.id);
+  }
+  // A word with a card already under way isn't waiting as new.
+  for (const c of cards(store, langId)) if (c.fsrs.state !== 'new' && c.wordKey) queued.delete(c.wordKey);
+  const waiting = queued.size;
+  const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
+  const offset = waiting < leftToday ? 0 : 1 + Math.floor((waiting - leftToday) / perDay);
+  return { waiting, offset };
+}
+
+/** "today", "tomorrow", "Thursday", "Jan 3": a day `offset` days from now. */
+export function dayText(offset, now = Date.now()) {
+  if (offset <= 0) return 'today';
+  if (offset === 1) return 'tomorrow';
+  const d = new Date(startOfDay(now) + offset * DAY + 12 * 3600_000);
+  return offset < 7 ? d.toLocaleDateString('en', { weekday: 'long' }) : d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+}
+
+/** Cards coming due on each of the next `days` days (today counts everything overdue too). */
+export function dueByDay(store, langId, now = Date.now(), days = 7) {
+  const from = startOfDay(now);
+  const out = Array.from({ length: days }, (_, i) => ({ at: from + i * DAY, n: 0 }));
+  out[0].n = dueQueue(store, langId, now).length;
+  for (const c of cards(store, langId)) {
+    if (c.suspended || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
+    const i = Math.floor((c.fsrs.due - from) / DAY);
+    if (i >= 0 && i < days) out[i].n++;
+  }
+  return out;
+}
+
+/** For a toast after adding words: "18 already waiting, so these start Thursday." Call it before adding. */
+export function paceText(store, langId, now = Date.now()) {
+  const { waiting, offset } = newCardsStart(store, langId, now);
+  const when = dayText(offset, now);
+  if (!waiting) return `They start ${when}, ${settings(store).newPerDay} new a day.`;
+  return `${waiting} already waiting, so these start ${offset ? (offset < 7 ? `on ${when}` : `around ${when}`) : 'today'}.`.replace('on tomorrow', 'tomorrow');
+}

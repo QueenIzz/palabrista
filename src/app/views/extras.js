@@ -74,6 +74,7 @@ export function importView(app, { lang: id }) {
     if (!rows.length) return toast('Nothing to import.');
     const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
     let cards = 0;
+    const pace = q.paceText(store, id);
     for (const r of rows) {
       if (st.mode === 'known') {
         q.markKnown(store, id, r.front);
@@ -83,7 +84,7 @@ export function importView(app, { lang: id }) {
       if (r.extra) store.update(`word:${id}:${fold(r.front)}`, (w) => (w.notes ? w : { ...w, notes: r.extra }));
       cards += q.addWordCards(store, id, r.front, r.back ? chosen : chosen.filter((k) => k.includes('recognize'))).length;
     }
-    toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : `${plural(rows.length, 'word')} in, ${plural(cards, 'card')} made. New cards come in at your daily pace.`);
+    toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : `${plural(rows.length, 'word')} in, ${plural(cards, 'card')} made. ${pace}`);
     app.go(`#/l/${id}/words`);
   };
 

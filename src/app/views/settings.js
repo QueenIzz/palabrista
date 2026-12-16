@@ -2,6 +2,7 @@
 
 import { h, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
+import { addLangSheet } from './home.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
 
 export function syncBadge(app) {
@@ -162,7 +163,16 @@ export function settingsView(app, params, query) {
             h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in and Conjugation cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
           h('section', { class: 'card pad stack', id: 'set-account' }, h('h2', null, 'Account and sync'), account),
           h('section', { class: 'card pad stack', id: 'set-languages' }, h('h2', null, 'Languages'),
-            h('div', { class: 'row wrap', style: { gap: '6px' } }, q.langs(store).map((l) => h('a', { class: 'btn-small', href: `#/l/${l.id}/more` }, l.name)), h('a', { class: 'btn-small solid', href: '#/languages' }, 'All languages →'))),
+            q.langs(store).map((l) => h('div', { class: 'row between lang-row' },
+              h('span', null, h('b', null, l.name), l.goal ? h('span', { class: 'small muted' }, ` · ${l.goal}`) : ''),
+              h('span', { class: 'row', style: { gap: '6px' } },
+                smallButton('Edit', { onclick: () => addLangSheet(app, l) }),
+                h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: () => {
+                  if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
+                  store.remove(`lang:${l.id}`);
+                  toast(`${l.name} removed.`);
+                } }, 'Remove')))),
+            h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
           tokenCard,
           claudeCard,
           backup,

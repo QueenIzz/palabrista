@@ -35,9 +35,9 @@ function append(el, kids) {
 
 export const STAGE = [
   { name: 'New', bg: 'transparent', bd: '#C9D3D6' },
-  { name: 'Seen', bg: '#E4F3F7', bd: '#BFDDE6' },
+  { name: 'Seen', bg: '#D6EEF4', bd: '#BFDDE6' },
   { name: 'Recognize', bg: '#96D4E4', bd: '#96D4E4' },
-  { name: 'Recall', bg: '#4DBDE8', bd: '#4DBDE8' },
+  { name: 'Recall', bg: '#5FAFBF', bd: '#5FAFBF' },
   { name: 'Use', bg: '#4A5F69', bd: '#4A5F69' },
   { name: 'Known', bg: '#B9C6CB', bd: '#9FB0B6' },
 ];
