@@ -344,3 +344,16 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
 .pick-sentence { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: var(--soft); cursor: pointer; }
 .pick-sentence input { margin-top: 3px; accent-color: var(--slate); }
 .tok.star::after { content: '★'; font-size: 9px; vertical-align: super; color: var(--rose); margin-left: 1px; }
+
+/* desktop: Today as a dashboard, Words as two panes. Phones keep one column. */
+.dash, .split { display: flex; flex-direction: column; gap: 14px; }
+.screen.wide .col > .toprow, .screen.wide .col > .kicker, .screen.wide .col > .title { width: 100%; }
+@media (max-width: 899px) {
+  .screen.wide .col { max-width: 560px; }
+}
+@media (min-width: 900px) {
+  .dash { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+  .dash-side { grid-template-columns: 1fr 1fr; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+  .split-b { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow: auto; }
+}

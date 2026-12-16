@@ -128,11 +128,24 @@ const navItems = (langId, active) => [
   { key: 'library', label: 'Library', href: `#/l/${langId}/library` },
 ].map((it) => ({ ...it, on: it.key === active }));
 
+/** Screens without their own nav (a word, a source, Settings…) still get the header: the language
+ * from the address (or the last one), the tab from what the screen belongs to. */
+function headerFor() {
+  if (!APP) return null;
+  const hash = location.hash || '#/';
+  const id = hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang');
+  if (!id || !APP.store.get(`lang:${id}`)) return null;
+  const rest = hash.replace(/^#\/l\/[^/?]+/, '');
+  const active = /^\/(words|word|cards|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : rest === '' ? 'today' : '';
+  const onAdd = () => import('./views/add.js').then((m) => m.addSheet(APP, APP.store.get(`lang:${id}`)));
+  return appHeader(id, active, onAdd);
+}
+
 /** The screen frame: sky, a top row (back chip, a title tag, an optional right button), content. */
 export function screen({ back, tag, right, title, kicker, body, foot, nav, wide }) {
   return h('div', { class: `screen${nav ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
     ...['a', 'b', 'c'].map((k) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'))),
-    nav?._header,
+    nav ? nav._header : headerFor(),
     h('main', { class: 'col' },
       (back || tag || right) && h('div', { class: 'toprow' },
         h('div', { class: 'toprow-l' },

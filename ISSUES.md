@@ -83,7 +83,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    cards editable (front, back, sentence shown); word list without the 300 cap, sort by frequency,
    stage, added or due, filter by source. In Library transcripts, words she's studying get a
    star, and a tap adds that line to "Where you met it".
-7. **Desktop layout,** from her picks on the canvas: top nav, two-pane Words and Cards, dashboard Today,
+7. ~~**Desktop layout,**~~ Deployed 2026-12-16 (header on every screen, Today dashboard, Words in two panes; review layout C shipped in step 5), from her picks on the canvas: top nav, two-pane Words and Cards, dashboard Today,
    the review layout she chooses.
 8. **Study.** Study builder (any filter → a practice session that doesn't move the schedule),
    ready-made sessions (an episode's words, hardest 20, past mistakes), the weekly recap.
@@ -189,7 +189,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   Why: sign-in lives in a card in Settings; the app works signed-out with no prompt.
 
 ## Desktop
-- [ ] Desktop doesn't use the space.
+- [x] Desktop doesn't use the space.
   Why: almost every screen is a 560px column; only a couple use the wide layout.
   Layout options go in an artifact first.
 
@@ -214,7 +214,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [ ] Connector naming: call it an "AI assistant connector" (any MCP client), not "Claude
   connector": Settings section, the ? guide tips, the tool instructions' wording. The server
   already speaks plain MCP; only labels and docs change. (more, from the audit)
-- [ ] Only the Library source screen uses the wide layout; everything else is phone-width.
+- [x] Only the Library source screen uses the wide layout; everything else is phone-width.
 - [x] The Today "Review" row says "Nothing due yet: save some words" even when she has cards
   that are simply not due; there's no "next review in 3 h / tomorrow: 12".
 - [ ] New cards per day is one global number; no per-language setting, and no hint on Today

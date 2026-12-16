@@ -111,9 +111,10 @@ export function wordsView(app, { lang: id }, query) {
       back: { href: `#/l/${id}`, label: 'Today' }, tag: `${l.name} · ${l.signed ? 'Signs' : 'Words'}`,
       kicker,
       title: h('span', { class: 'title m', style: { display: 'block' } }, headline),
-      body: [
-        mapCard,
-        h('section', { class: 'card pad stack' },
+      wide: true,
+      body: h('div', { class: 'split' },
+        h('div', { class: 'stack split-a' }, mapCard),
+        h('section', { class: 'card pad stack split-b' },
           searchBox,
           h('div', { class: 'seg' }, [['', 'All'], ...STAGE.slice(1).map((s, i) => [String(i + 1), `${s.name} ${counts[i + 1]}`]).filter(([k], i) => i < 4 || counts[5])].map(([k, label]) => h('button', { class: `segl${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
           listTools,
@@ -122,8 +123,7 @@ export function wordsView(app, { lang: id }, query) {
             h('b', null, l.signed ? w.lemma.toUpperCase() : w.lemma),
             h('span', { class: 'small muted grow ellipsis' }, w.meaning),
             h('span', { class: 'tiny muted' }, STAGE[w.stage].name)))) : h('p', { class: 'muted small', style: { margin: 0 } }, 'Nothing matches.'),
-          matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) })),
-      ],
+          matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) }))),
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
   };

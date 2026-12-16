@@ -195,7 +195,8 @@ export function today(app, { lang: id }) {
       kicker: greeting(l, s.name),
       title: 'Today',
       right: h('a', { class: 'chip glass', href: `#/l/${id}/more` }, 'More ⋯'),
-      body: [planCard, h('div', { class: 'grid2' }, words, side)],
+      wide: true,
+      body: h('div', { class: 'dash' }, planCard, h('div', { class: 'grid2 dash-side' }, words, side)),
       nav: langNav(id, 'today', () => addSheet(app, l)),
     }),
   };
