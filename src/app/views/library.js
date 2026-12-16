@@ -223,7 +223,9 @@ export function sourceView(app, { lang: id, source: sid }) {
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
         if (st === 0) fresh.add(lem(t.text));
         const isPicked = picked && picked.seg === i && t.start >= picked.start && t.end <= picked.end;
-        out.push(h('button', { class: `tok s${st}${isPicked ? ' picked' : ''}`, onclick: () => pick(i, t.start, t.end) }, t.text));
+        // A star on words she's studying (Seen to Recall): a tap adds this line to where she met it.
+        const star = !name && st >= 1 && st <= 3;
+        out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${isPicked ? ' picked' : ''}`, title: star ? `You're learning this one: tap to add this line to where you met it` : null, onclick: () => pick(i, t.start, t.end) }, t.text));
         pos = t.end;
       }
       if (pos < seg.text.length) out.push(seg.text.slice(pos));
@@ -239,6 +241,7 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', null, h('b', { class: 'tok s0', style: { padding: 0 } }, 'new')),
         h('span', null, h('span', { style: { background: STAGE[1].bg, borderRadius: '4px', padding: '0 4px', color: 'var(--ink)' } }, 'seen')),
         h('span', null, h('span', { class: 'tok s2', style: { padding: 0 } }, 'recognize')),
+        h('span', null, h('span', { class: 'tok star', style: { padding: 0 } }, 'learning'), ' (tap to keep the line)'),
         h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
       h('div', { class: 'row wrap', style: { padding: '8px 4px 0' } },
         newCount > 0 && smallButton(`Mark the ${newCount} new as known`, { class: 'btn-small plain', onclick: () => markRestKnown(app, l, tr, lem, stageOfTok) }),
@@ -400,6 +403,18 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
     ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']]
     : [['cloze', 'Fill-in'], ['listen', 'Listening', !hasTime], ['recognize', 'Word → meaning'], ['produce', 'Meaning → word']];
 
+  // A word she's already learning: one tap keeps this line with it, no new cards.
+  const keepLine = () => {
+    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: '', url: src.url || null, now: Date.now() });
+    if (src.type === 'book' && src.progress) capture.page = src.progress;
+    q.saveCapture(store, capture, []);
+    store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: false }));
+    s.close();
+    toast(['Added this line to ', h('b', null, capture.lemma), '.']);
+  };
+  const known = word();
+  const lineSaved = known && q.captures(store, l.id).some((c) => c.lemma === known.lemma && c.sourceId === src.id && c.sentence && c.sentence.includes(seg.text.trim().slice(0, 40)));
+
   const save = () => {
     const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: meaning.value.trim(), url: src.url || null, now: Date.now() });
     if (src.type === 'book' && src.progress) capture.page = src.progress;
@@ -424,7 +439,9 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
       smallButton('add word after →', { class: 'btn-small plain', onclick: () => grow(1) })),
     h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Meaning (yours, or ', lookup, ')'), meaning),
     h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make)),
-    roseButton('Save with its sentence', { onclick: save }),
+    known && !lineSaved && roseButton(`Add this line to “${known.lemma}”`, { onclick: keepLine }),
+    known && lineSaved && h('p', { class: 'small muted', style: { margin: 0 } }, 'This line is already saved with ', h('b', null, known.lemma), '.'),
+    roseButton(known ? 'Save with cards' : 'Save with its sentence', { onclick: save }),
     // Same size and weight as Save: marking a word known is just as common an answer.
     roseButton('I already know this one', {
       style: { background: 'var(--slate)', color: '#fff', boxShadow: 'none' },

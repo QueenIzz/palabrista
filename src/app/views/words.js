@@ -11,6 +11,7 @@ import { captureFromText, WORD_KINDS, wordExamples } from '../../model/capture.j
 import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
+import { editCard, KIND_NAME, cardWhen } from './cards.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
@@ -79,11 +80,31 @@ export function wordsView(app, { lang: id }, query) {
       !l.signed && h('p', { class: 'small muted', style: { margin: 0 } }, 'Import a frequency list (Import → Frequency list) to see how much of everyday ', l.name, ' you know, and what to learn next.'));
   }
 
-  const list = ws
-    .filter((w) => (filter == null || w.stage === filter) && (!search || w.lemma.includes(fold(search)) || (w.meaning || '').toLowerCase().includes(search.toLowerCase())))
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 300);
-  const searchBox = input({ placeholder: `Search your ${unitName}`, value: search, type: 'search', onchange: (e) => app.go(`#/l/${id}/words?${new URLSearchParams({ ...(filter != null ? { stage: filter } : {}), q: e.target.value })}`) });
+  // The list: search, stage, source, sort, and as many as she wants (200 at a time).
+  const sort = query.sort || 'added';
+  const src = query.src || '';
+  const goList = (patch) => app.go(`#/l/${id}/words?${new URLSearchParams(Object.entries({ stage: filter ?? '', q: search, sort: sort === 'added' ? '' : sort, src, ...patch }).filter(([, v]) => v !== '' && v != null))}`);
+  const rank = new Map(freq.map((w, i) => [lem(w), i]));
+  const fromSrc = src ? new Set(q.captures(store, id).filter((c) => c.sourceId === src).map((c) => c.lemma)) : null;
+  const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
+  const sorters = {
+    added: (a, b) => b.createdAt - a.createdAt,
+    freq: (a, b) => (rank.get(a.lemma) ?? 1e9) - (rank.get(b.lemma) ?? 1e9),
+    stage: (a, b) => b.stage - a.stage || b.createdAt - a.createdAt,
+    due: (a, b) => nextDue(a) - nextDue(b),
+    az: (a, b) => a.lemma.localeCompare(b.lemma, l.code || 'es'),
+  };
+  const matching = ws
+    .filter((w) => (filter == null || w.stage === filter) && (!fromSrc || fromSrc.has(w.lemma)) && (!search || w.lemma.includes(fold(search)) || (w.meaning || '').toLowerCase().includes(search.toLowerCase())))
+    .sort(sorters[sort] || sorters.added);
+  const list = matching.slice(0, Number(query.n) || 200);
+  const searchBox = input({ placeholder: `Search your ${unitName}`, value: search, type: 'search', onchange: (e) => goList({ q: e.target.value }) });
+  const sel = (opts, value, key, label) => h('select', { class: 'inp', 'aria-label': label, onchange: (e) => goList({ [key]: e.target.value }) }, opts.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+  const sources = q.sources(store, id);
+  const listTools = h('div', { class: 'filters' },
+    sel([['added', 'Newest first'], ...(freq.length ? [['freq', 'Most common first']] : []), ['stage', 'Furthest along'], ['due', 'Due soonest'], ['az', 'A–Z']], sort, 'sort', 'Sort'),
+    sources.length > 0 && sel([['', 'From anywhere'], ...sources.map((s) => [s.id, s.title])], src, 'src', 'Source'),
+    h('a', { class: 'btn-small', href: `#/l/${id}/cards` }, 'All cards →'));
 
   return {
     el: screen({
@@ -94,12 +115,14 @@ export function wordsView(app, { lang: id }, query) {
         mapCard,
         h('section', { class: 'card pad stack' },
           searchBox,
-          h('div', { class: 'seg' }, [['', 'All'], ...STAGE.slice(1).map((s, i) => [String(i + 1), `${s.name} ${counts[i + 1]}`])].map(([k, label]) => h('a', { class: `segl${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, href: `#/l/${id}/words${k ? `?stage=${k}` : ''}` }, label))),
+          h('div', { class: 'seg' }, [['', 'All'], ...STAGE.slice(1).map((s, i) => [String(i + 1), `${s.name} ${counts[i + 1]}`]).filter(([k], i) => i < 4 || counts[5])].map(([k, label]) => h('button', { class: `segl${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
+          listTools,
           list.length ? h('div', null, list.map((w) => h('a', { class: 'word-row', href: `#/l/${id}/word/${encodeURIComponent(w.lemma)}` },
             h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
             h('b', null, l.signed ? w.lemma.toUpperCase() : w.lemma),
             h('span', { class: 'small muted grow ellipsis' }, w.meaning),
-            h('span', { class: 'tiny muted' }, STAGE[w.stage].name)))) : h('p', { class: 'muted small', style: { margin: 0 } }, 'Nothing matches.')),
+            h('span', { class: 'tiny muted' }, STAGE[w.stage].name)))) : h('p', { class: 'muted small', style: { margin: 0 } }, 'Nothing matches.'),
+          matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) })),
       ],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
@@ -343,8 +366,9 @@ export function wordView(app, { lang: id, lemma: raw }) {
   }));
 
   const cardsList = w.cards.map((c) => h('div', { class: 'word-row' },
-    h('b', { style: { flex: 'none' } }, { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign' }[c.kind]),
-    h('span', { class: 'small muted grow' }, c.suspended ? 'paused' : c.fsrs.state === 'new' ? 'new' : `next ${new Date(c.fsrs.due).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · ${c.fsrs.reps} reviews`),
+    h('b', { style: { flex: 'none' } }, KIND_NAME[c.kind] || c.kind),
+    h('span', { class: 'small muted grow' }, cardWhen(c), c.fsrs.reps ? ` · ${c.fsrs.reps} reviews` : '', c.front || c.back ? ' · edited' : ''),
+    smallButton('Edit', { class: 'btn-small plain', onclick: () => editCard(app, c) }),
     smallButton(c.suspended ? 'Resume' : 'Pause', { class: 'btn-small plain', onclick: () => store.put(`card:${c.id}`, { ...c, suspended: !c.suspended }) }),
     h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete card', onclick: () => store.remove(`card:${c.id}`) }, icon('trash', 14))));
   const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !w.cards.some((c) => c.kind === k));

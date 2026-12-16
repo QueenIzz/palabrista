@@ -108,13 +108,13 @@ export function reviewView(app, params, query) {
 
     const front = [];
     if (card.kind === 'recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt big' }, word.lemma), speakButton(word.lemma, cl)));
+      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt big' }, card.front || word.lemma), speakButton(card.front || word.lemma, cl)));
       if (cap?.sentence) front.push(context || shown ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
         shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
     } else if (card.kind === 'produce') {
-      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, meaning || '(no meaning yet: add one on the word page)'));
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, card.front || meaning || '(no meaning yet: add one on the word page)'));
     } else if (card.kind === 'cloze') {
       const parts = cap && clozeParts(cap);
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
@@ -129,21 +129,21 @@ export function reviewView(app, params, query) {
     } else if (card.kind === 'fix') {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'sign-produce') {
-      front.push(h('span', { class: 'small muted' }, 'Sign it'), h('h1', { class: 'prompt' }, meaning || word.lemma.toUpperCase()));
+      front.push(h('span', { class: 'small muted' }, 'Sign it'), h('h1', { class: 'prompt' }, card.front || meaning || word.lemma.toUpperCase()));
     }
 
     const answer = [];
     if (shown) {
       answer.push(h('div', { style: { height: '1px', background: 'var(--line)' } }));
       if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why));
-      else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, meaning || '—'), word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
+      else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, card.back || meaning || '—'), word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       else if (card.kind === 'sign-produce') {
-        answer.push(h('div', { class: 'answer' }, word.lemma.toUpperCase()), clipBox);
+        answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), clipBox);
         mountClip(true);
-      } else if (card.kind === 'sign-recognize') answer.push(h('div', { class: 'answer' }, word.lemma.toUpperCase()), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
+      } else if (card.kind === 'sign-recognize') answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
       else {
         const sub = [cap?.text && word.lemma !== cap.text && card.kind !== 'produce' ? word.lemma : '', word.pos, card.kind === 'produce' ? '' : meaning].filter(Boolean).join(' · ');
-        const said = cap?.text && card.kind !== 'produce' ? cap.text : word.lemma;
+        const said = card.back || (cap?.text && card.kind !== 'produce' ? cap.text : word.lemma);
         answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, said), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
@@ -159,7 +159,7 @@ export function reviewView(app, params, query) {
     // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
     const canType = typing() && ['produce', 'cloze', 'fix'].includes(card.kind);
     const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
-    const rights = card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma] : [word.lemma, ...caps.map((c) => c.text)];
+    const rights = card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma, card.back] : [card.back, word.lemma, ...caps.map((c) => c.text)];
     let field = null;
     if (canType) {
       field = h('input', { class: 'inp typed', value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,

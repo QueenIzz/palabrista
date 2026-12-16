@@ -79,7 +79,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 5. ~~**Review.**~~ Deployed 2026-12-16 (layout C with the stage track; phone keyboard handled with visualViewport, still to test on her iPhone). Bare word on Recognize fronts ("need context?" tap); optional typed answers,
    accent-insensitive, typed-right suggests Good; end-of-session summary; leeches flagged with a
    hint suggestion; Z to undo.
-6. **Browse and edit.** Card browser (search, filters, sort, multi-select, pause, reset, delete);
+6. ~~**Browse and edit.**~~ Deployed 2026-12-16. Card browser (search, filters, sort, multi-select, pause, reset, delete);
    cards editable (front, back, sentence shown); word list without the 300 cap, sort by frequency,
    stage, added or due, filter by source. In Library transcripts, words she's studying get a
    star, and a tap adds that line to "Where you met it".
@@ -126,7 +126,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   form she met.
 - [ ] (Claude) No way to study outside the due queue: no extra practice, no filter by source,
   stage, card kind, or "words from this episode".
-- [ ] (Claude) Hard to find a card: there is no card list anywhere, only the cards section on
+- [x] (Claude) Hard to find a card: there is no card list anywhere, only the cards section on
   each word page. Cards can be paused or deleted there, never edited.
 - [x] (Claude) Words that keep failing (leeches) are never flagged or handled.
 - [x] (Claude) The review screen gives no feedback after a session: no count of right/wrong,
@@ -155,6 +155,16 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   miss, or a word still at Seen, brings its card up within the next day or two to keep it fresh.
   Why: the transcript colors words by stage, but studying words look like any colored word, and
   tapping one opens the full save sheet.
+  Partly done (step 6): the star, and "Add this line to …" in the save sheet. Still to do: the
+  small preview card with the meaning hidden, and the light review.
+- [ ] (Isabel) Recommend a YouTube transcript browser extension (Chrome/Brave) for getting
+  transcripts, since copying YouTube's own "Show transcript" panel is fiddly. Point to it where
+  she adds a transcript (the paste box on a video's page), in the ? tips, and in Settings →
+  Save words from anywhere. Pick one that is free, copies plain text or .srt with timestamps,
+  and asks for no more permissions than YouTube; Palabrista's paste box already reads .srt/.vtt
+  and the YouTube panel's text.
+  Why: a video without a transcript can't be read along or tapped, and getting one is the
+  hardest step today.
 
 ## Words
 - [x] The "Known, by thousand" bars look clickable but aren't.

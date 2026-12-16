@@ -6,6 +6,7 @@ import { libraryView, newSourceView, sourceView, inboxView } from './views/libra
 import { reviewView } from './views/review.js';
 import { wordsView, wordView, newWordView } from './views/words.js';
 import { diarioView, entryView } from './views/diario.js';
+import { cardsView } from './views/cards.js';
 import { quickView, signView, captureLinkView } from './views/capture.js';
 import { importView, placementView, mistakesView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
 
@@ -23,6 +24,7 @@ export const routes = [
   ['/l/:lang/source/:source', sourceView],
   ['/l/:lang/inbox', inboxView],
   ['/l/:lang/words', wordsView],
+  ['/l/:lang/cards', cardsView],
   ['/l/:lang/word/:lemma', wordView],
   ['/l/:lang/word-new', newWordView],
   ['/l/:lang/diario', diarioView],

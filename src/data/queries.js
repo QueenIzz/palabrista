@@ -4,7 +4,7 @@
 import { makeLemmatizer, wordKey, fixesFrom } from '../model/lemma.js';
 import { stageOf, lemmasIn } from '../model/stages.js';
 import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
-import { review as fsrsReview } from '../model/fsrs.js';
+import { review as fsrsReview, newSchedule } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
 import { newId } from './keys.js';
@@ -217,6 +217,16 @@ export function addWordCards(store, langId, lemma, kinds, now = Date.now()) {
 export function markKnown(store, langId, lemma, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
   store.update(key, (w) => ({ ...w, stageOverride: null, knownAt: now }));
+}
+
+/** Change several cards at once: `patch(card)` returns the fields to change. */
+export function patchCards(store, list, patch) {
+  for (const c of list) store.update(`card:${c.id}`, (x) => x && { ...x, ...patch(x) });
+}
+
+/** Cards start over: back to new, their review history kept. */
+export function resetCards(store, list, now = Date.now()) {
+  patchCards(store, list, () => ({ fsrs: newSchedule(now), suspended: false }));
 }
 
 /** Grade a card: updates its schedule and logs the review. */
