@@ -15,8 +15,8 @@ const wide = () => matchMedia('(min-width: 900px)').matches;
 const STEP = 60;
 // Where a word starts: New (learn it from scratch), Recognize (knows the meaning), Recall (can say
 // it), or Know it (already hers: out of review). Use isn't offered: it's earned in the diario.
-const STAGE_BTNS = [['seen', 'New', 'learn it'], ['recognize', 'Recognize', 'know the meaning'], ['recall', 'Recall', 'can say it'], ['known', 'Know it', 'skip review']];
-const KEYS = { seen: 'New: 1 or L', recognize: 'Recognize: 2', recall: 'Recall: 3', known: 'Know it: 4 or K', later: 'Later: Space' };
+const STAGE_BTNS = [['seen', 'New', 'learn it'], ['recognize', 'Recognize', 'Spanish → English'], ['recall', 'Recall', 'English → Spanish'], ['known', 'Know it', 'skip review']];
+const KEYS = { seen: 'New: 1 or L', recognize: 'Recognize (2): you know what it means when you see it, but couldn’t come up with it', recall: 'Recall (3): you can come up with it from the English', known: 'Know it: 4 or K', later: 'Later: Space' };
 
 export function commonView(app, { lang: id }, query) {
   const { store } = app;
@@ -181,6 +181,7 @@ export function commonView(app, { lang: id }, query) {
       h('div', { class: 'row between' }, h('h3', null, 'Jump to'), !signs && h('span', { class: 'small muted' }, `${Math.round(now * 100)}% of everyday speech`)),
       h('div', { class: 'cw-bands' }, bands.map((b) => { const [s, p] = yours(b); return h('a', { class: `cw-band${b === band ? ' on' : ''}`, href: `#/l/${id}/common?b=${b[0]}` }, h('div', { class: 'row between' }, h('b', null, bandLabel(b)), h('span', { class: 'small muted' }, `${p}% yours`)), stageBar(s)); })),
       h('div', { class: 'glegend' }, [5, 4, 3, 2, 1].map((s) => h('span', null, h('i', { style: { background: STAGE[s].bg } }), STAGE[s].name))),
+      h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Recognize or Recall? Cover the Spanish and look at the English: if the word comes to you, it’s Recall.'),
       h('div', { class: 'cw-show' }, h('b', null, 'Show'),
         [['unsorted', `${unit[0].toUpperCase()}${unit.slice(1)} I haven’t sorted`], ['mine', `${unit[0].toUpperCase()}${unit.slice(1)} already mine`], ['later', 'Low priority ones']].map(([k, t]) => h('label', null,
           h('input', { type: 'checkbox', checked: show[k] || null, onchange: (e) => { show[k] = e.target.checked; localStorage.setItem(SHOW_KEY, JSON.stringify(show)); shownN = STEP; drawRows(); drawSides(); } }), ' ', t))));
@@ -195,7 +196,7 @@ export function commonView(app, { lang: id }, query) {
       h('section', { class: 'glass cw-learn' },
         h('div', { class: 'row between' }, h('h3', null, `To learn · ${n}`), n > 0 && h('button', { class: 'btn-link small', onclick: () => { sess.learn.forEach((x) => undoChoice(x, false)); redraw(); } }, 'Clear')),
         n ? sess.learn.slice(-4).reverse().map((lemma) => { const m = meaningOf(lemma, lemma); return h('div', { class: 'cw-li' }, h('div', { class: 'grow stack', style: { gap: 0 } }, h('b', null, label(lemma), h('span', { class: 'cw-lv' }, { seen: 'New', recognize: 'Recognize', recall: 'Recall' }[sess.lv[lemma] || 'seen'])), m ? h('span', { class: 'small' }, m) : h('i', { class: 'small muted' }, 'meaning to fill')), h('button', { class: 'gx', 'aria-label': `Don’t learn ${lemma}`, onclick: () => undoChoice(lemma) }, icon('close', 12))); })
-          : h('p', { class: 'small muted', style: { margin: 0 } }, `Press Learn (or L) on ${unit} you want; they collect here.`),
+          : h('p', { class: 'small muted', style: { margin: 0 } }, `Press New, Recognize or Recall (1–3) on ${unit} you want to learn; they collect here.`),
         n > 4 && h('span', { class: 'small muted' }, `+ ${n - 4} more`),
         h('div', { class: 'grow' }),
         h('button', { class: 'btn-ghost glass cw-make', disabled: !n || null, onclick: () => makeCards(false) }, n ? `Make ${plural(n, 'card')}` : 'Make cards'),
@@ -221,7 +222,7 @@ export function commonView(app, { lang: id }, query) {
           ? h('div', { class: 'cw-mbox' }, m || h('i', { class: 'muted' }, 'no meaning yet'), h('span', { class: 'tiny muted' }, 'you peeked'))
           : h('button', { class: 'cw-mbox peek', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to peek at the meaning'),
         h('div', { class: 'cw-pbtns' },
-          STAGE_BTNS.map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, t), h('span', { class: 'tiny' }, k === 'known' ? '← swipe' : k === 'seen' ? 'swipe →' : sub))),
+          STAGE_BTNS.map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, t), h('span', { class: 'tiny' }, k === 'known' ? '← swipe' : k === 'seen' ? 'swipe →' : signs ? sub.replace('Spanish', 'sign').replace('English', 'meaning') : sub))),
           h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'low priority'))))
       : h('section', { class: 'card pad stack' }, h('b', null, `Every ${unit.slice(0, -1)} in ${bandLabel(band)} is sorted.`), (() => { const nx = bands[bands.indexOf(band) + 1]; return nx && h('a', { href: `#/l/${id}/common?b=${nx[0]}`, style: { fontWeight: 800 } }, `On to ${bandLabel(nx)} →`); })());
     fill(phoneEl,
