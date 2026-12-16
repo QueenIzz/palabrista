@@ -173,8 +173,12 @@ export const laterToday = (store, langId, now = Date.now()) =>
 export function ensureWord(store, langId, lemma, { meaning = '', pos = '', now = Date.now() } = {}) {
   const key = wordKey(langId, lemma);
   const w = store.get(key);
-  if (!w) store.put(key, { lang: langId, lemma: fold(lemma), pos, meaning, notes: '', createdAt: now });
-  else if ((meaning && !w.meaning) || (pos && !w.pos)) store.put(key, { ...w, meaning: w.meaning || meaning, pos: w.pos || pos });
+  // No meaning given: the bundled list's short meaning, marked so it's known not to be hers.
+  const listed = !meaning && !w?.meaning ? builtInFrequency(store.get(`lang:${langId}`))?.meanings?.[fold(lemma)] : '';
+  if (listed) meaning = listed;
+  const from = listed ? { meaningFrom: 'list' } : {};
+  if (!w) store.put(key, { lang: langId, lemma: fold(lemma), pos, meaning, notes: '', createdAt: now, ...from });
+  else if ((meaning && !w.meaning) || (pos && !w.pos)) store.put(key, { ...w, meaning: w.meaning || meaning, pos: w.pos || pos, ...(w.meaning ? {} : from) });
   return key;
 }
 

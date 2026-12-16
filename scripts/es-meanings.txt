@@ -1,0 +1,3000 @@
+de:of, from
+la:the (fem.); her, it
+que:that, which; than
+ser:to be (what it is)
+el:the (masc.)
+en:in, on, at
+a:to, at
+y:and
+no:no, not
+un:a, an
+los:the (masc. pl.); them
+por:for, by, through, because of
+se:oneself, himself, herself (reflexive)
+haber:to have (auxiliary); there is
+una:a, an (fem.)
+con:with
+estar:to be (state, location)
+lo:it, him; the (neuter)
+para:for, in order to
+del:of the
+las:the (fem. pl.); them
+tener:to have
+su:his, her, your, their
+poder:can, to be able to; power
+al:to the
+hacer:to do, to make
+como:like, as; how
+más:more, most
+todo:all, everything
+ir:to go
+pero:but
+decir:to say, to tell
+mucho:a lot, much, many
+este:this
+si:if
+le:to him, to her, to you
+esta:this (fem.)
+o:or
+otro:other, another
+me:me, to me, myself
+ver:to see, to watch
+año:year
+sus:his, her, your, their (pl.)
+dar:to give
+solo:only, just; alone
+ya:already, now
+querer:to want; to love
+cuando:when
+él:he, him
+también:also, too
+qué:what
+vez:time, occasion
+así:like this, so
+deber:must, should; to owe; duty
+bien:well, fine
+primero:first
+dos:two
+día:day
+esto:this (thing)
+sobre:on, about, over
+sin:without
+sí:yes
+nuevo:new
+mi:my
+eso:that (thing)
+te:you, to you, yourself
+saber:to know (a fact); to know how
+encontrar:to find
+alguno:some, any
+dejar:to leave, to let
+pasar:to happen, to pass, to spend (time)
+hasta:until, up to, even
+grande:big, great
+mismo:same; -self
+bueno:good; well…
+desde:since, from
+llevar:to carry, to take, to wear
+ese:that
+ahora:now
+creer:to believe, to think
+tiempo:time; weather
+ella:she, her
+estado:state
+llegar:to arrive
+padre:father; parents (pl.)
+porque:because
+parte:part
+yo:I
+uno:one
+vida:life
+entre:between, among
+mejor:better, best
+hablar:to speak, to talk
+nuestro:our
+donde:where
+después:after, later
+casa:house, home
+nos:us, to us, ourselves
+algo:something
+seguir:to follow, to keep on
+persona:person
+hijo:son; children (pl.)
+quedar:to stay, to remain; to meet up
+volver:to return, to come back
+tomar:to take, to drink
+poco:little, few
+aquí:here
+tu:your
+hecho:fact; done, made
+hombre:man
+esperar:to wait, to hope, to expect
+esa:that (fem.)
+antes:before
+lugar:place
+trabajo:work, job
+entonces:then, so
+último:last
+mujer:woman, wife
+cómo:how
+momento:moment
+poner:to put
+conocer:to know (a person, a place), to meet
+venir:to come
+tres:three
+durante:during
+tanto:so much
+quien:who
+nada:nothing
+salir:to go out, to leave
+sentir:to feel; to be sorry
+mundo:world
+pensar:to think
+cosa:thing
+tan:so, such
+gracias:thank you
+llamar:to call
+parecer:to seem, to look like
+cada:each, every
+acuerdo:agreement; de acuerdo: OK, agreed
+trabajar:to work
+siempre:always
+hora:hour, time
+ni:nor, not even
+luego:later, then
+tipo:type, kind; guy
+ciudad:city
+buscar:to look for
+forma:form, way, shape
+niño:child, boy
+nunca:never
+necesitar:to need
+noche:night
+tratar:to try; to treat
+segundo:second
+familia:family
+menos:less, fewer
+cuenta:account, bill
+les:to them, to you (pl.)
+amigo:friend
+perder:to lose, to miss
+estos:these
+contra:against
+medio:half, middle; means
+problema:problem
+caso:case
+nombre:name
+bajo:low, short; under
+estas:these (fem.)
+vivir:to live
+mientras:while
+equipo:team; equipment
+junto:together, next to
+hoy:today
+historia:history, story
+tal:such; qué tal: how's it going
+señor:sir, Mr., gentleman
+semana:week
+mantener:to keep, to maintain
+ayudar:to help
+gente:people
+fuera:outside
+país:country
+mes:month
+ninguno:none, no
+pasado:past; last
+importante:important
+e:and (before i-)
+hermano:brother; siblings (pl.)
+mayor:older, bigger; main
+conseguir:to get, to manage to
+además:besides, also
+empezar:to begin
+terminar:to finish
+pequeño:small, little
+contar:to tell; to count
+ganar:to win, to earn
+recibir:to receive
+punto:point, dot
+único:only, unique
+claro:clear; of course
+aunque:although, even if
+manera:way, manner
+chico:boy, guy; small
+jugar:to play
+unos:some, a few
+alto:tall, high; stop
+tarde:afternoon; late
+mirar:to look at, to watch
+cualquiera:any, anyone
+favor:favor; por favor: please
+final:end, final
+pedir:to ask for, to order
+acabar:to finish; acabar de: to have just
+mano:hand
+comenzar:to begin
+aún:still, yet
+propio:own
+entrar:to enter, to go in
+usar:to use
+seguro:sure, safe; insurance
+dios:God
+morir:to die
+ahí:there
+intentar:to try
+policía:police
+permitir:to allow
+llamado:called; call
+quién:who
+cambiar:to change
+hacia:toward
+agua:water
+allí:there
+verdad:truth; ¿verdad?: right?
+gustar:to like (me gusta: I like)
+juego:game
+convertir:to turn into
+lado:side
+millón:million
+escuchar:to listen, to hear
+dinero:money
+presidente:president
+dentro:inside
+cuatro:four
+cierto:certain, true
+minuto:minute
+grupo:group
+tú:you
+recordar:to remember, to remind
+mañana:tomorrow; morning
+cual:which
+fin:end; por fin: at last
+joven:young; young person
+número:number
+san:saint
+idea:idea
+tras:after, behind
+casi:almost
+entender:to understand
+general:general
+matar:to kill
+largo:long
+guerra:war
+muerte:death
+nosotros:we, us
+gobierno:government
+ocurrir:to happen
+presentar:to present, to introduce
+cinco:five
+razón:reason; tener razón: to be right
+alguien:someone
+usted:you (formal)
+nadie:nobody
+público:public; audience
+partido:match, game; party (political)
+cerca:near, close
+según:according to
+pues:well, so, since
+cambio:change
+diferente:different
+decidir:to decide
+cuerpo:body
+derecho:right; straight
+servicio:service
+tierra:land, earth, ground
+incluso:even, including
+abrir:to open
+lograr:to achieve, to manage to
+camino:way, road, path
+posible:possible
+dónde:where
+ayuda:help
+muerto:dead
+suponer:to suppose
+jefe:boss
+sistema:system
+mí:me (after a preposition)
+unido:united, close
+todavía:still, yet
+enviar:to send
+amor:love
+fuerza:strength, force
+palabra:word
+mil:thousand
+sacar:to take out, to get
+mostrar:to show
+relación:relationship
+centro:center, downtown
+escuela:school
+calle:street
+considerar:to consider
+caer:to fall
+asegurar:to make sure, to insure
+mal:badly; evil
+seguridad:safety, security
+embargo:sin embargo: however
+película:movie
+escribir:to write
+prueba:test, proof
+ambos:both
+fuerte:strong
+real:real; royal
+traer:to bring
+pueblo:town, village; people
+ello:it
+paso:step
+puerta:door
+suceder:to happen
+igual:equal, the same
+varios:several
+esos:those
+próximo:next
+cabeza:head
+orden:order
+arma:weapon
+frente:front; forehead
+mis:my (pl.)
+esposo:husband; esposa: wife
+pagar:to pay
+plan:plan
+significar:to mean
+regresar:to return, to go back
+blanco:white
+puesto:position, stall; put
+existir:to exist
+rey:king
+línea:line
+través:a través de: through
+valer:to be worth
+detener:to stop, to arrest
+humano:human
+acercar:to bring closer; acercarse: to approach
+nacional:national
+libro:book
+programa:program, show
+explicar:to explain
+papá:dad
+carrera:race; career; degree
+lista:list
+ley:law
+ante:before, in front of
+realidad:reality
+oír:to hear
+rápido:fast, quick
+zona:area, zone
+oportunidad:opportunity, chance
+situación:situation
+malo:bad
+utilizar:to use
+comprar:to buy
+continuar:to continue
+elegir:to choose, to elect
+oficial:official, officer
+clase:class, kind
+obtener:to get, to obtain
+especial:special
+dólar:dollar
+ofrecer:to offer
+médico:doctor; medical
+leer:to read
+aparecer:to appear
+unas:some (fem.)
+luz:light
+sentido:sense, meaning
+obra:work (of art), play
+conocido:known; acquaintance
+quizá:maybe
+preguntar:to ask
+realizar:to carry out, to do
+club:club
+seis:six
+información:information
+realmente:really
+música:music
+resto:rest, remainder
+tocar:to touch; to play (an instrument)
+difícil:difficult
+sino:but (rather)
+vuelta:turn, return; dar una vuelta: to go for a walk
+demasiado:too, too much
+personal:personal; staff
+comer:to eat
+servir:to serve; to be useful
+ti:you (after a preposition)
+cargo:position, charge
+nivel:level
+siguiente:next, following
+fiesta:party
+cuanto:as much as
+vender:to sell
+cara:face
+principal:main
+modo:way, mode
+universidad:university
+esas:those (fem.)
+empresa:company, business
+funcionar:to work (machine), to function
+campo:field, countryside
+negro:black
+vivo:alive; lively
+director:director, principal
+libre:free
+investigación:research, investigation
+tema:topic, theme
+edad:age
+supuesto:por supuesto: of course
+incluir:to include
+aire:air
+descubrir:to discover
+canción:song
+compañía:company
+referir:to refer
+hospital:hospital
+viejo:old
+sitio:place, site
+ojo:eye
+subir:to go up, to get on, to upload
+tus:your (pl.)
+oficina:office
+futuro:future
+acción:action
+pesar:to weigh; a pesar de: despite
+resultado:result
+tercero:third
+aceptar:to accept
+control:control
+crear:to create
+falta:lack; hacer falta: to be needed
+decisión:decision
+adelante:forward, ahead; come in!
+estudio:study, studio
+corazón:heart
+negocio:business
+justo:fair; just, exactly
+proyecto:project
+social:social
+importar:to matter; to import
+política:politics, policy
+pregunta:question
+pronto:soon
+alrededor:around
+viaje:trip
+bastante:quite, enough
+debido:debido a: due to
+río:river
+correr:to run
+partir:to leave; a partir de: from
+principio:beginning; principle
+espacio:space
+reconocer:to recognize, to admit
+noticia:news (item)
+coche:car
+paz:peace
+evitar:to avoid
+elección:election, choice
+papel:paper; role
+salud:health; cheers!
+atención:attention
+cámara:camera; chamber
+necesario:necessary
+cumplir:to fulfill; cumplir años: to turn (an age)
+mover:to move
+red:network, net
+olvidar:to forget
+pie:foot
+objetivo:goal, objective
+suficiente:enough
+miembro:member
+allá:over there
+víctima:victim
+agente:agent, officer
+sufrir:to suffer
+mayoría:majority
+serio:serious
+cuarto:room; fourth; quarter
+cerrar:to close
+ejemplo:example
+doctor:doctor
+ataque:attack
+dirección:address; direction
+mensaje:message
+invitar:to invite; to treat
+norte:north
+duro:hard, tough
+respuesta:answer
+local:local; premises
+compañero:classmate, colleague, partner
+imagen:image, picture
+fuego:fire
+alcanzar:to reach
+levantar:to lift; levantarse: to get up
+resultar:to turn out
+sur:south
+base:base, basis
+soler:to usually (do)
+salvar:to save, to rescue
+asunto:matter, issue
+consejo:advice; council
+total:total
+abierto:open
+serie:series, TV show
+responder:to answer
+voz:voice
+buenas:hi; good afternoon/evening
+color:color
+cuidado:care; careful!
+foto:photo
+perro:dog
+crecer:to grow
+diez:ten
+video:video
+actuar:to act
+preparar:to prepare
+antiguo:old, former, ancient
+finalmente:finally
+departamento:department; apartment
+aprender:to learn
+área:area
+metro:meter; subway
+valor:value; courage
+feliz:happy
+actor:actor
+par:pair, couple
+profesor:teacher
+acompañar:to go with
+fondo:bottom, background
+abogado:lawyer
+carta:letter
+disparar:to shoot
+cuál:which
+éxito:success
+reunión:meeting
+tampoco:neither, not either
+recuperar:to recover, to get back
+unidad:unit
+edificio:building
+movimiento:movement
+banda:band; gang
+fácil:easy
+atrás:back, behind
+completo:complete, full
+posición:position
+enfrentar:to face
+formar:to form
+encuentro:meeting, encounter
+ocupar:to occupy; ocuparse de: to take care of
+unir:to join, to unite
+causa:cause
+temporada:season
+ejército:army
+teléfono:phone
+rico:rich; tasty
+dirigir:to direct, to lead
+reunir:to gather
+daño:damage, harm
+desaparecer:to disappear
+preocupar:to worry
+suerte:luck
+especie:species, kind
+auto:car
+precio:price
+proceso:process
+romper:to break
+vista:view, sight
+sueño:dream; sleepiness
+ministro:minister
+compartir:to share
+estrella:star
+rojo:red
+banco:bank; bench
+menor:younger, smaller, minor
+cliente:customer
+respecto:respecto a: regarding
+militar:military
+español:Spanish
+profesional:professional
+experiencia:experience
+mencionar:to mention
+dato:fact, piece of data
+siete:seven
+animal:animal
+operación:operation
+demostrar:to show, to prove
+entregar:to deliver, to hand in
+nacer:to be born
+conducir:to drive
+cabo:al fin y al cabo: after all
+sangre:blood
+diferencia:difference
+arte:art
+vino:wine
+energía:energy
+comida:food, meal
+casar:casarse: to get married
+construir:to build
+lanzar:to throw, to launch
+proteger:to protect
+abandonar:to leave, to abandon
+desear:to wish, to desire
+producir:to produce
+jugador:player
+distinto:different
+miedo:fear
+isla:island
+condición:condition
+mundial:world, worldwide
+muestra:sample; sign
+publicar:to publish, to post
+libertad:freedom
+tío:uncle; guy (Spain)
+francés:French
+mitad:half
+bajar:to go down, to get off, to download
+privado:private
+probablemente:probably
+pareja:couple, partner
+mar:sea
+marca:brand; mark
+simplemente:simply, just
+quitar:to take off, to remove
+uso:use
+novio:boyfriend; groom
+victoria:victory
+meter:to put in
+interior:inside, interior
+interés:interest
+accidente:accident
+arriba:up, upstairs
+defensa:defense
+informar:to inform
+demás:the rest, others
+entrada:entrance; ticket
+error:mistake
+robar:to steal, to rob
+modelo:model
+premio:prize, award
+posibilidad:possibility
+secreto:secret
+cielo:sky; heaven; honey (term of endearment)
+celebrar:to celebrate
+detrás:behind
+mercado:market
+ocho:eight
+prometer:to promise
+asesinar:to murder
+capitán:captain
+dormir:to sleep
+central:central
+informe:report
+estación:station; season
+opción:option
+verdadero:true, real
+autoridad:authority
+maestro:teacher, master
+representar:to represent
+apoyo:support
+común:common
+echar:to throw; echar de menos: to miss
+duda:doubt
+fuente:source; fountain
+luchar:to fight
+estudiar:to study
+copa:glass (wine); cup, trophy
+medida:measure
+líder:leader
+siglo:century
+motivo:reason
+actividad:activity
+lleno:full
+sol:sun
+mío:mine
+atacar:to attack
+comunidad:community
+participar:to take part
+controlar:to control
+sociedad:society
+cuánto:how much
+disfrutar:to enjoy
+peor:worse, worst
+familiar:family (adj.); relative
+lejos:far
+vecino:neighbor
+peso:weight
+mesa:table
+efecto:effect
+ángel:angel
+asesinato:murder
+habitación:room, bedroom
+inglés:English
+enseñar:to teach, to show
+perfecto:perfect
+encima:on top, above
+viajar:to travel
+oro:gold
+cantidad:amount
+fútbol:soccer
+técnico:technical; technician, coach
+capaz:capable
+declarar:to declare, to testify
+artista:artist
+estudiante:student
+paciente:patient
+hotel:hotel
+avión:plane
+estilo:style
+riesgo:risk
+recuerdo:memory; souvenir
+siquiera:ni siquiera: not even
+justicia:justice
+fecha:date
+necesidad:need
+confirmar:to confirm
+superar:to overcome, to exceed
+registrar:to register, to search
+corte:cut; court
+destruir:to destroy
+internacional:international
+abuelo:grandfather; grandparents (pl.)
+domingo:Sunday
+anterior:previous
+corto:short
+presente:present
+causar:to cause
+ciento:hundred
+hogar:home
+escena:scene
+cuidar:to take care of
+cantar:to sing
+visita:visit
+juez:judge
+joder:(vulgar) to screw; damn it!
+producto:product
+probar:to try, to taste
+amar:to love
+político:political; politician
+contacto:contact
+enfermedad:illness
+ruso:Russian
+natural:natural
+resolver:to solve
+loco:crazy
+cita:date, appointment; quote
+confiar:to trust
+apoyar:to support, to lean
+recoger:to pick up
+acto:act
+hermoso:beautiful
+especialmente:especially
+tienda:store, shop
+salida:exit, departure
+lucha:fight, struggle
+escapar:to escape
+comprender:to understand
+misión:mission
+diario:daily; newspaper, diary
+verano:summer
+máximo:maximum
+boca:mouth
+correcto:correct
+bebé:baby
+extraño:strange; stranger
+frío:cold
+sala:room, hall
+evento:event
+desarrollar:to develop
+escrito:written
+superior:upper, superior
+julio:July
+visitar:to visit
+suelo:floor, ground
+derecha:right (side)
+indicar:to indicate, to point out
+permanecer:to remain
+pena:pity, sorrow; vale la pena: it's worth it
+izquierda:left (side)
+iniciar:to start
+crimen:crime
+guardia:guard
+defender:to defend
+destino:destiny, destination
+mejorar:to improve
+directo:direct
+civil:civil, civilian
+voto:vote
+preferir:to prefer
+responsable:responsible
+parque:park
+tren:train
+negar:to deny
+ocasión:occasion
+depender:to depend
+golpe:blow, hit
+sonar:to sound, to ring
+alemán:German
+mandar:to send, to order
+intento:attempt
+normal:normal
+costa:coast
+don:title of respect (Mr.); gift
+caja:box
+abajo:down, downstairs
+época:time, era
+televisión:television
+estadounidense:American (US)
+radio:radio
+ropa:clothes
+pista:clue; track, court
+cine:movies, cinema
+juicio:trial; judgment
+campaña:campaign
+marcha:march; en marcha: running
+detalle:detail
+observar:to observe
+cuestión:question, matter
+planta:plant; floor
+nota:note; grade
+venta:sale
+cuyo:whose
+opinión:opinion
+organización:organization
+señal:sign, signal
+pertenecer:to belong
+anunciar:to announce
+despertar:to wake up
+famoso:famous
+listo:ready; smart
+popular:popular
+flor:flower
+apenas:barely, hardly
+deseo:wish
+tirar:to throw, to pull
+prensa:press
+grado:degree, grade
+honor:honor
+retirar:to withdraw, to remove
+físico:physical
+contrato:contract
+suyo:his, hers, yours, theirs
+completamente:completely
+café:coffee
+golpear:to hit
+raro:strange, rare
+parar:to stop
+droga:drug
+período:period
+verde:green
+soldado:soldier
+piso:floor; apartment (Spain)
+sentar:sentarse: to sit down
+material:material
+prisión:prison
+acceso:access
+trabajador:worker; hard-working
+título:title, degree
+dolor:pain
+batalla:battle
+personaje:character
+actual:current
+barco:ship, boat
+vehículo:vehicle
+tarjeta:card
+barrio:neighborhood
+matrimonio:marriage
+peligro:danger
+doble:double
+costar:to cost
+federal:federal
+aumentar:to increase
+región:region
+cariño:affection; sweetheart
+investigar:to investigate
+cerrado:closed
+instituto:institute; high school
+marido:husband
+cometer:to commit
+imaginar:to imagine
+población:population
+junta:board, council
+alcalde:mayor
+identificar:to identify
+asumir:to assume, to take on
+coger:to take, to grab (Spain); vulgar in Latin America
+firmar:to sign
+propiedad:property
+artículo:article
+beber:to drink
+provocar:to cause, to provoke
+azul:blue
+educación:education; manners
+totalmente:totally
+ciudadano:citizen
+devolver:to give back
+ciencia:science
+pobre:poor
+kilómetro:kilometer
+vuelo:flight
+hola:hello
+nación:nation
+mayo:May
+cubrir:to cover
+tecnología:technology
+cercano:nearby, close
+secretario:secretary
+colegio:school
+versión:version
+sexual:sexual
+cuándo:when
+andar:to walk; to go around
+grave:serious
+declaración:statement
+armado:armed
+aquel:that (over there)
+aspecto:aspect, look
+científico:scientific; scientist
+enemigo:enemy
+caminar:to walk
+simple:simple
+nueve:nine
+hallar:to find
+luna:moon
+colocar:to place
+viernes:Friday
+revisar:to check, to review
+regla:rule
+árbol:tree
+esperanza:hope
+fiscal:prosecutor; fiscal
+establecer:to establish
+pieza:piece; part
+preparado:ready, prepared
+presión:pressure
+encargar:to order; encargarse de: to be in charge of
+escenario:stage, setting
+tranquilo:calm, quiet
+debajo:underneath
+disco:record, disk
+gobernador:governor
+huir:to flee
+apuntar:to point, to note down
+pelea:fight
+caballo:horse
+teatro:theater
+campeón:champion
+presencia:presence
+planeta:planet
+baño:bathroom; bath
+tribunal:court
+capital:capital
+conmigo:with me
+testigo:witness
+compra:purchase; shopping
+volar:to fly
+comunicación:communication
+comercial:commercial
+brazo:arm
+canal:channel
+cárcel:jail
+velocidad:speed
+culpa:fault, blame
+territorio:territory
+contrario:opposite
+exactamente:exactly
+herido:injured
+sencillo:simple
+sostener:to hold
+intención:intention
+ayer:yesterday
+producción:production
+ordenar:to order, to tidy up
+prestar:to lend; prestar atención: to pay attention
+candidato:candidate
+original:original
+septiembre:September
+vía:way, route
+vestido:dress
+esfuerzo:effort
+interesante:interesting
+señalar:to point out
+pago:payment
+aquellos:those (over there)
+dulce:sweet; candy
+memoria:memory
+proponer:to propose
+puente:bridge
+documento:document
+peligroso:dangerous
+regreso:return
+cultura:culture
+sábado:Saturday
+merecer:to deserve
+extranjero:foreign; foreigner; abroad
+entrevista:interview
+capacidad:capacity, ability
+cama:bed
+marchar:to march; marcharse: to leave
+eliminar:to remove, to eliminate
+fe:faith
+junio:June
+sector:sector
+carretera:road, highway
+temprano:early
+término:term, end
+tarea:task; homework
+desarrollo:development
+octubre:October
+mente:mind
+sugerir:to suggest
+ganado:cattle; won
+manejar:to drive (Lat. Am.); to handle
+carga:load, cargo; charge
+empleado:employee
+motor:engine
+código:code
+ex:ex, former
+imposible:impossible
+delante:in front
+sexo:sex
+muchacho:boy, young man
+amenaza:threat
+emergencia:emergency
+americano:American
+revelar:to reveal
+función:function; show
+aprovechar:to make the most of
+distrito:district
+responsabilidad:responsibility
+distancia:distance
+curso:course; school year
+liberar:to free, to release
+pérdida:loss
+enorme:huge
+caballero:gentleman; knight
+afectar:to affect
+cocina:kitchen; cooking
+entrenador:coach, trainer
+falso:false, fake
+cruzar:to cross
+oscuro:dark
+oferta:offer; sale
+importancia:importance
+carne:meat
+puerto:port
+bailar:to dance
+temer:to fear
+protección:protection
+ruta:route
+piel:skin
+objeto:object
+rechazar:to reject
+añadir:to add
+piedra:stone
+recurso:resource
+playa:beach
+herida:wound
+admitir:to admit
+acordar:to agree; acordarse de: to remember
+expresar:to express
+clave:key; password
+casado:married
+sorpresa:surprise
+aun:even
+interno:internal
+página:page
+económico:economic; cheap
+afirmar:to state, to claim
+despedir:to fire; despedirse: to say goodbye
+gusto:taste; mucho gusto: nice to meet you
+abril:April
+máquina:machine
+menudo:a menudo: often
+cadena:chain; TV channel
+contratar:to hire
+bonito:pretty, nice
+plaza:square; spot
+guardar:to keep, to save
+increíble:incredible
+discutir:to argue; to discuss
+límite:limit
+legal:legal
+atender:to attend to, to serve
+inmediato:immediate
+nave:ship; spaceship
+ventana:window
+seguido:in a row; often
+altura:height
+violencia:violence
+exterior:outside, exterior
+frontera:border
+repetir:to repeat
+construcción:construction
+solución:solution
+solicitar:to request, to apply for
+describir:to describe
+u:or (before o-)
+alma:soul
+naturaleza:nature
+periodista:journalist
+avanzar:to advance, to move forward
+británico:British
+trato:deal; treatment
+marzo:March
+adulto:adult
+absoluto:absolute; en absoluto: not at all
+archivo:file
+elemento:element
+cortar:to cut
+restaurante:restaurant
+agradecer:to thank
+dedicar:to dedicate
+jamás:never
+compromiso:commitment; engagement
+ganador:winner
+viento:wind
+advertir:to warn
+sonido:sound
+excelente:excellent
+diciembre:December
+efectivo:effective; cash
+enero:January
+regalo:gift
+reino:kingdom
+deporte:sport
+conocimiento:knowledge
+calidad:quality
+encantar:to love (me encanta: I love it)
+boda:wedding
+unión:union
+mexicano:Mexican
+firma:signature; firm
+agosto:August
+dispuesto:willing, ready
+alejar:to move away
+lindo:pretty, cute
+conjunto:set; band; together
+conversación:conversation
+oeste:west
+práctica:practice
+divertido:fun
+arreglar:to fix; arreglarse: to get ready
+transporte:transportation
+lluvia:rain
+disponible:available
+bosque:forest
+búsqueda:search
+pedido:order
+respeto:respect
+relacionado:related
+aeropuerto:airport
+montaña:mountain
+permiso:permission; con permiso: excuse me
+revista:magazine
+división:division
+comienzo:beginning
+espectáculo:show
+noviembre:November
+primo:cousin
+sobrevivir:to survive
+inteligente:smart
+confianza:trust, confidence
+molestar:to bother
+dueño:owner
+italiano:Italian
+favorito:favorite
+bolsa:bag; stock market
+requerir:to require
+show:show
+lunes:Monday
+apostar:to bet
+salvo:except; safe
+experto:expert
+votar:to vote
+asesino:murderer
+pelo:hair
+contener:to contain
+pared:wall
+particular:particular, private
+periódico:newspaper
+león:lion
+directamente:directly
+década:decade
+enfermo:sick
+pelear:to fight
+industria:industry
+agencia:agency
+concierto:concert
+bastar:to be enough (¡basta!: enough!)
+consecuencia:consequence
+eléctrico:electric
+activo:active
+reducir:to reduce
+perdonar:to forgive (perdona: sorry, excuse me)
+mando:command; remote control
+héroe:hero
+piloto:pilot
+delito:crime, offense
+sorprender:to surprise
+solamente:only
+tamaño:size
+crisis:crisis
+socio:partner, member
+generación:generation
+obligar:to force
+tratamiento:treatment
+llorar:to cry
+plata:silver; money (Lat. Am.)
+propósito:purpose; a propósito: on purpose, by the way
+trasero:back, rear; bottom
+adiós:goodbye
+arrestar:to arrest
+cantante:singer
+silencio:silence
+musical:musical
+evidencia:evidence
+traje:suit; costume
+acusado:accused, defendant
+sal:salt
+apartar:to move aside
+entero:whole
+bello:beautiful
+gas:gas
+sentimiento:feeling
+jardín:garden
+pretender:to intend, to try to
+bomba:bomb; pump
+mínimo:minimum
+trasladar:to move, to transfer
+diseño:design
+sujeto:subject; guy
+gira:tour
+interesar:to interest
+empleo:job, employment
+propuesta:proposal
+combate:combat, fight
+similar:similar
+discurso:speech
+pierna:leg
+adecuado:suitable, right
+episodio:episode
+visión:vision
+actuación:performance
+comisión:commission
+calor:heat; tener calor: to be hot
+amo:master, owner
+sesión:session
+móvil:mobile; cell phone (Spain)
+figura:figure
+llave:key
+espíritu:spirit
+mentir:to lie
+separar:to separate
+criminal:criminal
+temperatura:temperature
+rueda:wheel
+aprobar:to pass (an exam); to approve
+espalda:back
+enterar:enterarse: to find out
+organizar:to organize
+origen:origin
+bar:bar
+lengua:tongue; language
+baile:dance
+amarillo:yellow
+positivo:positive
+ambiente:atmosphere; environment
+secundario:secondary
+europeo:European
+aéreo:air (adj.)
+ministerio:ministry
+beneficio:benefit
+entrega:delivery
+notar:to notice
+robo:robbery
+tiro:shot
+conductor:driver
+marco:frame
+extremo:extreme; end
+odio:hatred
+genial:great, brilliant
+medicina:medicine
+talento:talent
+fotografía:photography; photo
+comandante:commander
+marcar:to mark; to dial; to score
+coronel:colonel
+durar:to last
+habilidad:skill
+competencia:competition
+internet:internet
+palacio:palace
+disparo:shot
+conexión:connection
+conferencia:conference; lecture
+cerebro:brain
+renunciar:to resign, to give up
+provincia:province
+teoría:theory
+demanda:demand; lawsuit
+crédito:credit
+operar:to operate
+incendio:fire (a blaze)
+esconder:to hide
+rodear:to surround
+etapa:stage
+economía:economy
+inteligencia:intelligence
+museo:museum
+actualmente:currently
+clásico:classic
+placer:pleasure
+escritor:writer
+deportivo:sports (adj.)
+análisis:analysis
+plato:plate; dish
+castillo:castle
+poseer:to own
+autor:author
+comprobar:to check
+interesado:interested
+generar:to generate
+caliente:hot
+república:republic
+rendir:to perform; rendirse: to give up
+rápidamente:quickly
+laboratorio:lab
+fijar:to fix, to set; fijarse: to notice
+reserva:reservation; reserve
+terreno:land, ground
+letra:letter; lyrics; handwriting
+acusar:to accuse
+surgir:to arise
+vacío:empty
+deuda:debt
+productor:producer
+pan:bread
+alimento:food
+febrero:February
+ingreso:income; admission
+insistir:to insist
+comité:committee
+edición:edition
+usado:used
+ocultar:to hide
+femenino:feminine; women's
+judío:Jewish
+asociación:association
+poderoso:powerful
+aquella:that (fem., over there)
+faltar:to be missing; to be lacking
+impedir:to prevent
+sospechoso:suspect; suspicious
+impuesto:tax
+gato:cat
+grabar:to record
+ventaja:advantage
+cena:dinner
+inmediatamente:immediately
+meta:goal
+camión:truck; bus (Mexico)
+terrible:terrible
+interpretar:to interpret; to play (a role)
+huevo:egg
+valle:valley
+financiero:financial
+asistir:to attend
+texto:text
+limpio:clean
+congreso:congress
+corriente:current; ordinary
+moderno:modern
+representante:representative
+comunicar:to communicate
+príncipe:prince
+saltar:to jump
+maldito:damn, cursed
+histórico:historic
+preocupado:worried
+basado:based
+dirigido:directed, aimed
+tormenta:storm
+identidad:identity
+senador:senator
+presentación:presentation
+festival:festival
+impacto:impact
+pintar:to paint
+maravilloso:wonderful
+asistente:assistant
+universo:universe
+jueves:Thursday
+complicado:complicated
+cobrar:to charge; to get paid
+convencer:to convince
+inicio:start
+chino:Chinese
+asiento:seat
+descansar:to rest
+toque:touch
+complejo:complex
+formación:training
+diablo:devil
+referencia:reference
+atraer:to attract
+turno:turn, shift
+ocupado:busy
+vencer:to defeat; to expire
+crítica:criticism; review
+cáncer:cancer
+cuadro:painting; square
+belleza:beauty
+lago:lake
+salón:living room; hall
+jurado:jury
+planear:to plan
+pintura:paint; painting
+cumpleaños:birthday
+firme:firm
+fase:phase
+ejecutivo:executive
+conflicto:conflict
+atravesar:to go through, to cross
+estatal:state (adj.)
+instalación:installation; facility
+herramienta:tool
+tardar:to take (time); to be late
+superficie:surface
+aumento:increase; raise
+bebida:drink
+vacación:vacation (usually vacaciones)
+llegada:arrival
+recién:just, newly
+ritmo:rhythm, pace
+reciente:recent
+garantizar:to guarantee
+acceder:to access; to agree
+mudar:mudarse: to move (house)
+pensamiento:thought
+exacto:exact
+estructura:structure
+alumno:student
+teniente:lieutenant
+administración:administration
+sección:section
+euro:euro
+contestar:to answer
+cuello:neck
+dispositivo:device
+hambre:hunger; tener hambre: to be hungry
+ejercicio:exercise
+inversión:investment
+estrategia:strategy
+moneda:coin; currency
+voluntad:will
+ronda:round
+agregar:to add
+anuncio:ad; announcement
+atractivo:attractive
+nuevamente:again
+emitir:to broadcast; to issue
+soportar:to stand, to bear
+tratado:treaty
+respetar:to respect
+cierre:closing; zipper
+sentado:sitting
+cinta:tape; ribbon
+cuento:story, tale
+brillante:brilliant, shiny
+gritar:to shout
+conectar:to connect
+capturar:to capture
+web:website
+martes:Tuesday
+paseo:walk, stroll
+comentario:comment
+torneo:tournament
+probable:likely
+autobús:bus
+caída:fall
+pantalla:screen
+triste:sad
+dividir:to divide
+brindar:to toast; to offer
+definitivamente:definitely
+incidente:incident
+método:method
+alianza:alliance
+tráfico:traffic
+condado:county
+culpable:guilty
+ingresar:to enter; to deposit
+moral:moral
+campeonato:championship
+japonés:Japanese
+cabello:hair
+reacción:reaction
+limpiar:to clean
+institución:institution
+aventura:adventure
+instalar:to install
+pleno:full
+exigir:to demand
+bala:bullet
+practicar:to practice
+colega:colleague; buddy
+tropa:troop
+apuesta:bet
+plataforma:platform
+mentira:lie
+categoría:category
+norma:rule, norm
+dedo:finger
+fresco:fresh, cool
+basura:trash
+huella:footprint; fingerprint
+preocupación:worry
+invierno:winter
+leche:milk
+involucrado:involved
+experimentar:to experience
+roto:broken
+sensación:feeling
+puro:pure
+reír:to laugh
+competir:to compete
+conservar:to keep, to preserve
+adolescente:teenager
+analizar:to analyze
+gol:goal (soccer)
+comportamiento:behavior
+disculpar:to excuse (disculpa: sorry)
+mierda:(vulgar) shit
+entrenamiento:training
+hoja:leaf; sheet
+anillo:ring
+amante:lover
+extender:to extend
+ilegal:illegal
+examen:exam
+creación:creation
+engañar:to deceive; to cheat on
+descanso:rest, break
+acudir:to go, to turn to
+perdón:sorry, pardon
+rostro:face
+felicidad:happiness
+útil:useful
+materia:subject; matter
+plazo:period, deadline
+nervioso:nervous
+perseguir:to chase
+reloj:clock, watch
+rayo:ray; lightning
+silla:chair
+alimentar:to feed
+copia:copy
+escoger:to choose
+condenado:sentenced; damned
+anteriormente:previously
+parecido:similar
+demonio:demon
+pasajero:passenger
+orgulloso:proud
+desconocido:unknown; stranger
+recomendar:to recommend
+presentado:presented
+seco:dry
+disculpa:apology
+básico:basic
+dudar:to doubt
+químico:chemical
+cerveza:beer
+bandera:flag
+encargado:in charge; manager
+broma:joke
+carácter:character, personality
+licencia:license
+confesar:to confess
+digital:digital
+celular:cell phone (Lat. Am.)
+habitante:inhabitant
+obligado:forced, obliged
+raíz:root
+lanzamiento:launch; release
+ruido:noise
+aproximadamente:approximately
+comercio:trade; shop
+emoción:emotion
+electrónico:electronic
+cero:zero
+llenar:to fill
+influencia:influence
+independiente:independent
+pesado:heavy; annoying
+moda:fashion
+determinar:to determine
+investigador:researcher
+corresponder:to correspond; to be someone's turn
+amistad:friendship
+arrancar:to start; to pull out
+mirada:look, gaze
+coincidir:to coincide; to agree
+desastre:disaster
+afectado:affected
+concurso:contest
+pez:fish (alive)
+reportar:to report
+miércoles:Wednesday
+estadio:stadium
+avisar:to let know, to warn
+montón:pile; un montón: a lot
+tradición:tradition
+gasto:expense
+pegar:to stick; to hit
+recientemente:recently
+aplicar:to apply
+novela:novel; soap opera
+destacar:to stand out; to highlight
+gigante:giant
+derrotar:to defeat
+desafío:challenge
+guerrero:warrior
+techo:ceiling, roof
+mediante:through, by means of
+completar:to complete
+enamorado:in love
+mental:mental
+selección:selection; national team
+separado:separated
+cadáver:corpse
+amplio:wide
+esquina:corner
+callar:callarse: to be quiet
+álbum:album
+reconocimiento:recognition
+jurar:to swear
+roca:rock
+punta:tip, point
+extra:extra
+madera:wood
+contenido:content
+fábrica:factory
+explotar:to explode; to exploit
+correo:mail; email
+aclarar:to clarify
+concentrar:to concentrate
+policial:police (adj.)
+tradicional:traditional
+municipal:municipal
+pelota:ball
+género:genre; gender
+alternativa:alternative
+hielo:ice
+circunstancia:circumstance
+vestir:to dress; vestirse: to get dressed
+comentar:to comment, to mention
+revolución:revolution
+propietario:owner
+tuyo:yours
+homicidio:homicide
+titular:headline; holder
+colonia:colony; neighborhood (Mexico)
+organizado:organized
+filmar:to film
+medalla:medal
+cristiano:Christian
+débil:weak
+vigilar:to watch, to keep an eye on
+medir:to measure
+reemplazar:to replace
+resistencia:resistance
+patrón:boss; pattern
+detectar:to detect
+mapa:map
+virgen:virgin
+transformar:to transform
+apartamento:apartment
+denunciar:to report (a crime)
+específico:specific
+fila:line, row
+paquete:package
+clima:climate, weather
+transmitir:to broadcast; to pass on
+avance:advance
+proporcionar:to provide
+montar:to ride; to set up
+conformar:to make up; conformarse: to settle for
+cancelar:to cancel
+caber:to fit
+procedimiento:procedure
+humor:humor; mood
+atrapar:to catch
+infantil:children's
+ceremonia:ceremony
+gastar:to spend
+princesa:princess
+actitud:attitude
+agradable:pleasant
+fallar:to fail; to miss
+detective:detective
+soñar:to dream
+humanidad:humanity
+exposición:exhibition
+participación:participation
+claramente:clearly
+religioso:religious
+aplicación:app; application
+excepto:except
+dificultad:difficulty
+acá:here
+nieto:grandson; grandchildren (pl.)
+atrapado:trapped
+cien:a hundred
+pecho:chest
+alegría:joy
+violento:violent
+universitario:university (adj.)
+componer:to compose
+hueso:bone
+cansado:tired
+profundo:deep
+torre:tower
+precisamente:precisely
+prácticamente:practically
+funcionario:official, civil servant
+extraordinario:extraordinary
+normalmente:usually
+conceder:to grant
+habitual:usual
+promesa:promise
+apreciar:to appreciate
+construido:built
+mina:mine
+cifra:figure, number
+fantástico:fantastic
+potencial:potential
+ladrón:thief
+récord:record
+judicial:judicial
+alcohol:alcohol
+concepto:concept
+frase:sentence, phrase
+constante:constant
+lesión:injury
+pistola:gun
+perfil:profile
+alegrar:to cheer up; alegrarse: to be glad
+discusión:argument; discussion
+combustible:fuel
+animar:to encourage
+ideal:ideal
+grabación:recording
+salto:jump
+batería:battery; drums
+agarrar:to grab
+dedicado:dedicated
+diente:tooth
+expresión:expression
+destinado:meant, destined
+franco:frank
+cómodo:comfortable
+tono:tone
+previo:previous
+taller:workshop; garage
+global:global
+crecimiento:growth
+querido:dear
+biblioteca:library
+botella:bottle
+cultural:cultural
+anotar:to write down; to score
+alerta:alert
+entendido:understood
+terrorista:terrorist
+ayuntamiento:town hall
+horario:schedule
+bordo:a bordo: on board
+parada:stop
+inicial:initial
+placa:plate; badge
+signo:sign
+arena:sand
+locura:madness
+conde:count (noble)
+personalidad:personality
+fundar:to found
+soltar:to let go
+aliado:ally
+proceder:to proceed
+presupuesto:budget
+gana:desire; tener ganas de: to feel like
+masa:mass; dough
+embarazado:pregnant (embarazada)
+frecuencia:frequency
+adentro:inside
+acusación:accusation
+violar:to violate; to rape
+diputado:congressman, deputy
+plano:flat; plan, map
+colección:collection
+tensión:tension
+computadora:computer (Lat. Am.)
+puesta:puesta del sol: sunset
+nacimiento:birth
+ave:bird
+inocente:innocent
+espacial:space (adj.)
+avenida:avenue
+rato:a while
+basar:to base
+zapato:shoe
+impresionante:impressive
+raza:race; breed
+seguramente:probably, surely
+resistir:to resist
+primario:primary
+libra:pound
+existencia:existence
+vivienda:housing
+interrumpir:to interrupt
+colgar:to hang; to hang up
+alcance:reach
+quemar:to burn
+lucir:to look; to show off
+católico:Catholic
+instrucción:instruction
+rumor:rumor
+ingeniero:engineer
+solar:solar
+ala:wing
+adoptar:to adopt
+rival:rival
+partida:game; departure
+pasión:passion
+intenso:intense
+debate:debate
+entrenar:to train
+escalera:stairs; ladder
+averiguar:to find out
+nuclear:nuclear
+pendiente:pending; earring
+suma:sum
+temporal:temporary; storm
+lento:slow
+cargar:to carry; to charge
+capítulo:chapter, episode
+infierno:hell
+voluntario:volunteer
+conciencia:conscience; awareness
+arrojar:to throw
+beso:kiss
+preciso:precise; necessary
+bienvenida:welcome
+fenómeno:phenomenon
+tender:to tend; to hang out (laundry)
+círculo:circle
+explosión:explosion
+visitante:visitor
+romano:Roman
+academia:academy
+rescatar:to rescue
+virus:virus
+empujar:to push
+dominar:to master; to dominate
+equivocado:wrong, mistaken
+sede:headquarters
+avanzado:advanced
+fundación:foundation
+cable:cable
+monte:mountain, hill
+costo:cost
+juventud:youth
+opinar:to think, to have an opinion
+principalmente:mainly
+consciente:aware, conscious
+implicar:to involve, to imply
+múltiple:multiple
+aguantar:to put up with; to hold on
+chile:chili pepper; Chile
+cerdo:pig; pork
+haz:beam
+característica:feature
+rescate:rescue
+cartel:poster; cartel
+doce:twelve
+milla:mile
+sombra:shadow, shade
+violación:violation; rape
+clínica:clinic
+explicación:explanation
+odiar:to hate
+traducir:to translate
+ligero:light
+sentencia:sentence (court)
+usuario:user
+precioso:beautiful, lovely
+artificial:artificial
+definir:to define
+regular:regular; so-so
+delantero:front; forward (sports)
+latino:Latino, Latin
+secuestrar:to kidnap
+potencia:power
+cola:tail; line (queue)
+gloria:glory
+derrota:defeat
+obviamente:obviously
+leyenda:legend
+océano:ocean
+continuación:a continuación: next
+cirugía:surgery
+residencia:residence
+respirar:to breathe
+calma:calm
+cubierta:cover; deck
+inferior:lower
+permanente:permanent
+factor:factor
+expulsar:to expel
+escolar:school (adj.)
+templo:temple
+azúcar:sugar
+instrumento:instrument
+continuo:continuous
+prisionero:prisoner
+músico:musician
+marcado:marked
+adquirir:to acquire
+amenazar:to threaten
+involucrar:to involve
+tabla:board; table (chart)
+finalizar:to finish
+absolutamente:absolutely
+guía:guide
+ensayo:essay; rehearsal
+mejora:improvement
+concluir:to conclude
+dicho:said; saying
+amable:kind
+plástico:plastic
+bola:ball
+suficientemente:enough
+campamento:camp
+billete:ticket; bill (money)
+petición:request
+fortuna:fortune
+órgano:organ
+célula:cell
+diverso:diverse
+centrar:to center; to focus
+lobo:wolf
+celebración:celebration
+moreno:dark-haired; tanned
+circular:to circulate; circular
+metal:metal
+tonto:silly, dumb
+disponer:to have available; to arrange
+monstruo:monster
+asistencia:attendance; assistance
+besar:to kiss
+anual:annual
+pacífico:peaceful
+lectura:reading
+igualmente:likewise
+solitario:lonely
+antecedente:background; record
+encantado:delighted; nice to meet you
+bloquear:to block
+típico:typical
+vigilancia:surveillance
+bravo:fierce; well done!
+criar:to raise
+presionar:to press, to pressure
+carro:car (Lat. Am.); cart
+informado:informed
+registro:record; registration
+nacido:born
+idioma:language
+sabor:flavor
+breve:brief
+muro:wall
+apagar:to turn off
+señorito:young master; señorita: miss
+magia:magic
+fundamental:fundamental
+aniversario:anniversary
+muchísimo:very much
+iniciativa:initiative
+ubicado:located
+taxi:taxi
+veinte:twenty
+escala:scale; stopover
+tesoro:treasure; darling
+lenguaje:language
+denuncia:report, complaint
+milagro:miracle
+caza:hunt, hunting
+concreto:specific; concrete
+liderar:to lead
+individuo:individual
+nube:cloud
+romántico:romantic
+fijo:fixed
+depósito:deposit; tank
+facultad:faculty, school (university)
+té:tea
+contento:happy, pleased
+occidental:western
+crítico:critical; critic
+enamorar:enamorarse: to fall in love
+oficialmente:officially
+ignorar:to ignore; not to know
+trampa:trap; hacer trampa: to cheat
+ubicación:location
+cuchillo:knife
+embajador:ambassador
+polvo:dust; powder
+costumbre:habit, custom
+imperio:empire
+residente:resident
+fallecer:to pass away
+inventar:to invent; to make up
+especialista:specialist
+mágico:magic
+disposición:disposal; willingness
+camiseta:T-shirt
+barato:cheap
+tanque:tank
+divertir:divertirse: to have fun
+fantasma:ghost
+gobernar:to govern
+aparentemente:apparently
+anoche:last night
+sólido:solid
+queso:cheese
+bombero:firefighter
+sacerdote:priest
+solicitud:application, request
+exponer:to expose; to exhibit
+diseñado:designed
+suave:soft, smooth
+localizar:to locate
+masculino:masculine; men's
+sano:healthy
+protegido:protected
+camioneta:van, pickup truck
+asalto:robbery; assault
+primavera:spring
+negativo:negative
+uniforme:uniform
+identificación:ID
+contactar:to contact
+aviso:notice, warning
+criticar:to criticize
+vicepresidente:vice president
+reto:challenge
+aceite:oil
+fabricar:to manufacture
+argumento:argument; plot
+cuerda:rope
+nocturno:night (adj.)
+recorrido:route, tour
+horrible:horrible
+espada:sword
+auténtico:authentic
+repente:de repente: suddenly
+establecido:established
+ola:wave
+salario:salary
+nieve:snow
+feria:fair
+impresión:impression; printing
+perfectamente:perfectly
+lamentar:to regret
+volumen:volume
+gerente:manager
+mono:monkey; cute (Spain)
+anciano:elderly person
+pollo:chicken
+charla:chat, talk
+regional:regional
+asociado:associate
+seguidor:follower, fan
+enfermero:nurse
+consejero:adviser
+reclamar:to claim, to complain
+artístico:artistic
+arrastrar:to drag
+enseguida:right away
+atrever:atreverse: to dare
+dama:lady
+penal:criminal (law); penalty
+consumir:to consume
+jornada:day; working day
+arruinar:to ruin
+posterior:later; back
+exitoso:successful
+bloque:block
+prisa:hurry; tener prisa: to be in a hurry
+doler:to hurt
+calmar:to calm
+promedio:average
+tasa:rate
+moto:motorcycle
+comprometido:committed; engaged
+recorrer:to travel around
+ejecutar:to execute, to run
+prohibido:forbidden
+pico:peak; beak; y pico: and a bit
+mortal:deadly
+asustar:to scare
+democracia:democracy
+símbolo:symbol
+previsto:planned, expected
+telefónico:phone (adj.)
+protesta:protest
+introducir:to insert; to introduce
+organismo:organism; body (agency)
+fácilmente:easily
+mezcla:mix
+ceder:to give way; to hand over
+circuito:circuit
+testimonio:testimony
+grito:shout, scream
+encender:to turn on; to light
+salvador:savior
+arco:arch; bow
+firmado:signed
+once:eleven
+margen:margin
+onda:wave; ¿qué onda?: what's up? (Mexico)
+helado:ice cream; frozen
+conclusión:conclusion
+ciclo:cycle
+sumar:to add
+negociar:to negotiate
+medicamento:medicine
+sobrino:nephew
+fumar:to smoke
+excepción:exception
+dorado:golden
+electoral:electoral
+juzgado:court
+patio:patio, yard
+logro:achievement
+barra:bar; counter
+esperado:expected
+perspectiva:perspective
+inspector:inspector
+girar:to turn, to spin
+gordo:fat
+bienes:goods, assets
+corredor:runner; corridor
+suministro:supply
+sexto:sixth
+tumba:grave
+deshacer:to undo; deshacerse de: to get rid of
+infancia:childhood
+negociación:negotiation
+préstamo:loan
+labor:work
+desierto:desert
+nombrar:to name, to appoint
+griego:Greek
+columna:column; spine
+entorno:surroundings
+adicional:additional
+agujero:hole
+sindicato:union
+indio:Indian
+abordar:to board; to tackle
+fruta:fruit
+capa:layer; cape
+industrial:industrial
+cenar:to have dinner
+rodilla:knee
+piscina:swimming pool
+bromear:to joke
+reforma:reform; renovation
+empresario:businessman
+reporte:report
+intervención:intervention
+transmisión:broadcast
+triunfo:triumph
+valiente:brave
+valioso:valuable
+síntoma:symptom
+rumbo:direction, course
+operativo:operational; operation
+apertura:opening
+progreso:progress
+palo:stick
+cristal:glass, crystal
+desnudo:naked
+definitivo:final, definitive
+mecánico:mechanic; mechanical
+sagrado:sacred
+recuperación:recovery
+bolsillo:pocket
+ascender:to rise; to be promoted
+programar:to schedule; to program
+sucio:dirty
+numeroso:numerous
+tendencia:trend
+lección:lesson
+ejecución:execution
+dibujo:drawing
+vaso:glass (for drinking)
+ciego:blind
+elevado:high
+curioso:curious; odd
+municipio:municipality
+comprometer:to commit; comprometerse: to get engaged
+refugio:shelter
+brujo:wizard; bruja: witch
+conectado:connected
+vela:candle; sail
+granja:farm
+laboral:work (adj.)
+comunista:communist
+nariz:nose
+arresto:arrest
+flota:fleet
+delgado:thin
+gracia:grace; hacer gracia: to be funny
+mancha:stain
+casco:helmet
+portar:to carry; portarse: to behave
+probabilidad:probability
+urbano:urban
+grabado:recorded; engraving
+ahorrar:to save (money)
+vital:vital
+orgullo:pride
+equivocar:equivocarse: to be wrong
+comparar:to compare
+condena:sentence (prison)
+reflejar:to reflect
+petróleo:oil, petroleum
+alquiler:rent
+alejado:remote, distant
+caro:expensive
+truco:trick
+espejo:mirror
+regalar:to give (as a gift)
+significativo:significant
+competición:competition
+rodar:to roll; to film
+retener:to hold back
+lujo:luxury
+oler:to smell
+cuadrado:square
+solucionar:to solve
+generalmente:generally
+terapia:therapy
+limpieza:cleaning
+convocar:to call, to summon
+rezar:to pray
+descripción:description
+fórmula:formula
+juzgar:to judge
+digno:worthy
+apellido:last name
+ausencia:absence
+maduro:mature; ripe
+posiblemente:possibly
+bienvenido:welcome
+cocinar:to cook
+republicano:Republican
+salvaje:wild
+saludar:to greet
+federación:federation
+intervenir:to intervene
+cura:cure; priest
+impulsar:to drive, to boost
+quinto:fifth
+determinado:certain, specific
+fiel:faithful
+olor:smell
+pescado:fish (food)
+gallo:rooster
+obstante:no obstante: however
+esencial:essential
+cubierto:covered; place setting
+prioridad:priority
+rango:rank; range
+presidencial:presidential
+izquierdo:left
+limitado:limited
+treinta:thirty
+gay:gay
+posesión:possession
+bicicleta:bicycle
+provenir:to come from
+publicidad:advertising
+botón:button
+chocolate:chocolate
+bote:boat; jar
+borde:edge
+estable:stable
+protocolo:protocol
+puta:(vulgar) whore; damn
+tonelada:ton
+obligación:obligation
+sargento:sergeant
+profundidad:depth
+cementerio:cemetery
+misterio:mystery
+cartera:wallet; portfolio
+combinación:combination
+kilo:kilo
+ascenso:promotion; rise
+hierba:grass; herb
+verificar:to verify
+comunicado:statement
+misil:missile
+vaca:cow
+promoción:promotion
+árabe:Arab, Arabic
+publicación:publication
+joya:jewel
+contribuir:to contribute
+régimen:regime
+lamento:lament (lo lamento: I'm sorry)
+comportar:comportarse: to behave
+gratis:free (no cost)
+escondido:hidden
+ejercer:to practice, to exercise
+agenda:planner, schedule
+masivo:massive
+combatir:to fight
+rubio:blond
+abuso:abuse
+sello:stamp, seal
+automóvil:car
+toro:bull
+rama:branch
+retiro:retirement; retreat
+hundir:to sink
+oposición:opposition
+significado:meaning
+fallecido:deceased
+gracioso:funny
+despacho:office, study
+reaccionar:to react
+convencido:convinced
+invertir:to invest
+lavar:to wash
+representación:representation; performance
+soltero:single (unmarried)
+electricidad:electricity
+ordenador:computer (Spain)
+pata:leg (animal, furniture)
+falla:fault, failure
+novedad:novelty, news
+emperador:emperor
+tragedia:tragedy
+tigre:tiger
+criatura:creature
+hombro:shoulder
+adaptar:to adapt
+sorprendido:surprised
+invitación:invitation
+consultar:to consult
+imponer:to impose
+disminuir:to decrease
+nene:baby, little one
+intercambio:exchange
+explorar:to explore
+cuestionar:to question
+relajar:to relax
+aficionado:fan; amateur
+perdido:lost
+elegante:elegant
+noble:noble
+exclusivo:exclusive
+pozo:well
+variedad:variety
+preso:prisoner
+comisario:police chief, commissioner
+abrazar:to hug
+manzana:apple; block
+individual:individual
+ganancia:profit
+queja:complaint
+protagonista:main character
+pájaro:bird
+cinturón:belt
+suelto:loose
+túnel:tunnel
+sombrero:hat
+elevar:to raise
+risa:laugh, laughter
+escándalo:scandal
+contexto:context
+turista:tourist
+hierro:iron
+religión:religion
+urgente:urgent
+consistir:to consist
+transportar:to transport
+prohibir:to forbid
+sensible:sensitive
+grano:grain; pimple
+detención:arrest
+independencia:independence
+pagado:paid
+duque:duke
+colaboración:collaboration
+gestión:management
+desaparición:disappearance
+suicidio:suicide
+consumo:consumption
+personalmente:personally
+expediente:file, record
+consulta:consultation; query
+giro:turn
+bailarín:dancer
+helicóptero:helicopter
+entidad:entity
+adelantar:to move forward; to pass
+fruto:fruit, result
+estimar:to estimate
+defensor:defender
+pastel:cake
+dimensión:dimension
+fama:fame
+liberación:release
+otorgar:to grant
+colectivo:collective; bus (Argentina)
+fallo:failure; ruling
+votación:vote
+duelo:mourning; duel
+emocional:emotional
+ambulancia:ambulance
+gasolina:gas, gasoline
+traducción:translation
+culpar:to blame
+guarda:guard
+fiscalía:prosecutor's office
+actualidad:current affairs; en la actualidad: nowadays
+cruce:crossing, intersection
+multitud:crowd
+quejarse:to complain
+ánimo:spirit, mood; ¡ánimo!: cheer up!
+básicamente:basically
+guitarra:guitar
+naranja:orange
+amado:beloved
+fracaso:failure
+huelga:strike
+borrar:to erase, to delete
+muñeca:doll; wrist
+fanático:fan; fanatic
+semilla:seed
+calcular:to calculate
+tejido:tissue; fabric
+fuga:escape; leak
+estándar:standard
+lanza:spear
+destrucción:destruction
+fortaleza:strength; fortress
+escudo:shield
+examinar:to examine
+alarma:alarm
+patria:homeland
+salsa:sauce; salsa
+destacado:outstanding
+porqué:reason
+humo:smoke
+experimento:experiment
+tripulación:crew
+repartir:to share out, to deliver
+secuestro:kidnapping
+aparición:appearance
+valorar:to value
+impulso:impulse; push
+pensión:pension; guesthouse
+venganza:revenge
+promover:to promote
+oso:bear
+béisbol:baseball
+juguete:toy
+estúpido:stupid
+renta:income; rent
+aparato:device, appliance
+desgracia:misfortune
+manifestar:to express; to demonstrate
+externo:external
+integrar:to integrate
+evidente:obvious
+concentración:concentration
+aterrizar:to land
+sonrisa:smile
+sospecha:suspicion
+cañón:cannon; canyon
+evolución:evolution
+conquistar:to conquer
+visual:visual
+esclavo:slave
+refuerzo:reinforcement
+magnífico:magnificent
+distribución:distribution
+urgencia:urgency; emergency
+trayectoria:career, path
+colaborar:to collaborate
+mascota:pet
+recepción:reception
+diplomático:diplomat; diplomatic
+vergüenza:shame; embarrassment
+arroz:rice
+receta:recipe; prescription
+descartar:to rule out
+ilusión:hope, excitement; illusion
+obrero:worker
+drama:drama
+estrecho:narrow; strait
+conducta:behavior
+derivar:to derive
+revisión:review; check-up
+académico:academic
+feo:ugly
+profesión:profession
+fundador:founder
+poeta:poet
+rastro:trace
+estimado:dear (in letters); estimated
+torno:en torno a: around
+fracasar:to fail
+sueldo:salary
+gris:gray
+soviético:Soviet
+núcleo:core
+líquido:liquid
+arriesgar:to risk
+apariencia:appearance
+ancho:wide
+guapo:good-looking
+derribar:to knock down
+automático:automatic
+dieta:diet
+funeral:funeral
+pop:pop (music)
+presidencia:presidency
+modificar:to modify
+honesto:honest
+confundir:to confuse
+camisa:shirt
+gravedad:gravity; seriousness
+garantía:guarantee
+globo:balloon; globe
+divorcio:divorce
+expuesto:exposed
+acumular:to accumulate
+excusa:excuse
+nombrado:appointed
+transferir:to transfer
+riqueza:wealth
+mantenimiento:maintenance
+despedida:goodbye; farewell party
+ampliar:to expand
+almacén:warehouse; store
+balón:ball
+enlace:link
+ordenado:tidy
+sonreír:to smile
+celda:cell (prison)
+patrulla:patrol
+gemelo:twin
+sabio:wise
+encajar:to fit
+oscuridad:darkness
+invasión:invasion
+bienestar:well-being
+estallar:to burst, to break out
+asamblea:assembly
+cargado:loaded
+traicionar:to betray
+reputación:reputation
+parado:standing (Lat. Am.); unemployed (Spain)
+pacto:pact
+pobreza:poverty
+juntar:to gather, to put together
+pantalón:pants
+aquello:that (thing, over there)
+aprobación:approval
+situado:located
+comparación:comparison
+mecanismo:mechanism
+obvio:obvious
+delincuente:criminal
+aldea:village
+pedazo:piece
+encargo:errand; order
+rehén:hostage
+delicado:delicate
+asesor:adviser
+castigo:punishment
+explosivo:explosive
+certificado:certificate
+renuncia:resignation
+presa:dam; prey
+pasillo:hallway
+enterrado:buried
+infección:infection
+vincular:to link
+oponer:oponerse: to oppose
+agradecido:grateful
+acostar:acostarse: to go to bed
+amanecer:dawn; to dawn
+directivo:executive
+sustancia:substance
+asiático:Asian
+tribu:tribe
+curiosidad:curiosity
+reparar:to repair
+cerebral:brain (adj.)
+vendedor:seller, salesperson
+plantear:to raise (a question)
+piano:piano
+séptimo:seventh
+terror:terror; horror
+boleto:ticket (Lat. Am.)
+súper:super; supermarket
+forense:forensic
+agresión:attack
+creativo:creative
+cálido:warm
+beneficiar:to benefit
+parlamento:parliament
+dormido:asleep
+operador:operator
+emocionante:exciting
+concejal:councilor
+comedia:comedy
+batir:to beat
+limitar:to limit
+portal:portal; doorway
+descubrimiento:discovery
+comisaría:police station
+canto:singing
+quince:fifteen
+poema:poem
+librar:to free; librarse de: to get out of
+vínculo:bond, link
+descender:to descend
+oriental:eastern
+recompensa:reward
+sustituir:to replace
+alquilar:to rent
+rol:role
+radical:radical
+bancario:bank (adj.)
+participante:participant
+retroceder:to go back
+jugada:play, move
+documental:documentary
+sorprendente:surprising
+satélite:satellite
+temor:fear
+pesca:fishing
+dominio:control; domain
+colina:hill
+turco:Turkish
+comando:command; commando
+resolución:resolution
+disciplina:discipline
+olímpico:Olympic
+sacrificio:sacrifice
+juvenil:youth (adj.)
+apropiado:appropriate
+brillar:to shine
+admirar:to admire
+gimnasio:gym
+dosis:dose
+labio:lip
+mediodía:noon
+oración:sentence; prayer
+fino:thin; fine
+observación:observation
+enfoque:focus, approach
+ojalá:I hope, hopefully
+pastor:shepherd; pastor
+escritura:writing
+nazi:Nazi
+luchador:fighter, wrestler
+aislado:isolated
+terremoto:earthquake
+instante:instant
+gesto:gesture
+genético:genetic
+dragón:dragon
+pluma:feather; pen
+orilla:shore, bank
+norteamericano:North American
+socialista:socialist
+costado:side
+arreglo:arrangement; repair
+sospechar:to suspect
+gratuito:free (no cost)
+adorar:to adore
+litro:liter
+literatura:literature
+continente:continent
+eterno:eternal
+aquellas:those (fem., over there)
+custodia:custody
+captar:to capture; to grasp
+diversión:fun
+calendario:calendar
+lágrima:tear
+reducido:reduced
+ahogar:to drown
+maravilla:wonder
+alegre:cheerful
+envío:shipping
+desesperado:desperate
+danza:dance
+excelencia:excellence
+percibir:to perceive
+obispo:bishop
+cooperación:cooperation
+choque:crash; clash
+cuartel:barracks; headquarters
+saludable:healthy
+docena:dozen
+constar:to be recorded; to consist
+diálogo:dialogue
+diseñar:to design
+emisión:broadcast; emission
+embajada:embassy
+fiebre:fever
+misterioso:mysterious
+mate:mate (tea); matte
+brigada:brigade
+asustado:scared
+corrupción:corruption
+heredero:heir
+negativa:refusal
+rebelde:rebel
+desayuno:breakfast
+ira:rage
+idiota:idiot
+barrera:barrier
+encantador:charming
+aportar:to contribute
+profundamente:deeply
+creador:creator
+tirado:lying down; dirt cheap
+sincero:sincere
+curar:to cure, to heal
+pesadilla:nightmare
+terminal:terminal
+pasaje:ticket, fare; passage
+autopista:highway
+evaluación:assessment
+acelerar:to speed up
+diagnóstico:diagnosis
+acontecimiento:event
+hábito:habit
+equilibrio:balance
+captura:capture
+fingir:to pretend
+bono:bonus; voucher
+vulnerable:vulnerable
+tubo:tube
+fraude:fraud
+revolucionario:revolutionary
+ubicar:to locate
+notable:notable
+paisaje:landscape
+únicamente:only
+ridículo:ridiculous
+indicado:right, suitable
+turismo:tourism
+máscara:mask
+israelí:Israeli
+editor:editor
+flujo:flow
+interpretación:interpretation; performance
+intelectual:intellectual
+funcionamiento:working, operation
+casino:casino
+donar:to donate
+encuesta:survey, poll
+acostumbrado:used to
+beca:scholarship
+manifestación:demonstration
+postura:position, stance
+pecado:sin
+serpiente:snake
+pasaporte:passport
+crema:cream
+expectativa:expectation
+campesino:farmer, peasant
+plantar:to plant
+acostumbrar:acostumbrarse a: to get used to
+estadística:statistic
+caos:chaos
+acero:steel
+activar:to activate
+rata:rat
+formal:formal
+poesía:poetry
+ahorro:savings
+preparación:preparation
+relevante:relevant
+estrés:stress
+compartido:shared
+fantasía:fantasy
+extensión:extension
+prevenir:to prevent
+curva:curve
+cima:top, summit
+cobertura:coverage
+constantemente:constantly
+mago:magician, wizard
+submarino:submarine
+nervio:nerve
+espectador:viewer
+localidad:town; seat (theater)
+maya:Maya, Mayan
+herir:to hurt, to wound
+cardíaco:heart (adj.)
+monje:monk
+africano:African
+multa:fine (penalty)
+majestad:majesty
+localizado:located
+almuerzo:lunch
+coma:comma; coma
+selva:jungle
+afrontar:to face
+miel:honey
+combinar:to combine
+insecto:insect
+hacienda:ranch; treasury
+oreja:ear
+romance:romance
+advertencia:warning
+transferencia:transfer
+galería:gallery
+cortado:cut; espresso with milk
+cultivo:crop; growing
+servidor:server
+rendimiento:performance
+empeorar:to get worse
+condenar:to sentence, to condemn
+bahía:bay
+incrementar:to increase
+enojado:angry (Lat. Am.)
+otoño:fall, autumn
+factura:bill, invoice
+cohete:rocket
+contemplar:to contemplate
+filosofía:philosophy
+retrato:portrait
+atar:to tie
+privilegio:privilege
+cesar:to stop
+llover:to rain
+emocionado:excited
+retirado:retired
+centavo:cent
+ayudante:assistant
+componente:component
+convención:convention
+ingeniería:engineering
+dramático:dramatic
+encerrar:to lock up
+inspirar:to inspire
+suicidar:suicidarse: to kill oneself
+especializado:specialized
+coro:choir
+autorización:authorization
+chef:chef
+maíz:corn
+encendido:on; lit
+definición:definition
+invadir:to invade
+gráfico:graphic; chart
+espiritual:spiritual
+facilitar:to make easier
+comerciante:merchant
+afortunado:lucky
+biológico:biological
+extremadamente:extremely
+dibujar:to draw
+paro:unemployment; strike
+molesto:annoyed; annoying
+cálculo:calculation
+vistazo:glance
+ida:going; ida y vuelta: round trip
+saludo:greeting
+lógica:logic
+castigar:to punish
+leal:loyal
+autorizado:authorized
+suspender:to suspend; to fail (exam)
+cigarrillo:cigarette
+oficio:trade, job
+marino:sailor; marine
+forzado:forced
+citar:to quote; to make an appointment
+enterrar:to bury
+lazo:bow; tie, bond
+administrativo:administrative
+estreno:premiere
+varón:male
+hueco:hole, gap
+viajero:traveler
+planeado:planned
+desaparecido:missing
+maldición:curse
+ácido:acid
+tenis:tennis; sneakers
+retraso:delay
+supuestamente:supposedly
+cazador:hunter
+legado:legacy
+adivinar:to guess
+baloncesto:basketball
+ocupación:occupation
+pintor:painter
+designar:to appoint
+debilidad:weakness
+atleta:athlete
+lealtad:loyalty
+terrestre:land (adj.); earthly
+matemáticas:math
+dañar:to damage
+oxígeno:oxygen
+cubano:Cuban
+extraer:to extract
+aconsejar:to advise
+espectacular:spectacular
+nativo:native
+establecimiento:establishment
+coincidencia:coincidence
+índice:index; rate
+huracán:hurricane
+disputa:dispute
+tiroteo:shooting
+lidiar:to deal with
+obstáculo:obstacle
+supremo:supreme
+madrugada:early morning, small hours
+gabinete:cabinet
+inútil:useless
+marcador:score; marker
+manejo:handling
+severo:severe, strict
+manual:manual
+literalmente:literally
+rural:rural
+lastimar:to hurt
+horno:oven
+demandar:to sue
+inesperado:unexpected
+grasa:fat, grease
+renovar:to renew
+últimamente:lately
+pasear:to go for a walk
+pilar:pillar
+mezclar:to mix
+ajustar:to adjust
+ficción:fiction
+embarazo:pregnancy
+encerrado:locked in
+tomado:taken
+extrañar:to miss (someone)
+turístico:tourist (adj.)
+pariente:relative
+evaluar:to assess
+volante:steering wheel; flyer
+particularmente:particularly
+mamá:mom
+cheque:check (bank)
+sacrificar:to sacrifice
+bloqueo:blockade; block
+financiar:to finance
+suceso:event, incident
+aprobado:approved; pass (grade)

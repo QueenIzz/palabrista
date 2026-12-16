@@ -214,7 +214,12 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   dropped from this device only, with no deletions sent to the account; store.forget, tested).
   Differences, on purpose: the primary buttons are coral as the boards show (on the white card,
   never on bare sky); the floating word cards are sample words, not hers.
-- [ ] Word list (step 3), then Common words and Goals.
+- [ ] **Word list (step 3)**: built, waiting for her check. Our own list from three corpora
+  (subtitles, news, Wikipedia; scripts/build-spanish-list.mjs), with a short meaning for each of
+  the top 3,000 that new words take when none is given (marked meaningFrom: 'list', cleared
+  when she edits it). Her review page: "Spanish word list: top 3,000 to check"
+  (https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT); comments there feed the next build.
+- [ ] Common words and Goals.
 
 ## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)
 From her canvas comments ("not what the page looks like in real life; old coral button; spacing
@@ -465,7 +470,7 @@ is step 3, the frequency-list source.
 - [ ] Hard to actually get to words and cards.
   Why (Claude): the list shows only the newest 300, sorted by date added; no sort by frequency,
   due date or stage age; no card browser.
-- [ ] Spanish frequency list feels wrong.
+- [x] Spanish frequency list feels wrong. (Replaced by our own blended list, step 3.)
   Why: its source (doozan/spanish_data) files forms under odd base words: "la" → el / ella,
   "su" → suyo, "mi" → mío, "eso" → ése (old accented spelling). So "ella" ranks #2, "suyo" and
   "mío" rank in the top 30, and words she taps can be filed under those too (the same form

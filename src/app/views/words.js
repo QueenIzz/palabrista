@@ -387,7 +387,7 @@ function editWordSheet(app, l, w) {
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, l.signed ? w.lemma.toUpperCase() : w.lemma), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
     field('Meaning', meaning), field('Kind of word', pos), field('Notes', notes),
-    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), notes: notes.value })); s.close(); } })), { label: 'Edit word' });
+    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), notes: notes.value, ...(meaning.value.trim() !== x.meaning ? { meaningFrom: null } : {}) })); s.close(); } })), { label: 'Edit word' });
 }
 
 /** One word, whole: its stages and next step, forms, where she met it, its cards. */

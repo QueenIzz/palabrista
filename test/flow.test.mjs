@@ -272,3 +272,17 @@ test('practice filters take several values at once', () => {
   assert.equal(q.practiceCards(store, 'es', { kind: 'produce', limit: 99 }, T0).length, 1);
   assert.equal(q.practiceCards(store, 'es', { word: 'saber', limit: 99 }, T0).length, 1);
 });
+
+test('a new word takes the bundled list meaning, and hers always wins', async () => {
+  const { setLists } = await import('../src/data/wordlists.js');
+  setLists('es', { frequency: { words: ['casa', 'perro'], meanings: { casa: 'house, home', perro: 'dog' } }, forms: { forms: {} } });
+  const store = createStore({ deviceId: 'test' });
+  store.put('lang:es', { id: 'es', code: 'es', name: 'Español' });
+  q.ensureWord(store, 'es', 'casa');
+  assert.equal(store.get('word:es:casa').meaning, 'house, home');
+  assert.equal(store.get('word:es:casa').meaningFrom, 'list');
+  q.ensureWord(store, 'es', 'perro', { meaning: 'doggo' });
+  assert.equal(store.get('word:es:perro').meaning, 'doggo');
+  assert.equal(store.get('word:es:perro').meaningFrom, undefined);
+  setLists('es', undefined);
+});
