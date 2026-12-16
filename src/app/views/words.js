@@ -7,7 +7,8 @@ import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
 import { lemmasIn } from '../../model/stages.js';
 import { formatTime } from '../../model/transcript.js';
-import { captureFromText, WORD_KINDS } from '../../model/capture.js';
+import { captureFromText, WORD_KINDS, wordExamples } from '../../model/capture.js';
+import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
@@ -313,8 +314,11 @@ export function wordView(app, { lang: id, lemma: raw }) {
       body: [
         h('section', { class: 'card pad stack' },
           h('div', { class: 'grid2', style: { gap: '8px' } }, field('Meaning', meaning), field('Kind of word', pos)),
-          h('a', { href: lookupUrl(l, w.lemma), target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'Look it up ↗'),
+          h('div', { class: 'row', style: { gap: '10px' } },
+            speakButton(w.lemma, l, 'Hear it'),
+            h('a', { href: lookupUrl(l, w.lemma), target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'Look it up ↗')),
           notes),
+        claudeCard(l, w, save),
         h('section', { class: 'card pad stack' }, h('h2', null, 'Progress'), tiles,
           h('div', { class: 'row wrap' },
             w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
@@ -343,6 +347,25 @@ export function wordView(app, { lang: id, lemma: raw }) {
       ],
     }),
   };
+}
+
+/** What Claude filled in through the connector: example sentences, grammar notes, a picture. */
+function claudeCard(l, w, save) {
+  const ex = wordExamples(w);
+  if (!ex.length && !w.grammar && !w.image) return null;
+  const pic = w.image;
+  return h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between' }, h('h2', null, 'Examples'), h('span', { class: 'tiny muted' }, 'by Claude')),
+    ex.map((e) => h('div', { class: 'ctx' },
+      h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, marked(e.sentence, e.span)), speakButton(e.sentence, l, 'Hear the sentence')),
+      e.en && h('span', { class: 'small muted' }, e.en))),
+    w.grammar && h('p', { class: 'small', style: { margin: 0 } }, h('b', null, 'Grammar: '), w.grammar),
+    pic && h('div', { class: 'stack s' },
+      h('img', { class: 'word-pic', src: pic.thumb || pic.url, alt: w.lemma }),
+      h('span', { class: 'tiny muted' }, pic.page ? h('a', { href: pic.page, target: '_blank', rel: 'noopener' }, pic.credit || 'Wikimedia Commons') : pic.credit),
+      h('span', { class: 'small muted' }, 'On Recall cards, this picture is shown instead of the English.'),
+      toggles([['cue', 'Use on Recall cards']], { cue: w.pictureCue !== false }, (st) => save({ pictureCue: st.cue })),
+      h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', color: 'var(--muted)' }, onclick: () => save({ image: null }) }, 'Remove the picture')));
 }
 
 /* ── A word by hand ───────────────────────────────────────────────────────────────────────── */

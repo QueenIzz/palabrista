@@ -94,8 +94,48 @@ export function settingsView(app, params, query) {
     }) : h('p', { class: 'small', style: { margin: 0 } }, 'Sign in first.'),
     tokenOut);
 
+  // Claude connector: a private link for the Claude app (supabase/functions/palabrista-mcp)
+  const linkOut = h('div', { class: 'stack s' });
+  const KEYS = 'palabrista_connector_keys';
+  const claudeCard = h('section', { class: 'card pad stack' },
+    h('h2', null, 'Claude connector'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Lets Claude fill your cards with example sentences, grammar notes and pictures, and fix words filed under the wrong base word. Add the link in Claude → Settings → Connectors → Add custom connector. Making a new link turns off the old one.'),
+    user ? h('div', { class: 'row wrap' },
+      smallButton('Make a Claude link', {
+        onclick: async () => {
+          const bytes = crypto.getRandomValues(new Uint8Array(32));
+          const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          try {
+            await cloud.client.deleteOwn(KEYS, 'user_id', user.id);
+            await cloud.client.upsertOwn(KEYS, { key_hash: await sha256hex(key), user_id: user.id }, 'key_hash');
+          } catch (e) {
+            linkOut.replaceChildren(h('p', { class: 'small', style: { margin: 0 } }, /palabrista_connector_keys|relation|schema cache/i.test(e.message)
+              ? 'The connector table is not there yet: paste supabase/connector.sql into Supabase → SQL Editor and run it once.'
+              : `Couldn't save it: ${e.message}`));
+            return;
+          }
+          const url = `${SUPABASE_URL}/functions/v1/palabrista-mcp/${key}`;
+          linkOut.replaceChildren(
+            h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Anyone with this link can change your words, so keep it private.'),
+            h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, url),
+            smallButton('Copy link', { onclick: async () => toast((await copyText(url)) ? 'Copied.' : 'Copy it by hand.') }));
+        },
+      }),
+      smallButton('Turn off', {
+        class: 'btn-small plain',
+        onclick: async () => {
+          try {
+            await cloud.client.deleteOwn(KEYS, 'user_id', user.id);
+            linkOut.replaceChildren(h('p', { class: 'small', style: { margin: 0 } }, 'Off. The old link no longer works.'));
+          } catch (e) {
+            linkOut.replaceChildren(h('p', { class: 'small', style: { margin: 0 } }, `Couldn't turn it off: ${e.message}`));
+          }
+        },
+      })) : h('p', { class: 'small', style: { margin: 0 } }, 'Sign in first.'),
+    linkOut);
+
   // backup
-  const backup = h('section', { class: 'card pad stack' },
+  const backup =h('section', { class: 'card pad stack' },
     h('h2', null, 'Backup'),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Everything as one file, for safe keeping. Restoring adds what is missing and keeps newer edits.'),
     h('div', { class: 'row wrap' },
@@ -109,6 +149,7 @@ export function settingsView(app, params, query) {
         h('section', { class: 'card pad stack' }, h('h2', null, 'You'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.')),
         h('section', { class: 'card pad stack' }, h('h2', null, 'Account & sync'), account),
         tokenCard,
+        claudeCard,
         backup,
         h('p', { class: 'tiny muted', style: { textAlign: 'center' } }, `Device ${store.meta.deviceId}`),
       ],

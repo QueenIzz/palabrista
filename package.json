@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
-    "dev": "node scripts/serve.mjs"
+    "dev": "node scripts/serve.mjs",
+    "build:mcp": "node scripts/build-mcp.mjs"
   }
 }

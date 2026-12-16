@@ -8,6 +8,7 @@ import { exampleFor, clozeParts } from '../../model/capture.js';
 import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
+import { speakButton } from '../speech.js';
 
 const KIND = {
   recognize: ['Recognize', (l) => `${l.name} → English`],
@@ -58,7 +59,7 @@ export function reviewView(app, params, query) {
     const word = (card.wordKey && store.get(card.wordKey)) || { lemma: card.wordKey ? card.wordKey.split(':').slice(2).join(':') : '', meaning: '' };
     const mistake = card.kind === 'fix' ? store.get(`mistake:${card.mistakeId}`) || { wrong: '?', right: '?' } : null;
     const caps = word.lemma ? q.captures(store, card.lang).filter((c) => c.lemma === word.lemma) : [];
-    const cap = card.captureId ? store.get(`capture:${card.captureId}`) : exampleFor(card, caps);
+    const cap = card.captureId ? store.get(`capture:${card.captureId}`) : exampleFor(card, caps, word);
     const src = cap?.sourceId ? store.get(`source:${cap.sourceId}`) : null;
     const stage = q.stageMap(store, card.lang).get(word.lemma) ?? 1;
     const meaning = cap?.meaning || word.meaning || '';
@@ -84,13 +85,19 @@ export function reviewView(app, params, query) {
     const replay = () => (player && cap?.t != null && src?.youtubeId ? player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3) : player?.playClip?.(0, 99));
     const exampleBox = (c) => c?.sentence && h('div', { class: 'ctx' },
       shown && c.before && h('span', { class: 'tiny muted' }, c.before),
-      h('span', { style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'),
-      shown && c.after && h('span', { class: 'tiny muted' }, c.after));
+      h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'), shown && speakButton(c.sentence, cl, 'Hear the sentence')),
+      shown && c.after && h('span', { class: 'tiny muted' }, c.after),
+      shown && c.en && h('span', { class: 'small muted' }, c.en));
+    // Claude's picture stands in for the English on Recall cards (unless she turned it off for this word).
+    const pic = card.kind === 'produce' && word.image?.url && word.pictureCue !== false ? word.image : null;
 
     const front = [];
     if (card.kind === 'recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('h1', { class: 'prompt' }, word.lemma));
+      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt' }, word.lemma), speakButton(word.lemma, cl)));
       if (cap?.sentence) front.push(exampleBox(cap));
+    } else if (card.kind === 'produce' && pic) {
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
+        shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
     } else if (card.kind === 'produce') {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, meaning || '(no meaning yet: add one on the word page)'));
     } else if (card.kind === 'cloze') {
@@ -114,17 +121,19 @@ export function reviewView(app, params, query) {
     if (shown) {
       answer.push(h('div', { style: { height: '1px', background: 'var(--line)' } }));
       if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why));
-      else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, meaning || '—'));
+      else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, meaning || '—'), word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       else if (card.kind === 'sign-produce') {
         answer.push(h('div', { class: 'answer' }, word.lemma.toUpperCase()), clipBox);
         mountClip(true);
       } else if (card.kind === 'sign-recognize') answer.push(h('div', { class: 'answer' }, word.lemma.toUpperCase()), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
       else {
         const sub = [cap?.text && word.lemma !== cap.text && card.kind !== 'produce' ? word.lemma : '', word.pos, card.kind === 'produce' ? '' : meaning].filter(Boolean).join(' · ');
-        answer.push(h('div', { class: 'answer' }, cap?.text && card.kind !== 'produce' ? cap.text : word.lemma), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub));
+        const said = cap?.text && card.kind !== 'produce' ? cap.text : word.lemma;
+        answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, said), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
+          card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
       if (card.kind !== 'recognize' && cap?.sentence) answer.push(exampleBox(cap));
-      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by Claude' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix') answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 

@@ -117,8 +117,17 @@ export function cardsFromCapture(c, kinds, { now, newId, existing = new Set() })
  * Which sentence a word card shows this time: rotate through the word's captures that have one,
  * by how many times the card has been reviewed, so each review brings a different context.
  */
-export function exampleFor(card, captures) {
+export function exampleFor(card, captures, word = null) {
   const withSentence = captures.filter((c) => c.sentence).sort((a, b) => a.createdAt - b.createdAt);
-  if (!withSentence.length) return null;
-  return withSentence[(card.fsrs?.reps || 0) % withSentence.length];
+  const pool = withSentence.length ? withSentence : wordExamples(word);
+  if (!pool.length) return null;
+  return pool[(card.fsrs?.reps || 0) % pool.length];
+}
+
+/** Claude's example sentences on a word (`word.examples`), shaped like captures so cards can show them. */
+export function wordExamples(word) {
+  return (word?.examples || []).filter((e) => e?.text).map((e) => {
+    const at = e.form ? e.text.toLocaleLowerCase().indexOf(e.form.toLocaleLowerCase()) : -1;
+    return { sentence: e.text, span: at >= 0 ? [at, at + e.form.length] : null, text: e.form || '', en: e.en || '', example: true };
+  });
 }
