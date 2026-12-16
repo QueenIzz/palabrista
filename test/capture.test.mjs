@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor } from '../src/model/capture.js';
+import { parseTranscript } from '../src/model/transcript.js';
+import { stageOf, lemmasIn, HOLD } from '../src/model/stages.js';
+import { makeLemmatizer } from '../src/model/lemma.js';
+
+const NOW = Date.UTC(2026, 11, 16);
+let n = 0;
+const newId = () => `id${++n}`;
+
+const yt = parseTranscript('18:26\nMis tíos llegan de madrugada desde Puebla.\n18:32\nSiempre aprovechamos para hacer una posada.\n18:38\nHay piñata y mucho ponche.').segments;
+
+test('tapping a transcript word keeps its sentence, the lines around it and the second', () => {
+  const seg = yt[1].text;
+  const start = seg.indexOf('posada');
+  const c = captureFromSegment({ id: 'c1', lang: 'es', sourceId: 's1', segments: yt, segIndex: 1, start, end: start + 6, lemma: 'posada', now: NOW });
+  assert.equal(c.text, 'posada');
+  assert.equal(c.sentence, 'Siempre aprovechamos para hacer una posada.');
+  assert.equal(c.before, 'Mis tíos llegan de madrugada desde Puebla.');
+  assert.equal(c.after, 'Hay piñata y mucho ponche.');
+  assert.equal(c.t, 18 * 60 + 32);
+  assert.deepEqual(clozeParts(c), { before: 'Siempre aprovechamos para hacer una ', answer: 'posada', after: '.' });
+});
+
+test('a word inside a long paragraph gets its own sentence and its neighbors', () => {
+  const page = parseTranscript('Tita lloraba. Se levantó de madrugada para cocinar. Nadie lo supo.', 'srt').segments; // not srt: no cues
+  assert.equal(page.length, 0);
+  const segs = [{ t: null, end: null, text: 'Tita lloraba. Se levantó de madrugada para cocinar. Nadie lo supo.' }];
+  const at = segs[0].text.indexOf('madrugada');
+  const c = captureFromSegment({ id: 'c2', lang: 'es', sourceId: 'b', segments: segs, segIndex: 0, start: at, end: at + 9, lemma: 'madrugada', now: NOW });
+  assert.equal(c.sentence, 'Se levantó de madrugada para cocinar.');
+  assert.equal(c.before, 'Tita lloraba.');
+  assert.equal(c.after, 'Nadie lo supo.');
+  assert.equal(c.t, null);
+});
+
+test('highlight on a web page', () => {
+  const text = 'El ponche lleva guayaba y canela. Se sirve caliente.';
+  const s = text.indexOf('guayaba');
+  const c = captureFromText({ id: 'c3', lang: 'es', text, selStart: s, selEnd: s + 7, lemma: 'guayaba', url: 'https://example.org', now: NOW });
+  assert.equal(c.sentence, 'El ponche lleva guayaba y canela.');
+  assert.equal(c.after, 'Se sirve caliente.');
+  assert.deepEqual(clozeParts(c).answer, 'guayaba');
+});
+
+test('quick capture lands in the inbox; a word not found in the line still saves', () => {
+  const a = quickCapture({ id: 'q1', lang: 'es', sourceId: 'tv', heard: 'llegué de Madrugada, como siempre', word: 'madrugada', t: 862, unsure: true, now: NOW });
+  assert.equal(a.inbox, true);
+  assert.equal(a.text, 'Madrugada');
+  assert.deepEqual(a.span, [10, 19]);
+  const b = quickCapture({ id: 'q2', lang: 'es', heard: 'algo rápido', word: 'despacio', now: NOW });
+  assert.equal(b.span, null);
+  assert.equal(clozeParts(b), null);
+});
+
+test('cards: no duplicate word cards, no cloze without a sentence, no listening without a time', () => {
+  const seg = yt[1].text;
+  const start = seg.indexOf('posada');
+  const c = captureFromSegment({ id: 'c1', lang: 'es', sourceId: 's1', segments: yt, segIndex: 1, start, end: start + 6, lemma: 'posada', now: NOW });
+  const cards = cardsFromCapture(c, ['cloze', 'listen', 'recognize', 'produce'], { now: NOW, newId, existing: new Set(['word:es:posada|recognize']) });
+  assert.deepEqual(cards.map((x) => x.kind), ['cloze', 'listen', 'produce']);
+  assert.equal(cards[0].captureId, 'c1');
+  assert.equal(cards[2].captureId, null);
+  assert.equal(cards[2].wordKey, 'word:es:posada');
+  assert.equal(cards[0].fsrs.state, 'new');
+
+  const clip = captureFromClip({ id: 'k1', lang: 'asl', start: 134, end: 137.1, gloss: 'christmas', meaning: 'Christmas', now: NOW });
+  assert.equal(clip.text, 'CHRISTMAS');
+  assert.deepEqual(cardsFromCapture(clip, ['cloze', 'sign-recognize', 'sign-produce'], { now: NOW, newId }).map((x) => x.kind), ['sign-recognize', 'sign-produce']);
+});
+
+test('word cards rotate through the sentences the word was met in', () => {
+  const caps = [
+    { id: 'b', sentence: 'Dos.', createdAt: 2 },
+    { id: 'a', sentence: 'Uno.', createdAt: 1 },
+    { id: 'x', sentence: '', createdAt: 3 },
+  ];
+  assert.equal(exampleFor({ fsrs: { reps: 0 } }, caps).id, 'a');
+  assert.equal(exampleFor({ fsrs: { reps: 1 } }, caps).id, 'b');
+  assert.equal(exampleFor({ fsrs: { reps: 2 } }, caps).id, 'a');
+  assert.equal(exampleFor({ fsrs: { reps: 0 } }, []), null);
+});
+
+test('stages come from cards and the diario', () => {
+  const word = { lemma: 'posada' };
+  const holding = (kind) => ({ kind, fsrs: { state: 'review', stability: HOLD + 1 } });
+  const shaky = (kind) => ({ kind, fsrs: { state: 'review', stability: 1 } });
+  assert.equal(stageOf(null), 0);
+  assert.equal(stageOf(word, []), 1);
+  assert.equal(stageOf(word, [shaky('recognize')]), 1);
+  assert.equal(stageOf(word, [holding('recognize')]), 2);
+  assert.equal(stageOf(word, [holding('recognize'), holding('cloze')]), 3);
+  assert.equal(stageOf(word, [{ ...holding('cloze'), suspended: true }]), 1);
+  assert.equal(stageOf(word, [], true), 4);
+  assert.equal(stageOf({ ...word, stageOverride: 2 }, [], true), 2);
+
+  const lem = makeLemmatizer({ aproveché: 'aprovechar' });
+  const used = lemmasIn('Ayer aproveché la madrugada.', lem);
+  assert.ok(used.has('aprovechar') && used.has('madrugada'));
+});

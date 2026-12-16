@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tokenize, fold, sentences, sentenceAround, neighbors } from '../src/model/text.js';
+import { parseTranscript, detectFormat, parseTime, formatTime } from '../src/model/transcript.js';
+import { makeLemmatizer, wordKey, guessSpanish } from '../src/model/lemma.js';
+
+test('tokenize keeps accents, ñ and inner hyphens, drops ¿¡ and digits', () => {
+  const t = tokenize('¿Qué año? ¡Ojalá! 25 niños, hasta-luego.');
+  assert.deepEqual(t.map((x) => x.text), ['Qué', 'año', 'Ojalá', 'niños', 'hasta-luego']);
+  assert.equal('¿Qué año?'.slice(t[1].start, t[1].end), 'año');
+});
+
+test('fold lowercases but keeps accents', () => {
+  assert.equal(fold('Ojalá'), 'ojalá');
+  assert.notEqual(fold('Sí'), fold('si'));
+});
+
+test('sentences split on end marks followed by space, keep closing quotes', () => {
+  const s = sentences('Hola. ¿Qué tal? «Bien», dijo. Y ya…');
+  assert.deepEqual(s.map((x) => x.text), ['Hola.', '¿Qué tal?', '«Bien», dijo.', 'Y ya…']);
+  const text = 'Uno dos. Tres cuatro! Cinco';
+  assert.equal(sentenceAround(text, text.indexOf('cuatro')).text, 'Tres cuatro!');
+  assert.deepEqual(neighbors(text, text.indexOf('cuatro')), { before: 'Uno dos.', after: 'Cinco' });
+});
+
+test('times parse and format', () => {
+  assert.equal(parseTime('01:02:03,500'), 3723.5);
+  assert.equal(parseTime('2:03'), 123);
+  assert.equal(formatTime(1112), '18:32');
+  assert.equal(formatTime(3723), '1:02:03');
+});
+
+test('SRT', () => {
+  const srt = '1\n00:00:01,000 --> 00:00:03,200\n<i>Hola</i> a todos.\n\n2\n00:00:03,200 --> 00:00:06,000\nHoy hablamos\nde la Navidad.\n';
+  const { format, segments } = parseTranscript(srt);
+  assert.equal(format, 'srt');
+  assert.deepEqual(segments, [
+    { t: 1, end: 3.2, text: 'Hola a todos.' },
+    { t: 3.2, end: 6, text: 'Hoy hablamos de la Navidad.' },
+  ]);
+});
+
+test('VTT from YouTube drops the repeated rolling line', () => {
+  const vtt = 'WEBVTT\nKind: captions\nLanguage: es\n\n00:00:01.000 --> 00:00:03.000 align:start position:0%\nen mi familia la<00:00:01.500><c> Navidad</c>\n\n00:00:03.000 --> 00:00:05.000 align:start position:0%\nen mi familia la Navidad\nempieza en diciembre\n';
+  assert.equal(detectFormat(vtt), 'vtt');
+  assert.deepEqual(parseTranscript(vtt).segments.map((s) => s.text), ['en mi familia la Navidad', 'empieza en diciembre']);
+});
+
+test("YouTube's Show transcript panel, both copy shapes", () => {
+  const twoLine = 'Transcript\n0:00\nBueno, hola.\n0:04\nHoy vamos a hablar\nde la Navidad.\n1:02:10\nAdiós.';
+  const a = parseTranscript(twoLine);
+  assert.equal(a.format, 'youtube');
+  assert.deepEqual(a.segments, [
+    { t: 0, end: 4, text: 'Bueno, hola.' },
+    { t: 4, end: 3730, text: 'Hoy vamos a hablar de la Navidad.' },
+    { t: 3730, end: null, text: 'Adiós.' },
+  ]);
+  const oneLine = '0:14 mis tíos llegan\n0:18 de madrugada';
+  assert.deepEqual(parseTranscript(oneLine).segments.map((s) => [s.t, s.text]), [[14, 'mis tíos llegan'], [18, 'de madrugada']]);
+});
+
+test('plain text becomes sentences with no times', () => {
+  const { format, segments } = parseTranscript('Era una noche fría. Tita lloraba.\n\nLa cocina olía a canela.');
+  assert.equal(format, 'text');
+  assert.deepEqual(segments.map((s) => s.text), ['Era una noche fría.', 'Tita lloraba.', 'La cocina olía a canela.']);
+  assert.equal(segments[0].t, null);
+});
+
+test('Spanish forms find her words, and only her words', () => {
+  const known = new Set(['aprovechar', 'llegar', 'poder', 'querer', 'pedir', 'buscar', 'empezar', 'conocer', 'vivir', 'comer', 'canción', 'luz', 'bonito', 'tío', 'hablar']);
+  const cases = {
+    aproveché: 'aprovechar', aprovechamos: 'aprovechar', aprovechando: 'aprovechar', aprovecharemos: 'aprovechar', aprovecharía: 'aprovechar',
+    llegué: 'llegar', busqué: 'buscar', empecé: 'empezar', puedo: 'poder', quieren: 'querer', pidió: 'pedir', conozco: 'conocer',
+    vivíamos: 'vivir', comieron: 'comer', luces: 'luz', bonitas: 'bonito', tías: 'tío', hablaban: 'hablar',
+  };
+  for (const [form, lemma] of Object.entries(cases)) assert.equal(guessSpanish(form, known), lemma, form);
+  assert.equal(guessSpanish('casas', known), null, 'not one of her words: no guess');
+  const lem = makeLemmatizer({}, {}, { known, lang: 'es' });
+  assert.equal(lem('Aproveché'), 'aprovechar');
+  assert.equal(lem('hablar'), 'hablar');
+});
+
+test('lemmatizer: fixes beat the table, unknown words are their own lemma', () => {
+  const lem = makeLemmatizer({ aprovechamos: 'aprovechar', fue: 'ir' }, { fue: 'ser' });
+  assert.equal(lem('Aprovechamos'), 'aprovechar');
+  assert.equal(lem('fue'), 'ser');
+  assert.equal(lem('posada'), 'posada');
+  assert.equal(wordKey('es', 'Posada'), 'word:es:posada');
+});

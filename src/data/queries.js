@@ -1,0 +1,223 @@
+// What the screens ask of the records, and the actions that change several records at once.
+// Pure apart from the store, so the tests run it against the memory store.
+
+import { makeLemmatizer, wordKey, fixesFrom } from '../model/lemma.js';
+import { stageOf, lemmasIn } from '../model/stages.js';
+import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
+import { review as fsrsReview } from '../model/fsrs.js';
+import { normalizeArrival } from '../model/arrival.js';
+import { fold } from '../model/text.js';
+import { newId } from './keys.js';
+import { builtInForms, builtInFrequency } from './wordlists.js';
+
+const DAY = 86_400_000;
+// Easier kinds first: recognizing a word before producing it.
+const KINDS_EASY_FIRST = ['recognize', 'sign-recognize', 'listen', 'cloze', 'produce', 'sign-produce', 'fix'];
+const KIND_ORDER = (c) => KINDS_EASY_FIRST.indexOf(c.kind);
+
+// Everything below is computed from the records; cache it until the store changes.
+function cached(store, name, fn) {
+  const c = (store._cache ||= { rev: -1, v: new Map() });
+  if (c.rev !== store.rev) {
+    c.rev = store.rev;
+    c.v.clear();
+  }
+  if (!c.v.has(name)) c.v.set(name, fn());
+  return c.v.get(name);
+}
+
+export const settings = (store) => ({ name: '', newPerDay: 15, dailyMinutes: 20, ...(store.get('settings') || {}) });
+
+export const langs = (store) => cached(store, 'langs', () => store.list('lang:').sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)));
+export const lang = (store, id) => store.get(`lang:${id}`);
+
+/** Form → lemma for a language: her fixes, then every form she has already filed a capture under. */
+export function lemmatizer(store, langId) {
+  return cached(store, `lem:${langId}`, () => {
+    // the bundled form table, then the forms she has filed herself (hers win)
+    const table = { ...builtInForms(store.get(`lang:${langId}`)) };
+    for (const c of captures(store, langId)) if (c.text && c.lemma && !/\s/.test(c.text.trim())) table[fold(c.text)] = c.lemma;
+    const known = new Set(store.keys(`word:${langId}:`).map((k) => k.slice(`word:${langId}:`.length)));
+    const code = store.get(`lang:${langId}`)?.code || langId;
+    return makeLemmatizer(table, fixesFrom(store.list(`lemmafix:${langId}:`), langId), { known, lang: code });
+  });
+}
+
+export const captures = (store, langId) => cached(store, `caps:${langId}`, () => store.list('capture:').filter((c) => c.lang === langId && !c.arrived));
+/** The frequency list for the word map: one she imported, or the bundled one. */
+export function frequencyList(store, langId) {
+  const mine = store.get(`freq:${langId}`);
+  if (mine?.words?.length) return { name: 'Your list', credit: '', words: mine.words };
+  return builtInFrequency(store.get(`lang:${langId}`));
+}
+
+export const sources = (store, langId) => cached(store, `src:${langId}`, () => store.list('source:').filter((s) => s.lang === langId).sort((a, b) => (b.touchedAt || b.createdAt) - (a.touchedAt || a.createdAt)));
+export const cards = (store, langId) => cached(store, `cards:${langId}`, () => store.list('card:').filter((c) => !langId || c.lang === langId));
+export const entries = (store, langId) => cached(store, `entries:${langId}`, () => store.list('entry:').filter((e) => e.lang === langId).sort((a, b) => b.createdAt - a.createdAt));
+export const inbox = (store, langId) => captures(store, langId).filter((c) => c.inbox).sort((a, b) => b.createdAt - a.createdAt);
+
+/** Lemmas written in the diario (any form): these words are at the Use stage. */
+export function usedLemmas(store, langId) {
+  return cached(store, `used:${langId}`, () => {
+    const lem = lemmatizer(store, langId);
+    const out = new Set();
+    for (const e of entries(store, langId)) for (const l of lemmasIn(e.text || '', lem)) out.add(l);
+    return out;
+  });
+}
+
+/** Every word of a language with its stage: [{ key, ...word, stage, cards }]. */
+export function words(store, langId) {
+  return cached(store, `words:${langId}`, () => {
+    const byWord = new Map();
+    for (const c of cards(store, langId)) {
+      if (!byWord.has(c.wordKey)) byWord.set(c.wordKey, []);
+      byWord.get(c.wordKey).push(c);
+    }
+    const used = usedLemmas(store, langId);
+    return store.keys(`word:${langId}:`).map((key) => {
+      const w = store.get(key);
+      const cs = byWord.get(key) || [];
+      return { key, ...w, cards: cs, stage: stageOf(w, cs, used.has(w.lemma)) };
+    });
+  });
+}
+
+/** lemma → stage (0 = never met) for tinting text. */
+export function stageMap(store, langId) {
+  return cached(store, `stages:${langId}`, () => new Map(words(store, langId).map((w) => [w.lemma, w.stage])));
+}
+
+export function stageCounts(store, langId) {
+  const n = [0, 0, 0, 0, 0];
+  for (const w of words(store, langId)) n[w.stage]++;
+  return n;
+}
+
+const startOfDay = (now) => {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+/** New cards already started today (they count against the daily limit). */
+export function newStartedToday(store, langId, now) {
+  const from = startOfDay(now);
+  return store.list('review:').filter((r) => r.at >= from && r.before === 'new' && (!langId || r.lang === langId)).length;
+}
+
+/**
+ * Today's review queue for one language (or all when `langId` is null): due cards first, the most
+ * overdue first, then new cards up to the daily limit, in the order they were made.
+ */
+export function dueQueue(store, langId, now = Date.now()) {
+  const all = cards(store, langId).filter((c) => !c.suspended);
+  const due = all.filter((c) => c.fsrs.state !== 'new' && c.fsrs.due <= now).sort((a, b) => a.fsrs.due - b.fsrs.due);
+  const ids = langId ? [langId] : langs(store).map((l) => l.id);
+  const limit = settings(store).newPerDay;
+  // A word's other cards wait for another day once one of them has been seen today, so the
+  // reverse card doesn't give away the answer (Anki calls this burying siblings).
+  const from = startOfDay(now);
+  const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && c.wordKey).map((c) => c.wordKey));
+  const fresh = [];
+  for (const id of ids) {
+    let left = Math.max(0, limit - newStartedToday(store, id, now));
+    const taken = new Set(seenToday);
+    const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new').sort((a, b) => a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
+    for (const c of candidates) {
+      if (left <= 0) break;
+      if (c.wordKey && taken.has(c.wordKey)) continue;
+      if (c.wordKey) taken.add(c.wordKey);
+      fresh.push(c);
+      left--;
+    }
+  }
+  return [...due, ...fresh.sort((a, b) => a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
+}
+
+/** Cards that come back later today (learning steps), for "3 more in 10 min". */
+export const laterToday = (store, langId, now = Date.now()) =>
+  cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
+
+/** Make sure a word record exists (and fill its meaning if it had none). Returns its key. */
+export function ensureWord(store, langId, lemma, { meaning = '', pos = '', now = Date.now() } = {}) {
+  const key = wordKey(langId, lemma);
+  const w = store.get(key);
+  if (!w) store.put(key, { lang: langId, lemma: fold(lemma), pos, meaning, notes: '', createdAt: now });
+  else if ((meaning && !w.meaning) || (pos && !w.pos)) store.put(key, { ...w, meaning: w.meaning || meaning, pos: w.pos || pos });
+  return key;
+}
+
+const existingWordCards = (store) => new Set(store.list('card:').filter((c) => WORD_KINDS.includes(c.kind)).map((c) => `${c.wordKey}|${c.kind}`));
+
+/**
+ * Save a capture with its word and the cards she ticked. When the lemma was corrected from what was
+ * suggested, the fix is remembered for that form. Returns the cards made.
+ */
+export function saveCapture(store, capture, kinds = [], { suggested = null, pos = '', now = Date.now() } = {}) {
+  const c = { ...capture, lemma: fold(capture.lemma || capture.text) };
+  ensureWord(store, c.lang, c.lemma, { meaning: c.meaning, pos, now });
+  if (suggested && fold(suggested) !== c.lemma && !/\s/.test(c.text.trim())) {
+    store.put(`lemmafix:${c.lang}:${fold(c.text)}`, { lang: c.lang, form: fold(c.text), lemma: c.lemma });
+  }
+  const made = cardsFromCapture(c, kinds, { now, newId: () => newId(now), existing: existingWordCards(store) });
+  if (made.length) c.inbox = false;
+  store.put(`capture:${c.id}`, c);
+  for (const card of made) store.put(`card:${card.id}`, card);
+  if (c.sourceId) store.update(`source:${c.sourceId}`, (s) => s && { ...s, touchedAt: now });
+  return made;
+}
+
+/** Make cards for a word that has none of these kinds yet (from the word page, or an import). */
+export function addWordCards(store, langId, lemma, kinds, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  const have = existingWordCards(store);
+  const out = [];
+  for (const kind of kinds) {
+    if (have.has(`${key}|${kind}`)) continue;
+    const id = newId(now);
+    const card = { id, lang: langId, kind, wordKey: key, captureId: null, fsrs: { state: 'new', due: now, stability: 0, difficulty: 0, reps: 0, lapses: 0, last: null }, suspended: false, createdAt: now };
+    store.put(`card:${id}`, card);
+    out.push(card);
+  }
+  return out;
+}
+
+/** "I already know this": pins the word at Use. */
+export function markKnown(store, langId, lemma, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  store.update(key, (w) => ({ ...w, stageOverride: 4, knownAt: now }));
+}
+
+/** Grade a card: updates its schedule and logs the review. */
+export function recordReview(store, card, grade, now = Date.now()) {
+  const next = fsrsReview(card.fsrs, grade, now);
+  store.put(`card:${card.id}`, { ...card, fsrs: next });
+  store.put(`review:${card.id}:${now}`, { cardId: card.id, lang: card.lang, at: now, grade, before: card.fsrs.state, device: store.meta.deviceId });
+  return next;
+}
+
+/** File captures that arrived from the extension or the phone. Returns how many. */
+export function fileArrivals(store, now = Date.now()) {
+  const ids = langs(store).map((l) => l.id);
+  if (!ids.length) return 0;
+  let n = 0;
+  for (const key of store.keys('capture:')) {
+    const raw = store.get(key);
+    if (!raw?.arrived) continue;
+    const langId = ids.includes(raw.lang) ? raw.lang : ids[0];
+    const { capture, source } = normalizeArrival(raw, { lemmatize: lemmatizer(store, langId), langs: ids, fallbackLang: ids[0], now });
+    if (source && !store.has(`source:${source.id}`)) store.put(`source:${source.id}`, source);
+    if (capture.lemma) ensureWord(store, capture.lang, capture.lemma, { now });
+    store.put(key, capture);
+    n++;
+  }
+  return n;
+}
+
+/** Minutes logged per language for the last `days` days (Today's time card). */
+export function minutesSince(store, langId, since) {
+  return store.list('time:').filter((t) => t.lang === langId && t.at >= since).reduce((a, t) => a + (t.minutes || 0), 0);
+}
+
+export { startOfDay, DAY };

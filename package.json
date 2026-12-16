@@ -1,0 +1,11 @@
+{
+  "name": "palabrista",
+  "version": "0.1.0",
+  "description": "A language-learning home: per-language libraries, words saved in their context, spaced review.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "dev": "node scripts/serve.mjs"
+  }
+}

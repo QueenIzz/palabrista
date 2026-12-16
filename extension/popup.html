@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 320px; font: 14px/1.45 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif; color: #24323A; background: linear-gradient(180deg, #5FAFBF, #96D4E4 60%, #E4F3F7); }
+  main { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
+  .card { background: #fff; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 30px rgba(30,80,96,.16); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #5E6D73; }
+  input, select { height: 38px; border: none; border-radius: 10px; background: #F5F6F4; padding: 0 10px; font: inherit; color: #24323A; }
+  button { height: 42px; border: none; border-radius: 999px; background: #EE9786; color: #4A1D17; font: inherit; font-weight: 700; cursor: pointer; }
+  p { margin: 0; font-size: 12px; color: #5E6D73; }
+  kbd { font: inherit; font-weight: 700; color: #24323A; }
+  .ok { color: #24323A; font-weight: 700; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Palabrista</h1>
+  <div class="card">
+    <label>Saving to
+      <select id="lang">
+        <option value="es">Español</option>
+        <option value="asl">ASL</option>
+        <option value="other">Another (type its id)</option>
+      </select>
+    </label>
+    <label id="otherWrap" hidden>Language id (as in the app's address: #/l/<b>id</b>)
+      <input id="other" placeholder="it">
+    </label>
+    <label>Capture token (Palabrista → Settings → Make a capture token)
+      <input id="token" type="password" placeholder="pal_…" autocomplete="off">
+    </label>
+    <button id="save">Save</button>
+    <p id="msg"></p>
+  </div>
+  <div class="card">
+    <p><b>On any page:</b> highlight a word → <b>+ Palabrista</b>, or right-click → Save to Palabrista.</p>
+    <p><b>Watching:</b> press <kbd>Alt+Shift+P</kbd> to pause and pick a word from the caption. Change the keys at chrome://extensions/shortcuts.</p>
+  </div>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+// Offline support: the app's own files are cached on install and served cache-first, then
+// refreshed in the background (so a new version shows up on the next open). Fonts are cached as
+// they're fetched. Supabase and YouTube always go to the network.
+// Bump VERSION when the file list changes.
+
+const VERSION = 'palabrista-v2';
+const FILES = [
+  './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'src/app/main.js', 'src/app/routes.js', 'src/app/ui.js', 'src/app/cloud.js', 'src/app/youtube.js', 'src/app/recorder.js',
+  'src/app/views/home.js', 'src/app/views/add.js', 'src/app/views/settings.js', 'src/app/views/library.js', 'src/app/views/review.js',
+  'src/app/views/words.js', 'src/app/views/diario.js', 'src/app/views/capture.js', 'src/app/views/extras.js',
+  'src/data/store.js', 'src/data/idb.js', 'src/data/keys.js', 'src/data/queries.js', 'src/data/wordlists.js',
+  'data/es/frequency.json', 'data/es/forms.json', 'data/asl/frequency.json',
+  'src/model/text.js', 'src/model/transcript.js', 'src/model/lemma.js', 'src/model/fsrs.js', 'src/model/capture.js', 'src/model/stages.js',
+  'src/model/media.js', 'src/model/arrival.js', 'src/model/importer.js', 'src/model/claude.js',
+  'src/sync/engine.js', 'src/sync/merge.js', 'src/sync/supabase.js', 'src/sync/config.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  const own = url.origin === location.origin;
+  const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!own && !font) return;
+  e.respondWith(caches.open(VERSION).then(async (cache) => {
+    const hit = await cache.match(e.request, { ignoreSearch: own });
+    const fresh = fetch(e.request).then((res) => {
+      if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
+      return res;
+    }).catch(() => hit);
+    return hit || fresh;
+  }));
+});

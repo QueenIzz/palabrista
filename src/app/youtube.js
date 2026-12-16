@@ -1,0 +1,129 @@
+// A YouTube player through the IFrame API: current time for following along in the transcript,
+// seeking to a line, and playing just a stretch (a card's clip). Loads the API once, on first use.
+
+let apiReady = null;
+
+function loadApi() {
+  apiReady ||= new Promise((resolve, reject) => {
+    if (window.YT?.Player) return resolve(window.YT);
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      resolve(window.YT);
+    };
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => {
+      apiReady = null;
+      reject(new Error('YouTube could not load (offline?)'));
+    };
+    document.head.append(s);
+  });
+  return apiReady;
+}
+
+/**
+ * Mount a player inside `host`. Options: { start, end, onTime(sec), rate }.
+ * Returns { seek(sec, play), playClip(from, to), play(), pause(), time(), setRate(r), destroy() }.
+ */
+export function youtubePlayer(host, videoId, { start = 0, end = null, onTime, onError } = {}) {
+  const box = document.createElement('div');
+  host.append(box);
+  let player = null;
+  let ready = false;
+  let stopAt = null;
+  let timer = null;
+  const queue = [];
+  const whenReady = (fn) => (ready ? fn() : queue.push(fn));
+
+  loadApi().then((YT) => {
+    player = new YT.Player(box, {
+      videoId,
+      playerVars: { start: Math.floor(start || 0), end: end ? Math.ceil(end) : undefined, rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 0 },
+      events: {
+        onReady: () => {
+          ready = true;
+          queue.splice(0).forEach((f) => f());
+        },
+        onError: (e) => onError?.(e.data),
+      },
+    });
+    timer = setInterval(() => {
+      if (!ready || typeof player.getCurrentTime !== 'function') return;
+      const t = player.getCurrentTime();
+      if (stopAt != null && t >= stopAt) {
+        player.pauseVideo();
+        stopAt = null;
+      }
+      onTime?.(t);
+    }, 250);
+  }).catch((e) => {
+    box.className = 'player-off';
+    box.textContent = e.message;
+    onError?.(e.message);
+  });
+
+  return {
+    seek: (sec, play = true) => whenReady(() => {
+      stopAt = null;
+      player.seekTo(sec, true);
+      if (play) player.playVideo();
+    }),
+    playClip: (from, to) => whenReady(() => {
+      player.seekTo(from, true);
+      stopAt = to;
+      player.playVideo();
+    }),
+    play: () => whenReady(() => player.playVideo()),
+    pause: () => whenReady(() => player.pauseVideo()),
+    toggle: () => whenReady(() => (player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo())),
+    time: () => (ready ? player.getCurrentTime() : 0),
+    setRate: (r) => whenReady(() => player.setPlaybackRate(r)),
+    destroy() {
+      clearInterval(timer);
+      try {
+        player?.destroy();
+      } catch {
+        /* already gone */
+      }
+      box.remove();
+    },
+  };
+}
+
+/** A plain <video> (an mp4 link, or her own recording) with the same controls. */
+export function videoPlayer(host, src, { onTime, muted = false } = {}) {
+  const v = document.createElement('video');
+  v.src = src;
+  v.controls = true;
+  v.playsInline = true;
+  v.muted = muted;
+  host.append(v);
+  let stopAt = null;
+  v.addEventListener('timeupdate', () => {
+    if (stopAt != null && v.currentTime >= stopAt) {
+      v.pause();
+      stopAt = null;
+    }
+    onTime?.(v.currentTime);
+  });
+  return {
+    el: v,
+    seek: (s, play = true) => {
+      stopAt = null;
+      v.currentTime = s;
+      if (play) v.play();
+    },
+    playClip: (from, to) => {
+      v.currentTime = from;
+      stopAt = to;
+      v.play();
+    },
+    play: () => v.play(),
+    pause: () => v.pause(),
+    toggle: () => (v.paused ? v.play() : v.pause()),
+    time: () => v.currentTime,
+    setRate: (r) => (v.playbackRate = r),
+    destroy: () => v.remove(),
+  };
+}

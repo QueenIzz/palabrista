@@ -1,0 +1,156 @@
+// Settings: account and sync, the capture token for the phone and the extension, backup.
+
+import { h, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
+import * as q from '../../data/queries.js';
+import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
+
+export function syncBadge(app) {
+  const c = app.cloud;
+  if (!c || !c.configured || c.status.state === 'off') return null;
+  const st = c.status.state;
+  const label = { 'signed-out': 'Not syncing', syncing: 'Syncing…', synced: 'Synced', error: 'Sync trouble', offline: 'Offline' }[st] || st;
+  return h('a', { class: 'tag glass small', href: '#/settings', style: { fontWeight: 500, textDecoration: 'none' }, title: c.status.error || '' }, label);
+}
+
+async function sha256hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return 'pal_' + btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c]);
+}
+
+export function settingsView(app, params, query) {
+  const { store, cloud } = app;
+  const s = q.settings(store);
+  const user = cloud?.user();
+  const save = (patch) => store.put('settings', { ...(store.get('settings') || {}), ...patch });
+
+  const name = input({ value: s.name, placeholder: 'What should Palabrista call you?', onchange: (e) => save({ name: e.target.value.trim() }) });
+  const perDay = input({ type: 'number', min: '0', max: '200', value: String(s.newPerDay), onchange: (e) => save({ newPerDay: Math.max(0, Math.min(200, Number(e.target.value) || 0)) }) });
+
+  // account
+  const email = input({ type: 'email', autocomplete: 'username', placeholder: 'email' });
+  const pw = input({ type: 'password', autocomplete: 'current-password', placeholder: 'password' });
+  const msg = h('p', { class: 'small', style: { margin: 0 } });
+  const attempt = (fn) => async () => {
+    msg.textContent = '…';
+    try {
+      msg.textContent = (await fn()) || '';
+    } catch (e) {
+      msg.textContent = e.message;
+    }
+  };
+  let account;
+  if (!cloud?.configured) {
+    account = h('p', { class: 'muted' }, 'Sync is not set up in this copy.');
+  } else if (query.reset && user) {
+    const npw = input({ type: 'password', autocomplete: 'new-password', placeholder: 'new password (8+ characters)' });
+    account = h('div', { class: 'stack' }, h('b', null, 'Choose a new password'), npw, msg,
+      roseButton('Save password', { onclick: attempt(async () => { await cloud.updatePassword(npw.value); app.go('#/settings'); return 'Saved.'; }) }));
+  } else if (user) {
+    const st = cloud.status;
+    account = h('div', { class: 'stack' },
+      h('div', null, 'Signed in as ', h('b', null, user.email)),
+      h('div', { class: 'small muted' }, st.state === 'error' ? `Sync trouble: ${st.error}` : st.lastSync ? `Last synced ${new Date(st.lastSync).toLocaleString()}` : 'Syncing…', cloud.pending() ? ` · ${cloud.pending()} changes waiting` : ''),
+      st.state === 'error' && /palabrista_records|relation|does not exist|schema cache/i.test(st.error || '') && h('p', { class: 'small', style: { margin: 0, background: 'var(--rose-soft)', borderRadius: '12px', padding: '10px 12px', color: 'var(--rose-ink)' } },
+        'The cloud table is not there yet: paste supabase/schema.sql into Supabase → SQL Editor and run it once.'),
+      h('div', { class: 'row wrap' },
+        smallButton('Sync now', { onclick: () => cloud.syncNow().then(() => app.rerender()) }),
+        smallButton('Sign out', { onclick: () => cloud.signOut().then(() => app.rerender()) })));
+  } else {
+    account = h('form', { class: 'stack', onsubmit: (e) => e.preventDefault() },
+      h('p', { class: 'small muted', style: { margin: 0 } }, 'Sign in to keep your phone and laptop in step. Same account as Executive Function.'),
+      email, pw, msg,
+      h('div', { class: 'row wrap' },
+        smallButton('Sign in', { class: 'btn-small solid', type: 'submit', onclick: attempt(async () => { await cloud.signIn(email.value.trim(), pw.value); app.rerender(); }) }),
+        smallButton('Create account', { type: 'button', onclick: attempt(async () => ((await cloud.signUp(email.value.trim(), pw.value)) ? (app.rerender(), '') : 'Check your email to confirm, then sign in.')) }),
+        h('button', { type: 'button', class: 'btn-link small', onclick: attempt(async () => { await cloud.resetPassword(email.value.trim()); return 'Sent a reset link, if that account exists.'; }) }, 'Forgot password')));
+  }
+
+  // capture token
+  const tokenOut = h('div', { class: 'stack s' });
+  const tokenCard = h('section', { class: 'card pad stack' },
+    h('h2', null, 'Phone & browser capture'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'The iPhone Shortcut and the Chrome/Brave extension save words straight to your Inbox with a capture token, so they work without signing in. Making a new token turns off the old one.'),
+    user ? smallButton('Make a capture token', {
+      onclick: async () => {
+        const token = randomToken();
+        try {
+          await cloud.client.upsertOwn('palabrista_capture_tokens', { user_id: user.id, token_hash: await sha256hex(token), created_at: new Date().toISOString() }, 'user_id');
+        } catch (e) {
+          tokenOut.replaceChildren(h('p', { class: 'small' }, `Couldn't save it: ${e.message}`));
+          return;
+        }
+        tokenOut.replaceChildren(
+          h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Paste it into the extension and the Shortcut.'),
+          h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, token),
+          h('div', { class: 'row wrap' },
+            smallButton('Copy token', { onclick: async () => toast((await copyText(token)) ? 'Copied.' : 'Copy it by hand.') }),
+            smallButton('Copy Shortcut settings', { onclick: async () => toast((await copyText(shortcutSettings(token, q.langs(store)))) ? 'Copied: paste into Notes, then follow docs/IOS-SHORTCUT.md.' : 'Copy failed.') })));
+      },
+    }) : h('p', { class: 'small', style: { margin: 0 } }, 'Sign in first.'),
+    tokenOut);
+
+  // backup
+  const backup = h('section', { class: 'card pad stack' },
+    h('h2', null, 'Backup'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Everything as one file, for safe keeping. Restoring adds what is missing and keeps newer edits.'),
+    h('div', { class: 'row wrap' },
+      smallButton('Download backup', { onclick: () => downloadBackup(store) }),
+      h('label', { class: 'btn-small' }, 'Restore from file', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => restoreBackup(store, e.target.files[0]) }))));
+
+  return {
+    el: screen({
+      back: { href: '#/', label: 'Languages' }, title: 'Settings',
+      body: [
+        h('section', { class: 'card pad stack' }, h('h2', null, 'You'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.')),
+        h('section', { class: 'card pad stack' }, h('h2', null, 'Account & sync'), account),
+        tokenCard,
+        backup,
+        h('p', { class: 'tiny muted', style: { textAlign: 'center' } }, `Device ${store.meta.deviceId}`),
+      ],
+    }),
+  };
+}
+
+function shortcutSettings(token, langs) {
+  return [
+    'Palabrista Shortcut settings',
+    `URL: ${SUPABASE_URL}/rest/v1/rpc/palabrista_capture`,
+    `apikey header: ${SUPABASE_KEY}`,
+    `token: ${token}`,
+    `languages: ${langs.map((l) => `${l.name} = ${l.id}`).join(', ')}`,
+  ].join('\n');
+}
+
+function downloadBackup(store) {
+  const records = Object.fromEntries([...store._records].filter(([, r]) => !r.deleted).map(([k, r]) => [k, { value: r.value, mtime: r.mtime }]));
+  const blob = new Blob([JSON.stringify({ app: 'palabrista', version: 1, at: new Date().toISOString(), records })], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `palabrista-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+async function restoreBackup(store, file) {
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'palabrista') throw new Error('Not a Palabrista backup.');
+    let n = 0;
+    for (const [k, r] of Object.entries(data.records || {})) {
+      const mine = store._records.get(k);
+      if (mine && mine.mtime >= r.mtime && !mine.deleted) continue;
+      store.put(k, r.value);
+      n++;
+    }
+    toast(`Restored ${n} records.`);
+  } catch (e) {
+    toast(`Couldn't restore: ${e.message}`);
+  }
+}
+
+export { icon };

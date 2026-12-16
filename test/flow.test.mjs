@@ -1,0 +1,186 @@
+// The main path end to end on the memory store: a word tapped in a transcript becomes a capture,
+// a word and cards; reviews move it up the stages; captures from the extension and the phone get filed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../src/data/store.js';
+import * as q from '../src/data/queries.js';
+import { captureFromSegment } from '../src/model/capture.js';
+import { parseTranscript } from '../src/model/transcript.js';
+import { parseMediaUrl, sourceIdForUrl } from '../src/model/media.js';
+import { parseImport } from '../src/model/importer.js';
+import { snapToWords } from '../src/model/arrival.js';
+import { meaningsPrompt, parseMeanings, parsePlacement, placementPrompt } from '../src/model/claude.js';
+
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 16, 15);
+
+function setup() {
+  let t = T0;
+  const store = createStore({ deviceId: 'test', now: () => t++ });
+  store.put('lang:es', { id: 'es', name: 'Español', code: 'es', createdAt: 1 });
+  store.put('lang:asl', { id: 'asl', name: 'ASL', code: 'ase', signed: true, createdAt: 2 });
+  return store;
+}
+
+test('tap → capture → word + cards; the fix to the lemma is remembered', () => {
+  const store = setup();
+  const segs = parseTranscript('18:26\nMis tíos llegan de madrugada.\n18:32\nSiempre aprovechamos para hacer una posada.').segments;
+  const seg = segs[1].text;
+  const at = seg.indexOf('aprovechamos');
+  const cap = captureFromSegment({ id: 'c1', lang: 'es', sourceId: 's1', segments: segs, segIndex: 1, start: at, end: at + 12, lemma: 'aprovechar', meaning: 'to make the most of', now: T0 });
+  const made = q.saveCapture(store, cap, ['cloze', 'listen', 'recognize'], { suggested: 'aprovechamos', now: T0 });
+  assert.equal(made.length, 3);
+  assert.equal(store.get('word:es:aprovechar').meaning, 'to make the most of');
+  assert.equal(q.lemmatizer(store, 'es')('Aprovechamos'), 'aprovechar');
+  assert.equal(store.get('lemmafix:es:aprovechamos').lemma, 'aprovechar');
+  assert.equal(q.stageMap(store, 'es').get('aprovechar'), 1);
+  assert.deepEqual(q.stageCounts(store, 'es'), [0, 1, 0, 0, 0]);
+});
+
+test('review queue: due first, new cards capped per day; good reviews move the stage up', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 2 });
+  for (const w of ['uno', 'dos', 'tres']) q.addWordCards(store, 'es', w, ['recognize'], T0);
+  let queue = q.dueQueue(store, 'es', T0);
+  assert.equal(queue.length, 2);
+  q.recordReview(store, queue[0], 3, T0);
+  queue = q.dueQueue(store, 'es', T0 + 1000);
+  assert.equal(queue.length, 1, 'one new card left today');
+
+  // later: keep getting "uno" right until it holds
+  let card = store.list('card:').find((c) => c.fsrs.reps === 1);
+  let now = T0;
+  for (let i = 0; i < 2; i++) {
+    now = card.fsrs.due + 1;
+    q.recordReview(store, card, 3, now);
+    card = store.get(`card:${card.id}`);
+  }
+  assert.ok(card.fsrs.stability >= 3);
+  assert.equal(q.stageMap(store, 'es').get('uno'), 2);
+});
+
+test('diario use puts a word at Use; mark known pins it', () => {
+  const store = setup();
+  q.ensureWord(store, 'es', 'madrugada');
+  q.ensureWord(store, 'es', 'ponche');
+  store.put('entry:e1', { id: 'e1', lang: 'es', text: 'Me levanté de madrugada.', createdAt: T0 });
+  q.markKnown(store, 'es', 'ponche');
+  const m = q.stageMap(store, 'es');
+  assert.equal(m.get('madrugada'), 4);
+  assert.equal(m.get('ponche'), 4);
+});
+
+test('arrivals from the extension and the phone get filed under a Library item for their link', () => {
+  const store = setup();
+  store.put('capture:x1', { id: 'x1', arrived: true, lang: 'es', kind: 'text', text: 'El ponche lleva guayaba y canela. Se sirve caliente.', selStart: 16, selEnd: 23, url: 'https://example.org/receta?utm_source=x', title: 'Ponche navideño', createdAt: T0 });
+  store.put('capture:x2', { id: 'x2', arrived: true, lang: 'zz', heard: 'llegué de madrugada', word: 'madrugada', url: 'https://youtu.be/abc123XYZ?t=90', createdAt: T0 });
+  assert.equal(q.fileArrivals(store, T0), 2);
+  const a = store.get('capture:x1');
+  assert.equal(a.text, 'guayaba');
+  assert.equal(a.sentence, 'El ponche lleva guayaba y canela.');
+  assert.equal(a.inbox, true);
+  assert.equal(store.get(`source:${a.sourceId}`).url, 'https://example.org/receta');
+  const b = store.get('capture:x2');
+  assert.equal(b.lang, 'es', 'unknown language falls back to the first');
+  assert.equal(b.t, 90);
+  assert.equal(store.get(`source:${b.sourceId}`).youtubeId, 'abc123XYZ');
+  assert.equal(b.sourceId, sourceIdForUrl(parseMediaUrl('https://www.youtube.com/watch?v=abc123XYZ')));
+  assert.equal(q.inbox(store, 'es').length, 2);
+  store.put('capture:x3', { id: 'x3', arrived: true, lang: 'es', heard: 'https://www.instagram.com/reel/Cx1_ab/', word: 'chido', url: 'https://www.instagram.com/reel/Cx1_ab/', createdAt: T0 });
+  q.fileArrivals(store, T0);
+  assert.equal(store.get('capture:x3').sentence, 'chido', 'a shared link is not the line heard');
+  assert.equal(q.fileArrivals(store, T0), 0, 'filed once');
+  assert.equal(q.inbox(store, 'es').length, 3);
+});
+
+test('a sloppy browser selection snaps to whole words', () => {
+  const t = 'El ponche lleva tejocotes, guayaba y caña.';
+  const at = t.indexOf('tejocotes');
+  assert.equal(t.slice(...snapToWords(t, at + 1, at + 10)), 'tejocotes');
+  assert.equal(t.slice(...snapToWords(t, at - 1, at + 11)), 'tejocotes');
+  assert.equal(t.slice(...snapToWords(t, at, t.indexOf('guayaba') + 3)), 'tejocotes, guayaba');
+});
+
+test('new cards: one per word per day, recognition first', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'lograr', ['produce', 'recognize'], T0);
+  const queue = q.dueQueue(store, 'es', T0);
+  assert.deepEqual(queue.map((c) => c.kind), ['recognize']);
+  q.recordReview(store, queue[0], 3, T0);
+  assert.equal(q.dueQueue(store, 'es', T0 + 1000).length, 0, 'the reverse card waits for tomorrow');
+  assert.equal(q.dueQueue(store, 'es', T0 + DAY).filter((c) => c.kind === 'produce').length, 1);
+});
+
+test('links', () => {
+  assert.deepEqual(parseMediaUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s'), { kind: 'youtube', id: 'dQw4w9WgXcQ', t: 90, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  assert.equal(parseMediaUrl('https://youtube.com/shorts/abcdefgh').id, 'abcdefgh');
+  assert.equal(parseMediaUrl('https://www.instagram.com/reel/Cx1_ab/?igsh=1').kind, 'instagram');
+  assert.equal(parseMediaUrl('not a link'), null);
+});
+
+test('imports: tab, dash, csv with quotes, anki export, markdown table and list', () => {
+  assert.deepEqual(parseImport('posada\tChristmas party\nponche\tpunch').rows.map((r) => r.back), ['Christmas party', 'punch']);
+  assert.deepEqual(parseImport('la madrugada - the small hours\naprovechar - to make the most of').rows[0], { front: 'la madrugada', back: 'the small hours', extra: '' });
+  const csv = parseImport('word,meaning,example\n"ojalá","hopefully, I hope","Ojalá que llueva."');
+  assert.equal(csv.format, 'csv');
+  assert.deepEqual(csv.rows, [{ front: 'ojalá', back: 'hopefully, I hope', extra: 'Ojalá que llueva.' }]);
+  const anki = parseImport('#separator:tab\n#html:true\n<b>guayaba</b>\tguava<br>fruit');
+  assert.equal(anki.format, 'anki');
+  assert.deepEqual(anki.rows[0], { front: 'guayaba', back: 'guava / fruit', extra: '' });
+  const md = parseImport('| Palabra | Meaning |\n|---|---|\n| **canela** | cinnamon |');
+  assert.deepEqual(md.rows, [{ front: 'canela', back: 'cinnamon', extra: '' }]);
+  const list = parseImport('- ojalá\n- sin embargo: however');
+  assert.deepEqual(list.rows.map((r) => [r.front, r.back]), [['ojalá', ''], ['sin embargo', 'however']]);
+  assert.equal(list.skipped, 1);
+});
+
+test('Claude round trip: prompt carries the sentences, replies parse in JSON or loose lines', () => {
+  const caps = [{ text: 'aprovechamos', lemma: 'aprovechamos', sentence: 'Siempre aprovechamos.' }, { text: 'posada', lemma: 'posada', sentence: '' }];
+  const p = meaningsPrompt(caps, 'Spanish');
+  assert.match(p, /Siempre aprovechamos/);
+  const reply = 'Here you go:\n```json\n[{"n":1,"meaning":"we make the most of","lemma":"aprovechar","pos":"verb"},{"n":2,"meaning":"Christmas party"}]\n```';
+  const m = parseMeanings(reply, 2);
+  assert.equal(m[0].lemma, 'aprovechar');
+  assert.equal(m[1].meaning, 'Christmas party');
+  assert.deepEqual(parseMeanings('1. aprovechamos — we take advantage\n2. posada: inn; Christmas party', 2).map((x) => x.meaning), ['we take advantage', 'inn; Christmas party']);
+  assert.match(placementPrompt('Spanish', false), /known_words/);
+  const pl = parsePlacement('```json\n{"level":"A2","can_do":["I can order food"],"known_words":["casa","comer"],"learning_words":[{"word":"lograr","meaning":"to achieve"}]}\n```');
+  assert.equal(pl.level, 'A2');
+  assert.deepEqual(pl.known, ['casa', 'comer']);
+  assert.equal(pl.learning[0].meaning, 'to achieve');
+});
+
+test("the extension's copy of the sync config matches the app's", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../src/sync/config.js', import.meta.url), 'utf8');
+  const ext = await readFile(new URL('../extension/config.js', import.meta.url), 'utf8');
+  assert.equal(ext, app, 'copy src/sync/config.js to extension/config.js');
+  const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
+  const url = app.match(/SUPABASE_URL = '([^']+)'/)[1];
+  assert.ok(manifest.host_permissions.includes(`${url}/*`));
+});
+
+test('the bundled lists: Spanish forms find base words, the word map has a list for each language', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { setLists, folderFor } = await import('../src/data/wordlists.js');
+  const es = JSON.parse(await readFile(new URL('../data/es/frequency.json', import.meta.url), 'utf8'));
+  const forms = JSON.parse(await readFile(new URL('../data/es/forms.json', import.meta.url), 'utf8'));
+  const asl = JSON.parse(await readFile(new URL('../data/asl/frequency.json', import.meta.url), 'utf8'));
+  assert.ok(es.words.length >= 9000 && es.words.slice(0, 20).includes('ser'));
+  assert.ok(asl.words.length > 2000 && asl.words.slice(0, 10).includes('water'));
+  assert.match(es.credit, /CC BY-SA/);
+  assert.match(asl.credit, /CC BY 4\.0/);
+  setLists('es', { frequency: es, forms });
+  setLists('asl', { frequency: asl, forms: null });
+
+  const store = setup();
+  assert.equal(folderFor(store.get('lang:asl')), 'asl');
+  const lem = q.lemmatizer(store, 'es');
+  assert.equal(lem('Aproveché'), 'aprovechar');
+  assert.equal(lem('tuvimos'), 'tener');
+  assert.equal(lem('madrugadas'), 'madrugada');
+  assert.equal(q.frequencyList(store, 'es').words[0], 'de');
+  store.put('freq:es', { words: ['hola', 'adiós'] });
+  assert.equal(q.frequencyList(store, 'es').name, 'Your list', 'her own import wins');
+  assert.equal(q.frequencyList(store, 'asl').words[0], 'water');
+});

@@ -1,0 +1,38 @@
+// Hash routes → screens. The first one is also where unknown links land.
+
+import { languages, today, more } from './views/home.js';
+import { settingsView } from './views/settings.js';
+import { libraryView, newSourceView, sourceView, inboxView } from './views/library.js';
+import { reviewView } from './views/review.js';
+import { wordsView, wordView, newWordView } from './views/words.js';
+import { diarioView, entryView } from './views/diario.js';
+import { quickView, signView, captureLinkView } from './views/capture.js';
+import { importView, placementView, mistakesView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
+
+export const routes = [
+  ['/', languages],
+  ['/settings', settingsView],
+  ['/review', reviewView],
+  ['/capture', captureLinkView],
+  ['/l/:lang', today],
+  ['/l/:lang/more', more],
+  ['/l/:lang/library', libraryView],
+  ['/l/:lang/library/new', newSourceView],
+  ['/l/:lang/library/edit/:source', newSourceView],
+  ['/l/:lang/source/:source', sourceView],
+  ['/l/:lang/inbox', inboxView],
+  ['/l/:lang/words', wordsView],
+  ['/l/:lang/word/:lemma', wordView],
+  ['/l/:lang/word-new', newWordView],
+  ['/l/:lang/diario', diarioView],
+  ['/l/:lang/diario/:entry', entryView],
+  ['/l/:lang/quick', quickView],
+  ['/l/:lang/sign', signView],
+  ['/l/:lang/import', importView],
+  ['/l/:lang/placement', placementView],
+  ['/l/:lang/mistakes', mistakesView],
+  ['/l/:lang/time', timeView],
+  ['/l/:lang/notes', notesView],
+  ['/l/:lang/notes/:note', noteView],
+  ['/l/:lang/capsule', capsuleView],
+];

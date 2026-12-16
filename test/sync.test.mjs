@@ -1,0 +1,117 @@
+// Two devices and a fake server that behaves like the Supabase table: per-key rows, a stale
+// update is ignored (the LWW trigger), and every accepted write gets a new server time.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore, memoryBackend } from '../src/data/store.js';
+import { syncOnce, pendingCount } from '../src/sync/engine.js';
+import { mergeRecord } from '../src/sync/merge.js';
+
+function fakeServer() {
+  const rows = new Map();
+  let clock = Date.UTC(2026, 0, 1);
+  return {
+    rows,
+    remote: {
+      async upsert(batch) {
+        for (const r of batch) {
+          const old = rows.get(r.key);
+          if (old && Date.parse(r.mtime) < Date.parse(old.mtime)) continue;
+          rows.set(r.key, { ...structuredClone(r), server_ts: new Date(++clock).toISOString() });
+        }
+      },
+      async pull(since) {
+        return [...rows.values()].filter((r) => r.server_ts > since).sort((a, b) => a.server_ts.localeCompare(b.server_ts)).map((r) => structuredClone(r));
+      },
+    },
+  };
+}
+
+function device(name, start) {
+  let t = start;
+  const backend = memoryBackend();
+  const store = createStore({ backend, deviceId: name, now: () => (t += 1000) });
+  return { store, backend, tick: (ms) => (t += ms), now: () => t };
+}
+
+test('an edit on one device shows up on the other', async () => {
+  const srv = fakeServer();
+  const a = device('a', 1e12);
+  const b = device('b', 1e12);
+  a.store.put('lang:es', { id: 'es', name: 'Español' });
+  a.store.put('capture:c1', { id: 'c1', text: 'posada', sentence: 'Hacemos una posada.' });
+  await syncOnce(a.store, srv.remote, a.now);
+  assert.equal(pendingCount(a.store), 0);
+  await syncOnce(b.store, srv.remote, b.now);
+  assert.equal(b.store.get('capture:c1').text, 'posada');
+  assert.equal(b.store.list('lang:').length, 1);
+});
+
+test('both devices edit different fields of the same record offline: both edits survive', async () => {
+  const srv = fakeServer();
+  const a = device('a', 1e12);
+  const b = device('b', 1e12);
+  a.store.put('word:es:posada', { lemma: 'posada', meaning: '', notes: '' });
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+
+  a.store.update('word:es:posada', (w) => ({ ...w, meaning: 'Christmas party' }));
+  b.tick(5000);
+  b.store.update('word:es:posada', (w) => ({ ...w, notes: 'Mexico, 16–24 Dec' }));
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+  await syncOnce(a.store, srv.remote, a.now);
+
+  for (const d of [a, b]) assert.deepEqual(d.store.get('word:es:posada'), { lemma: 'posada', meaning: 'Christmas party', notes: 'Mexico, 16–24 Dec' });
+});
+
+test('a card reviewed on both devices keeps the later review whole', () => {
+  const base = { id: 'k', kind: 'cloze', fsrs: { reps: 1, last: 100, stability: 3, due: 500 } };
+  const phone = { ...base, fsrs: { reps: 2, last: 300, stability: 9, due: 900 } };
+  const laptop = { ...base, suspended: true, fsrs: { reps: 2, last: 200, stability: 2, due: 210 } };
+  const m = mergeRecord('card:k', base, laptop, phone, true);
+  assert.deepEqual(m.fsrs, phone.fsrs);
+  assert.equal(m.suspended, true);
+});
+
+test('deletes travel as tombstones', async () => {
+  const srv = fakeServer();
+  const a = device('a', 1e12);
+  const b = device('b', 1e12);
+  a.store.put('mistake:m1', { wrong: 'Soy aburrida', right: 'Estoy aburrida' });
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+  b.store.remove('mistake:m1');
+  await syncOnce(b.store, srv.remote, b.now);
+  await syncOnce(a.store, srv.remote, a.now);
+  assert.equal(a.store.get('mistake:m1'), undefined);
+  assert.equal(srv.rows.get('mistake:m1').deleted, true);
+});
+
+test('a stale upload from a device that was offline does not win', async () => {
+  const srv = fakeServer();
+  const a = device('a', 1e12);
+  const b = device('b', 2e12); // b's clock is far ahead: its edit is newer
+  a.store.put('source:s1', { title: 'Old title' });
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+  b.store.update('source:s1', (s) => ({ ...s, title: 'Valeria' }));
+  await syncOnce(b.store, srv.remote, b.now);
+  // a edits the same field later in its own (slow) clock, then syncs: merge prefers the newer edit
+  a.store.update('source:s1', (s) => ({ ...s, title: 'Valeria S1' }));
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+  assert.equal(a.store.get('source:s1').title, b.store.get('source:s1').title);
+  assert.equal(b.store.get('source:s1').title, 'Valeria');
+});
+
+test('the store comes back from its backend after a reload, with what was not yet synced', async () => {
+  const backend = memoryBackend();
+  const s1 = createStore({ backend, deviceId: 'x' });
+  s1.put('entry:e1', { text: 'Una vez, a las tres de la madrugada…' });
+  await s1.flush();
+  const s2 = createStore({ backend });
+  await s2.load();
+  assert.equal(s2.get('entry:e1').text, 'Una vez, a las tres de la madrugada…');
+  assert.equal(s2.meta.deviceId, 'x');
+  assert.equal(pendingCount(s2), 1);
+});

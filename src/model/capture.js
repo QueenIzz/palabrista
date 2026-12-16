@@ -1,0 +1,124 @@
+// Captures: a word saved together with the sentence (and moment) it was met in.
+// Every way in (tapping a transcript word, highlighting on a web page, quick capture, an ASL
+// clip) makes the same shape, so cards and the word page can always show where a word came from.
+//
+// Capture: {
+//   id, lang, sourceId | null, segIndex | null,
+//   text,            the word or phrase as it appeared ("aprovechamos")
+//   lemma,           what it's filed under ("aprovechar")
+//   sentence, span,  the sentence it sits in, and [start, end] of `text` inside it
+//   before, after,   the line / sentence on either side (context)
+//   t, end, page, url,   where: seconds into the media, a page number, a web link
+//   meaning, note, inbox (true until sorted), unsure (spelling not checked), createdAt
+// }
+
+import { sentenceAround, neighbors, fold } from './text.js';
+import { wordKey } from './lemma.js';
+import { newSchedule } from './fsrs.js';
+
+/** Tapped a word in a Source's transcript. `start`/`end`: the word's span in that segment's text. */
+export function captureFromSegment({ id, lang, sourceId, segments, segIndex, start, end, lemma, meaning = '', url = null, now }) {
+  const seg = segments[segIndex];
+  const sent = sentenceAround(seg.text, start);
+  const inner = neighbors(seg.text, start);
+  return {
+    id, lang, sourceId, segIndex,
+    text: seg.text.slice(start, end),
+    lemma: fold(lemma),
+    sentence: sent.text,
+    span: [start - sent.start, end - sent.start],
+    // Inside a long segment (a paragraph) the neighbors are its other sentences; otherwise the lines around it.
+    before: inner.before || segments[segIndex - 1]?.text || '',
+    after: inner.after || segments[segIndex + 1]?.text || '',
+    t: seg.t ?? null, end: seg.end ?? null, page: seg.page ?? null, url,
+    meaning, note: '', inbox: false, unsure: false, createdAt: now,
+  };
+}
+
+/** Highlighted text on a page (the browser extension, a pasted paragraph). */
+export function captureFromText({ id, lang, sourceId = null, text, selStart, selEnd, lemma, meaning = '', url = null, t = null, now }) {
+  const sent = sentenceAround(text, selStart);
+  const ctx = neighbors(text, selStart);
+  return {
+    id, lang, sourceId, segIndex: null,
+    text: text.slice(selStart, selEnd),
+    lemma: fold(lemma),
+    sentence: sent.text,
+    span: [selStart - sent.start, selEnd - sent.start],
+    before: ctx.before, after: ctx.after,
+    t, end: null, page: null, url,
+    meaning, note: '', inbox: false, unsure: false, createdAt: now,
+  };
+}
+
+/** Heard something with no transcript (TV, class): rough text, sorted later from the inbox. */
+export function quickCapture({ id, lang, sourceId = null, heard, word = '', lemma = word, t = null, unsure = false, now }) {
+  const at = word ? heard.toLocaleLowerCase('es').indexOf(word.toLocaleLowerCase('es')) : -1;
+  return {
+    id, lang, sourceId, segIndex: null,
+    text: at >= 0 ? heard.slice(at, at + word.length) : word,
+    lemma: fold(lemma || word),
+    sentence: heard.trim(),
+    span: at >= 0 ? [at, at + word.length] : null,
+    before: '', after: '',
+    t, end: null, page: null, url: null,
+    meaning: '', note: '', inbox: true, unsure, createdAt: now,
+  };
+}
+
+/** An ASL sign: a stretch of a video plus its gloss. `recording`: the id of the person's own clip, if any. */
+export function captureFromClip({ id, lang, sourceId = null, start, end, gloss, meaning = '', note = '', url = null, recording = null, now }) {
+  return {
+    id, lang, sourceId, segIndex: null,
+    text: String(gloss).toUpperCase(),
+    lemma: fold(gloss),
+    sentence: '', span: null, before: '', after: '',
+    t: start, end, page: null, url, recording,
+    meaning, note, inbox: false, unsure: false, createdAt: now,
+  };
+}
+
+/** The sentence cut around the saved word, for a fill-in-the-blank card. Null when there's nothing to blank. */
+export function clozeParts(c) {
+  if (!c.sentence || !c.span) return null;
+  const [a, b] = c.span;
+  return { before: c.sentence.slice(0, a), answer: c.sentence.slice(a, b), after: c.sentence.slice(b) };
+}
+
+// Card kinds. Capture cards belong to one sentence; word cards belong to the word (one of each
+// kind per word) and show a different sentence the word was met in each time they come up.
+export const CAPTURE_KINDS = ['cloze', 'listen'];
+export const WORD_KINDS = ['recognize', 'produce', 'sign-recognize', 'sign-produce'];
+export const RECOGNITION = new Set(['recognize', 'listen', 'sign-recognize']);
+export const PRODUCTION = new Set(['produce', 'cloze', 'sign-produce']);
+
+/**
+ * The cards to make from a capture. `kinds`: what the person ticked. `existing`: a Set of
+ * `${wordKey}|${kind}` for word cards that already exist (never duplicated). Kinds that don't
+ * fit the capture are skipped (no blank without a sentence, no listening card without a time).
+ */
+export function cardsFromCapture(c, kinds, { now, newId, existing = new Set() }) {
+  const wk = wordKey(c.lang, c.lemma);
+  const out = [];
+  for (const kind of kinds) {
+    if (kind === 'cloze' && !clozeParts(c)) continue;
+    if (kind === 'listen' && c.t == null) continue;
+    if (WORD_KINDS.includes(kind) && existing.has(`${wk}|${kind}`)) continue;
+    out.push({
+      id: newId(), lang: c.lang, kind, wordKey: wk,
+      captureId: CAPTURE_KINDS.includes(kind) ? c.id : null,
+      fsrs: newSchedule(now), suspended: false, createdAt: now,
+    });
+  }
+  return out;
+}
+
+/**
+ * Which sentence a word card shows this time: rotate through the word's captures that have one,
+ * by how many times the card has been reviewed, so each review brings a different context.
+ */
+export function exampleFor(card, captures) {
+  const withSentence = captures.filter((c) => c.sentence).sort((a, b) => a.createdAt - b.createdAt);
+  if (!withSentence.length) return null;
+  return withSentence[(card.fsrs?.reps || 0) % withSentence.length];
+}

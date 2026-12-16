@@ -1,0 +1,99 @@
+// Turning a pasted transcript or subtitle file into segments: [{ t, end, text }].
+// `t` / `end` are seconds (null when the text has no times, like an article or a book page).
+// Formats: SubRip (.srt), WebVTT (.vtt), YouTube's "Show transcript" panel copied as text
+// (either "0:14\nline" or "0:14 line"), and plain text (split into sentences).
+
+import { sentences } from './text.js';
+
+const CUE_TIME = /(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}/;
+const YT_STAMP = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
+const YT_STAMP_LINE = /^((?:\d{1,2}:)?\d{1,2}:\d{2})\s+(.+)$/;
+
+/** "01:02:03,456", "02:03.4", "2:03" → seconds. */
+export function parseTime(s) {
+  const [hms, frac = '0'] = String(s).trim().split(/[.,]/);
+  const parts = hms.split(':').map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return null;
+  const secs = parts.reduce((acc, n) => acc * 60 + n, 0);
+  return secs + Number(`0.${frac}`);
+}
+
+/** Seconds → "m:ss" or "h:mm:ss" (for showing a capture's time). */
+export function formatTime(sec) {
+  if (sec == null) return '';
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+// Subtitle styling: <i>, <c.yellow>, karaoke timestamps <00:00:01.000>, {\an8}.
+const clean = (line) => line.replace(/<[^>]*>/g, '').replace(/\{\\[^}]*\}/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+export function detectFormat(raw) {
+  const s = String(raw).replace(/^﻿/, '').trimStart();
+  if (/^WEBVTT/.test(s)) return 'vtt';
+  if (CUE_TIME.test(s)) return 'srt';
+  const lines = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const stamped = lines.filter((l) => YT_STAMP.test(l) || YT_STAMP_LINE.test(l)).length;
+  if (stamped >= 2 && stamped >= lines.length * 0.3) return 'youtube';
+  return 'text';
+}
+
+function parseCues(raw, isVtt) {
+  const blocks = String(raw).replace(/^﻿/, '').replace(/\r/g, '').split(/\n\s*\n/);
+  const out = [];
+  let prevLines = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    const at = lines.findIndex((l) => CUE_TIME.test(l));
+    if (at < 0) continue; // header, NOTE, STYLE, or a bare number
+    const [from, to] = lines[at].split('-->').map((x) => x.trim().split(/\s+/)[0]);
+    let text = lines.slice(at + 1).map(clean).filter(Boolean);
+    // YouTube's auto-caption .vtt repeats the previous cue's line on top of the new one.
+    if (isVtt) text = text.filter((l) => !prevLines.includes(l));
+    prevLines = lines.slice(at + 1).map(clean).filter(Boolean);
+    const joined = text.join(' ').trim();
+    if (joined) out.push({ t: parseTime(from), end: parseTime(to), text: joined });
+  }
+  return out;
+}
+
+function parseYouTube(raw) {
+  const lines = String(raw).replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  let cur = null;
+  for (const line of lines) {
+    const one = line.match(YT_STAMP_LINE);
+    if (YT_STAMP.test(line) || one) {
+      if (cur && cur.text) out.push(cur);
+      cur = { t: parseTime(one ? one[1] : line), end: null, text: one ? one[2].trim() : '' };
+    } else if (cur) {
+      cur.text = (cur.text ? cur.text + ' ' : '') + line;
+    }
+    // lines before the first time stamp (a chapter title, "Transcript") are dropped
+  }
+  if (cur && cur.text) out.push(cur);
+  for (let i = 0; i < out.length - 1; i++) out[i].end = out[i + 1].t;
+  return out.map((s) => ({ ...s, text: clean(s.text) })).filter((s) => s.text);
+}
+
+function parseText(raw) {
+  const out = [];
+  for (const para of String(raw).replace(/\r/g, '').split(/\n\s*\n/)) {
+    const flat = para.replace(/\s*\n\s*/g, ' ').trim();
+    for (const s of sentences(flat)) out.push({ t: null, end: null, text: s.text });
+  }
+  return out;
+}
+
+/** Parse anything pasted or loaded. Returns { format, segments }. */
+export function parseTranscript(raw, format = detectFormat(raw)) {
+  const segments =
+    format === 'vtt' ? parseCues(raw, true)
+      : format === 'srt' ? parseCues(raw, false)
+        : format === 'youtube' ? parseYouTube(raw)
+          : parseText(raw);
+  return { format, segments };
+}

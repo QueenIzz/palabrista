@@ -1,0 +1,34 @@
+// Everything Palabrista stores is a record: a key and a JSON value. The store, the sync and
+// the server all work on these, one record at a time.
+//
+//   settings                      synced settings
+//   lang:<id>                     a language: { id, name, code, signed, goal, order, createdAt }
+//   source:<id>                   a Library item: { id, lang, type, title, url, youtubeId, status,
+//                                   progress, minutes, notes, createdAt }
+//   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text }] }
+//   capture:<id>                  a word saved in its sentence (model/capture.js)
+//   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, usedAt, stageOverride, createdAt }
+//   lemmafix:<lang>:<form>        the person's correction: { lang, form, lemma }
+//   card:<id>                     { id, lang, kind, wordKey, captureId, fsrs, suspended, createdAt }
+//   review:<cardId>:<at>          one review (never edited): { cardId, at, grade, before, device }
+//   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
+//   mistake:<id>                  { id, lang, wrong, right, why, where, captureId, createdAt }
+//   time:<id>                     minutes spent: { id, lang, activity, minutes, sourceId, at }
+//   goal:<id>, note:<id>          can-do goals; notebook pages
+//   freq:<lang>                   her frequency list: { lang, words: [most common first], at }
+//   capsule:<lang>:<yyyy-mm>      a month's time-capsule recording (the recording itself stays on the device)
+//
+// Ids are random and made on the device that creates the thing, so two devices never clash.
+
+export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule'];
+
+export const kindOf = (key) => key.split(':')[0];
+
+/** A short random id (time-ordered prefix so ids sort roughly by creation). */
+export function newId(now = Date.now()) {
+  const rand = globalThis.crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 10) : Math.random().toString(36).slice(2, 12);
+  return now.toString(36) + rand;
+}
+
+/** Records that are written once and never edited: a conflict can't happen, the server copy is the copy. */
+export const immutable = (key) => key.startsWith('review:');
