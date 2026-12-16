@@ -147,6 +147,11 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
   // One past mistake to get right this time (a different one most days).
   const ms = isNew ? mistakesOf(store, id) : [];
   const pastMistake = ms.length ? ms[Math.floor(Date.now() / 864e5) % ms.length] : null;
+  // A tense she's drilling, to try in writing.
+  const tenses = isNew ? (store.get(`conjdrill:${id}`)?.tenses || []) : [];
+  const tense = tenses.length ? tenses[Math.floor(Date.now() / 864e5) % tenses.length] : null;
+  const TENSE_PROMPT = { pres: 'the present', pret: 'the preterite (what happened)', impf: 'the imperfect (how things used to be)', fut: 'the future', cond: 'the conditional (what you would do)', subj: 'the subjunctive (ojalá que…, quiero que…)' };
+  const tenseHint = tense && h('div', { class: 'small', style: { background: 'var(--soft)', borderRadius: '12px', padding: '8px 12px' } }, h('b', null, 'Tense to try: '), TENSE_PROMPT[tense], '.');
   const mistakeHint = pastMistake && h('div', { class: 'small', style: { background: 'var(--sky3)', borderRadius: '12px', padding: '8px 12px' } },
     h('b', null, 'Get this one right today: '), h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right));
   drawTry();
@@ -184,7 +189,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
         h('section', { class: 'card pad stack' },
           h('div', { class: 'row between', style: { alignItems: 'flex-start' } }, promptEl,
             isNew && h('button', { class: 'x', 'aria-label': 'Another prompt', title: 'Another prompt', onclick: () => { offset++; prompt = promptFor(l, offset); promptEl.textContent = prompt; } }, '↻')),
-          text, live, mistakeHint),
+          text, live, tenseHint, mistakeHint),
       ],
       foot: roseButton('Save entry', { onclick: save }),
     }),

@@ -1,0 +1,208 @@
+// Spanish conjugation: regular endings, stem changes, spelling changes and the irregular verbs
+// (with their compounds: obtener, componer, deshacer…). No vosotros, no vos.
+// Stem changes can't be told from spelling (pensar → pienso, but cansar → canso), so the caller
+// passes `isForm(form)`: whether that form is a real form of this verb (the bundled form table).
+
+export const PERSONS = ['yo', 'tú', 'él / ella / usted', 'nosotros', 'ellos / ustedes'];
+export const TENSES = {
+  pres: 'Present',
+  pret: 'Preterite',
+  impf: 'Imperfect',
+  fut: 'Future',
+  cond: 'Conditional',
+  subj: 'Present subjunctive',
+};
+export const TENSE_ES = { pres: 'presente', pret: 'pretérito', impf: 'imperfecto', fut: 'futuro', cond: 'condicional', subj: 'subjuntivo' };
+
+const END = {
+  ar: { pres: ['o', 'as', 'a', 'amos', 'an'], pret: ['é', 'aste', 'ó', 'amos', 'aron'], impf: ['aba', 'abas', 'aba', 'ábamos', 'aban'], subj: ['e', 'es', 'e', 'emos', 'en'] },
+  er: { pres: ['o', 'es', 'e', 'emos', 'en'], pret: ['í', 'iste', 'ió', 'imos', 'ieron'], impf: ['ía', 'ías', 'ía', 'íamos', 'ían'], subj: ['a', 'as', 'a', 'amos', 'an'] },
+  ir: { pres: ['o', 'es', 'e', 'imos', 'en'], pret: ['í', 'iste', 'ió', 'imos', 'ieron'], impf: ['ía', 'ías', 'ía', 'íamos', 'ían'], subj: ['a', 'as', 'a', 'amos', 'an'] },
+};
+const FUT = ['é', 'ás', 'á', 'emos', 'án'];
+const COND = ['ía', 'ías', 'ía', 'íamos', 'ían'];
+const STRONG = ['e', 'iste', 'o', 'imos', 'ieron'];
+
+// Whole verbs that follow no pattern.
+const FULL = {
+  ser: { pres: ['soy', 'eres', 'es', 'somos', 'son'], pret: ['fui', 'fuiste', 'fue', 'fuimos', 'fueron'], impf: ['era', 'eras', 'era', 'éramos', 'eran'], subj: ['sea', 'seas', 'sea', 'seamos', 'sean'], ger: 'siendo', part: 'sido' },
+  ir: { pres: ['voy', 'vas', 'va', 'vamos', 'van'], pret: ['fui', 'fuiste', 'fue', 'fuimos', 'fueron'], impf: ['iba', 'ibas', 'iba', 'íbamos', 'iban'], subj: ['vaya', 'vayas', 'vaya', 'vayamos', 'vayan'], ger: 'yendo', part: 'ido' },
+  estar: { pres: ['estoy', 'estás', 'está', 'estamos', 'están'], subj: ['esté', 'estés', 'esté', 'estemos', 'estén'] },
+  dar: { pres: ['doy', 'das', 'da', 'damos', 'dan'], pret: ['di', 'diste', 'dio', 'dimos', 'dieron'], subj: ['dé', 'des', 'dé', 'demos', 'den'] },
+  ver: { pres: ['veo', 'ves', 've', 'vemos', 'ven'], pret: ['vi', 'viste', 'vio', 'vimos', 'vieron'], impf: ['veía', 'veías', 'veía', 'veíamos', 'veían'], subj: ['vea', 'veas', 'vea', 'veamos', 'vean'], part: 'visto' },
+  haber: { pres: ['he', 'has', 'ha', 'hemos', 'han'], subj: ['haya', 'hayas', 'haya', 'hayamos', 'hayan'] },
+  saber: { pres: ['sé', 'sabes', 'sabe', 'sabemos', 'saben'], subj: ['sepa', 'sepas', 'sepa', 'sepamos', 'sepan'] },
+  caber: { pres: ['quepo', 'cabes', 'cabe', 'cabemos', 'caben'], subj: ['quepa', 'quepas', 'quepa', 'quepamos', 'quepan'] },
+  oír: { pres: ['oigo', 'oyes', 'oye', 'oímos', 'oyen'], pret: ['oí', 'oíste', 'oyó', 'oímos', 'oyeron'], impf: ['oía', 'oías', 'oía', 'oíamos', 'oían'], subj: ['oiga', 'oigas', 'oiga', 'oigamos', 'oigan'], ger: 'oyendo', part: 'oído' },
+  reír: { pres: ['río', 'ríes', 'ríe', 'reímos', 'ríen'], pret: ['reí', 'reíste', 'rio', 'reímos', 'rieron'], impf: ['reía', 'reías', 'reía', 'reíamos', 'reían'], subj: ['ría', 'rías', 'ría', 'riamos', 'rían'], ger: 'riendo', part: 'reído' },
+  sonreír: { pres: ['sonrío', 'sonríes', 'sonríe', 'sonreímos', 'sonríen'], pret: ['sonreí', 'sonreíste', 'sonrió', 'sonreímos', 'sonrieron'], impf: ['sonreía', 'sonreías', 'sonreía', 'sonreíamos', 'sonreían'], subj: ['sonría', 'sonrías', 'sonría', 'sonriamos', 'sonrían'], ger: 'sonriendo', part: 'sonreído' },
+  oler: { pres: ['huelo', 'hueles', 'huele', 'olemos', 'huelen'], subj: ['huela', 'huelas', 'huela', 'olamos', 'huelan'] },
+};
+
+// Irregular pieces, matched on the end of the verb so compounds follow (ob-tener, com-poner).
+// strong: preterite stem; fut: future/conditional stem; yo: present yo form (the subjunctive
+// stem comes from it); part: participle.
+const PIECES = [
+  ['tener', { strong: 'tuv', fut: 'tendr', yo: 'tengo', stem: 'ie' }],
+  ['venir', { strong: 'vin', fut: 'vendr', yo: 'vengo', stem: 'ie', ger: 'viniendo' }],
+  ['poner', { strong: 'pus', fut: 'pondr', yo: 'pongo', part: 'puesto' }],
+  ['hacer', { strong: 'hic', fut: 'har', yo: 'hago', part: 'hecho' }],
+  ['decir', { strong: 'dij', fut: 'dir', yo: 'digo', stem: 'i', part: 'dicho', ger: 'diciendo' }],
+  ['traer', { strong: 'traj', yo: 'traigo', ger: 'trayendo', part: 'traído' }],
+  ['caer', { yo: 'caigo' }],
+  ['salir', { fut: 'saldr', yo: 'salgo' }],
+  ['valer', { fut: 'valdr', yo: 'valgo' }],
+  ['estar', { strong: 'estuv' }],
+  ['andar', { strong: 'anduv' }],
+  ['poder', { strong: 'pud', fut: 'podr', stem: 'ue', ger: 'pudiendo' }],
+  ['saber', { strong: 'sup', fut: 'sabr' }],
+  ['caber', { strong: 'cup', fut: 'cabr' }],
+  ['haber', { strong: 'hub', fut: 'habr' }],
+  ['querer', { strong: 'quis', fut: 'querr', stem: 'ie' }],
+  ['ducir', { strong: 'duj' }],
+  ['escribir', { part: 'escrito' }],
+  ['abrir', { part: 'abierto' }],
+  ['cubrir', { part: 'cubierto' }],
+  ['volver', { part: 'vuelto' }],
+  ['solver', { part: 'suelto' }],
+  ['morir', { part: 'muerto' }],
+  ['romper', { part: 'roto' }],
+  ['freír', { part: 'frito' }],
+  ['imprimir', { part: 'impreso' }],
+];
+// Endings that look like these but aren't them.
+const NOT = new Set(['placer', 'yacer', 'nacer', 'renacer', 'bendecir', 'maldecir', 'acontecer', 'atener', 'apoder', 'empoderar', 'rehacer_', 'contraer_', 'abstraer_']);
+
+const piecesFor = (v) => {
+  if (NOT.has(v)) return {};
+  const hit = PIECES.find(([end]) => v.endsWith(end));
+  if (!hit) return {};
+  const [end, p] = hit;
+  const pre = v.slice(0, -end.length);
+  const add = (s) => (s ? pre + s : s);
+  return { strong: add(p.strong), fut: add(p.fut), yo: add(p.yo), part: add(p.part), ger: add(p.ger), stem: p.stem };
+};
+
+const VOWEL = /[aeiouáéíóú]$/;
+const strip = (s) => s.normalize('NFD').replace(/[́]/g, '').normalize('NFC');
+
+/** Apply a stem change (ie, i: from e; ue: from o or u; u: from o) to the stem's last vowel.
+ * The u of gu/qu is part of the consonant (seguir → sigo). */
+function changeStem(stem, kind) {
+  const from = kind === 'ue' ? '(o|u)' : kind === 'u' ? '(o)' : '(e)';
+  const m = stem.match(new RegExp(`(.*)${from}((?:[gq]u|[^aeiou])*)$`));
+  if (!m) return null;
+  const [, a, v, c] = m;
+  if (kind === 'ue') return a + (a.endsWith('g') && v === 'o' ? 'üe' : 'ue') + c;
+  return a + kind + c;
+}
+
+/** Spelling fixes before an e (ar verbs: busqué, llegué, empecé) or before a/o (er/ir: cojo, sigo, venzo). */
+function spell(stem, type, ending) {
+  const first = strip(ending)[0];
+  if (type === 'ar' && first === 'e') {
+    if (stem.endsWith('c')) return stem.slice(0, -1) + 'qu';
+    if (stem.endsWith('gu')) return stem.slice(0, -1) + 'ü';
+    if (stem.endsWith('g')) return stem + 'u';
+    if (stem.endsWith('z')) return stem.slice(0, -1) + 'c';
+  }
+  if (type !== 'ar' && (first === 'a' || first === 'o')) {
+    if (stem.endsWith('gu')) return stem.slice(0, -1);
+    if (stem.endsWith('g')) return stem.slice(0, -1) + 'j';
+    if (/[^aeiou]c$/.test(stem)) return stem.slice(0, -1) + 'z';
+    if (stem.endsWith('qu')) return stem.slice(0, -2) + 'c';
+  }
+  return stem;
+}
+
+/**
+ * Every form of a verb: { pres, pret, impf, fut, cond, subj: [5 forms], ger, part }, or null if
+ * it isn't an -ar/-er/-ir verb. `isForm(f)` (optional) confirms stem changes.
+ */
+export function conjugate(verb, isForm = () => false) {
+  const v = String(verb).toLowerCase().trim();
+  const type = v.match(/(ar|er|ir|ír)$/)?.[1]?.replace('í', 'i');
+  if (!type || (v.length < 3 && !FULL[v])) return null;
+  const inf = v;
+  const stem = v.slice(0, -2);
+  const full = FULL[v] || {};
+  const p = piecesFor(v);
+  const E = END[type];
+
+  // Stem change: known for the irregulars, else tried against the form table (él/ella form).
+  let sc = p.stem || null;
+  if (!sc && !FULL[v]) {
+    // Any of tú, él, ellos (one of them is often also a noun: cuenta, muestra).
+    const v3 = type === 'ar' ? ['as', 'a', 'an'] : ['es', 'e', 'en'];
+    for (const kind of type === 'ir' ? ['ie', 'ue', 'i'] : ['ie', 'ue']) {
+      const s2 = changeStem(stem, kind);
+      if (s2 && v3.some((e) => isForm(spell(s2, type, e) + e))) { sc = kind; break; }
+    }
+    // envío, continúo: the i/u of -iar/-uar verbs takes the stress.
+    const acc = stem.match(/(.*[^gq])([iu])$/);
+    if (!sc && type === 'ar' && acc && ['as', 'a', 'an'].some((e) => isForm(acc[1] + (acc[2] === 'i' ? 'í' : 'ú') + e))) sc = 'stress';
+    if (!sc && stem.endsWith('ug') && v === 'jugar') sc = 'ue';
+  }
+  const changed = sc === 'stress' ? stem.slice(0, -1) + (stem.endsWith('i') ? 'í' : 'ú') : sc ? changeStem(stem, sc) : stem;
+  const narrow = type === 'ir' && sc && sc !== 'stress' ? changeStem(stem, sc === 'ue' ? 'u' : 'i') ?? stem : stem; // pidió, durmió
+  const uir = /[^g]uir$/.test(v) || v.endsWith('üir'); // construir → construyo
+  const zco = /[aeiou]c(er|ir)$/.test(v) && !p.yo && !['hacer', 'cocer', 'mecer', 'decir'].some((x) => v.endsWith(x));
+
+  const build = (base, ending) => spell(base, type, ending) + ending;
+  const out = {};
+
+  // Present
+  out.pres = full.pres || E.pres.map((e, i) => {
+    if (i === 0 && p.yo) return p.yo;
+    const base = i === 3 ? stem : changed;
+    if (i === 0 && zco) return stem.slice(0, -1) + 'zco';
+    if (uir && i !== 3) return base + 'y' + e;
+    return build(base, e);
+  });
+  if (p.yo && p.stem === 'i' && !full.pres) out.pres = [p.yo, ...out.pres.slice(1)]; // digo, dices
+
+  // Subjunctive: from the yo form (tengo → tenga), with -ir stems narrowed for nosotros.
+  const yo = out.pres[0];
+  const subjStem = yo.endsWith('o') && !full.subj ? yo.slice(0, -1) : null;
+  out.subj = full.subj || E.subj.map((e, i) => {
+    if (p.yo || zco || uir) return subjStem + e;
+    if (i === 3) return type === 'ir' && sc ? build(narrow, e) : build(stem, e);
+    return build(changed, e);
+  });
+
+  // Preterite
+  if (full.pret) out.pret = full.pret;
+  else if (p.strong) {
+    out.pret = STRONG.map((e, i) => {
+      if (i === 2 && p.strong.endsWith('hic')) return p.strong.slice(0, -1) + 'zo';
+      if (i === 4 && p.strong.endsWith('j')) return p.strong + 'eron';
+      return p.strong + e;
+    });
+  } else {
+    out.pret = E.pret.map((e, i) => {
+      if (type !== 'ar' && (VOWEL.test(stem) || uir) && (i === 2 || i === 4)) return stem + (i === 2 ? 'yó' : 'yeron');
+      if (type !== 'ar' && VOWEL.test(stem) && i !== 0 && i !== 2) return stem + e.replace(/^i/, 'í').replace('íe', 'ie');
+      if (type === 'ir' && sc && (i === 2 || i === 4)) return narrow + e;
+      return build(stem, e);
+    });
+  }
+
+  out.impf = full.impf || E.impf.map((e) => stem + e);
+  const futStem = p.fut || inf.replace(/ír$/, 'ir');
+  out.fut = FUT.map((e) => futStem + e);
+  out.cond = COND.map((e) => futStem + e);
+  out.ger = full.ger || p.ger || (type === 'ar' ? stem + 'ando' : (VOWEL.test(stem) || uir) ? stem + 'yendo' : (type === 'ir' && sc ? narrow : stem) + 'iendo');
+  out.part = full.part || p.part || (type === 'ar' ? stem + 'ado' : VOWEL.test(stem) && !stem.endsWith('u') ? stem + 'ído' : stem + 'ido');
+  return out;
+}
+
+/** Whether a word looks like a Spanish infinitive. */
+export const isVerb = (w) => /^[a-zñáéíóúü]{2,}(ar|er|ir|ír)(se)?$/.test(String(w));
+
+/** Where a form sits in the table: [{ tense, person }] (a form can sit in more than one place). */
+export function findForm(table, form) {
+  const f = strip(String(form).toLowerCase());
+  const hits = [];
+  for (const t of Object.keys(TENSES)) table[t]?.forEach((x, i) => strip(x) === f && hits.push({ tense: t, person: i }));
+  return hits;
+}

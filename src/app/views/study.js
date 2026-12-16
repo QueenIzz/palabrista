@@ -5,11 +5,13 @@ import { h, screen, langNav, roseButton, smallButton, plural, STAGE } from '../u
 import * as q from '../../data/queries.js';
 import { addSheet } from './add.js';
 import { KIND_NAME } from './cards.js';
+import { ensureConjCards, tenseToggles } from './conjugation.js';
 
 export function studyView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
   const now = Date.now();
+  ensureConjCards(store, l, now); // verbs that reached Recognize since last time
   const rs = q.reviewStatus(store, id, now);
   const due = rs.due.length;
   const week = q.weekRecap(store, id, now);
@@ -24,6 +26,7 @@ export function studyView(app, { lang: id }) {
     { title: 'Hardest 20', sub: 'The ones you forget most', f: { hardest: '1' } },
     { title: 'Past mistakes', sub: 'From your mistake bank', f: { kind: 'fix' } },
     { title: 'New this week', sub: 'Words you added in the last 7 days', f: { recent: '7' } },
+    !l.signed && { title: 'Conjugation drill', sub: 'Your verbs in the tenses you drill', f: { kind: 'conj' } },
   ].filter(Boolean).map((r) => ({ ...r, n: count(r.f) }));
 
   // The builder: a few dropdowns, then Start.
@@ -61,7 +64,11 @@ export function studyView(app, { lang: id }) {
               sel('stage', [['', 'Any stage'], ...[1, 2, 3, 4].map((k) => [String(k), STAGE[k].name])], 'Stage'),
               sel('kind', [['', 'Any kind'], ...kinds], 'Card kind'),
               sel('limit', [['10', '10 cards'], ['20', '20 cards'], ['40', '40 cards'], ['9999', 'All of them']], 'How many')),
-            counter, start)),
+            counter, start),
+          !l.signed && h('section', { class: 'card pad stack' },
+            h('h2', null, 'Conjugation'),
+            h('p', { class: 'small muted', style: { margin: 0 } }, 'Pick the tenses to drill. Each of your verbs gets a card per tense once you recognize it; every review asks a different person. Each verb’s page has its full table.'),
+            tenseToggles(app, l))),
         h('section', { class: 'card pad stack' },
           h('h2', null, 'This week'),
           h('div', { class: 'recap' },

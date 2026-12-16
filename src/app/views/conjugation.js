@@ -1,0 +1,88 @@
+// Conjugation: the verb table on a verb's page (the forms she met highlighted), the tenses she
+// drills, and the Conjugation cards those make for her verbs (one per verb and tense; each
+// review asks a different person).
+
+import { h, fill, toast } from '../ui.js';
+import * as q from '../../data/queries.js';
+import { builtInForms } from '../../data/wordlists.js';
+import { conjugate, isVerb, findForm, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
+import { newSchedule } from '../../model/fsrs.js';
+import { fold } from '../../model/text.js';
+
+/** The verb's table, or null when the word isn't a Spanish verb. */
+export function verbTable(l, lemma, pos = '') {
+  if (l.signed || !/^es/.test(l.code || 'es') || !isVerb(lemma)) return null;
+  const forms = builtInForms(l);
+  const base = lemma.replace(/se$/, '');
+  const t = conjugate(base, (f) => forms[f] === base);
+  if (!t) return null;
+  // Not every word ending in -ar is a verb (lugar, mujer): trust her "verb", else the form table.
+  if (!/verb|verbo/i.test(pos) && !t.pres.some((f) => forms[f] === base)) return null;
+  return t;
+}
+
+export const drilled = (store, langId) => store.get(`conjdrill:${langId}`)?.tenses || [];
+
+/** Make the missing Conjugation cards: her verbs (known when she sees them, or further) × the tenses she drills. */
+export function ensureConjCards(store, l, now = Date.now()) {
+  const tenses = drilled(store, l.id);
+  if (!tenses.length) return 0;
+  const have = new Set(q.cards(store, l.id).filter((c) => c.kind === 'conj').map((c) => `${c.wordKey}|${c.tense}`));
+  let made = 0;
+  for (const w of q.words(store, l.id)) {
+    if (w.stage < 2 || w.stage === 5 || !verbTable(l, w.lemma, w.pos)) continue;
+    for (const tense of tenses) {
+      if (have.has(`${w.key}|${tense}`)) continue;
+      const id = `conj-${w.lemma}-${tense}-${now.toString(36)}`;
+      store.put(`card:${id}`, { id, lang: l.id, kind: 'conj', wordKey: w.key, tense, captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now });
+      made++;
+    }
+  }
+  return made;
+}
+
+/** Which person a Conjugation card asks this time: a different one each review. */
+export const conjPerson = (card) => ((card.fsrs.reps || 0) * 2 + card.id.length) % 5;
+
+/** Tense toggles: which tenses to drill. Turning one on makes its cards for her verbs. */
+export function tenseToggles(app, l) {
+  const { store } = app;
+  const box = h('div', { class: 'toggles' });
+  const draw = () => {
+    const on = new Set(drilled(store, l.id));
+    fill(box, Object.entries(TENSES).map(([k, name]) => h('button', { type: 'button', class: `tog${on.has(k) ? ' on' : ''}`, 'aria-pressed': String(on.has(k)), onclick: () => {
+      on.has(k) ? on.delete(k) : on.add(k);
+      store.put(`conjdrill:${l.id}`, { lang: l.id, tenses: [...on] });
+      if (!on.has(k)) {
+        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k), () => ({ suspended: true }));
+        toast(`${name} paused. Its cards keep their progress.`);
+      } else {
+        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && c.suspended), () => ({ suspended: false }));
+        const n = ensureConjCards(store, l);
+        toast(n ? `${n} ${name.toLowerCase()} cards made for your verbs.` : `Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
+      }
+      draw();
+    } }, name)));
+  };
+  draw();
+  return box;
+}
+
+/** The table on a verb's page. `met`: forms she saved (highlighted). */
+export function verbSection(app, l, w, met = []) {
+  const t = verbTable(l, w.lemma, w.pos);
+  if (!t) return null;
+  const metSet = new Set(met.map((m) => fold(m)));
+  const hits = new Set(met.flatMap((m) => findForm(t, m).map((x) => `${x.tense}${x.person}`)));
+  const cell = (tense, i) => h('td', { class: hits.has(`${tense}${i}`) || metSet.has(fold(t[tense][i])) ? 'met' : '' }, t[tense][i]);
+  const block = (tenses) => h('table', { class: 'conj' },
+    h('thead', null, h('tr', null, h('th'), tenses.map((k) => h('th', null, TENSES[k], h('span', { class: 'tiny muted' }, ` ${TENSE_ES[k]}`))))),
+    h('tbody', null, PERSONS.map((p, i) => h('tr', null, h('th', { class: 'tiny muted' }, p), tenses.map((k) => cell(k, i))))));
+  return h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between wrap' }, h('h2', null, 'Conjugation'), h('span', { class: 'small muted' }, 'gerund ', h('b', null, t.ger), ' · participle ', h('b', null, t.part))),
+    metSet.size > 0 && h('p', { class: 'small muted', style: { margin: 0 } }, h('span', { class: 'met-key' }, 'Highlighted'), ': forms you met.'),
+    h('div', { class: 'conj-wrap' }, block(['pres', 'pret', 'impf']), block(['fut', 'cond', 'subj'])),
+    h('span', { class: 'small muted' }, 'Drill these tenses with Conjugation cards for all your verbs:'),
+    tenseToggles(app, l),
+    h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Worked out by rule, so a rare verb can come out wrong. No vosotros.'));
+}

@@ -17,10 +17,12 @@
 //   goal:<id>, note:<id>          can-do goals; notebook pages
 //   freq:<lang>                   her frequency list: { lang, words: [most common first], at }
 //   capsule:<lang>:<yyyy-mm>      a month's time-capsule recording (the recording itself stays on the device)
+//   conjdrill:<lang>              the tenses she drills: { lang, tenses: ['pres', 'pret', …] }
+//                                 (conj cards: { …card, kind: 'conj', tense }; mistakes may carry `lemma`)
 //
 // Ids are random and made on the device that creates the thing, so two devices never clash.
 
-export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule'];
+export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill'];
 
 export const kindOf = (key) => key.split(':')[0];
 

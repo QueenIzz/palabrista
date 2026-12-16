@@ -21,6 +21,7 @@ other projects' styles or rules.
 - `index.html`, `app.css`, `sw.js` (network first, cache when offline; bump VERSION on every deploy), `manifest.webmanifest`, `icons/`.
 - `src/model/`: pure logic, no DOM.
   - text, transcript (srt/vtt/YouTube panel/plain), lemma (her fixes, the forms she filed, the bundled Spanish form table, then a suffix guesser), fsrs (FSRS-5), capture (captures, then cards), stages (computed, never stored).
+  - conjugate (Spanish verbs by rule; stem changes confirmed against the form table; no vosotros), mistakes (which word a mistake is about).
   - media (links), arrival (captures from the extension/phone), importer, claude (prompts and reply parsers).
 - `src/data/`
   - keys.js: every record kind.

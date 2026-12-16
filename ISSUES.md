@@ -90,7 +90,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 9. ~~**Mistakes folded in.**~~ Deployed 2026-12-16. Each mistake linked to its word; edited in place (word page, card
    browser, review); "Mistakes" as a study filter; the diario suggests one past mistake to use.
    The mistake page goes; its link redirects to the filter.
-10. **Conjugation.** A Spanish verb table (from a conjugation dataset, no vosotros) on each verb's
+10. ~~**Conjugation.**~~ Deployed 2026-12-16 (a rule-based conjugator checked against the form table, instead of a dataset: no license to worry about). A Spanish verb table (from a conjugation dataset, no vosotros) on each verb's
     page with met forms highlighted; Conjugation cards made for her verbs automatically, with
     tense toggles instead of typing; fill-in cards that blank the verb form and hint the base verb;
     a drill in the study builder; the diario suggests a tense she's drilling.
@@ -121,7 +121,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [x] Example sentences make it too easy to remember the meaning.
   Why: Recognize cards show the saved sentence on the front, and Fill-in cards show the English
   meaning as a "hint" under the blank.
-- [ ] No way to test different conjugations of a word.
+- [x] No way to test different conjugations of a word.
   Why: every form is filed under its base word; cards only ask about the base word or the one
   form she met.
 - [x] (Claude) No way to study outside the due queue: no extra practice, no filter by source,

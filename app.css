@@ -366,3 +366,13 @@ a.ready:hover { background: var(--sky3); }
 .recap b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
 .mistake-row { display: flex; flex-direction: column; gap: 2px; text-align: left; border: none; background: var(--soft); border-radius: 14px; padding: 10px 12px; cursor: pointer; }
 .mistake-row:hover { background: var(--sky3); }
+
+/* conjugation */
+.conj-wrap { display: grid; gap: 12px; overflow-x: auto; }
+.conj { border-collapse: collapse; width: 100%; font-size: 14px; }
+.conj th, .conj td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.conj thead th { font-size: 13px; }
+.conj td.met, .met-key { background: var(--rose-soft); border-radius: 6px; font-weight: 700; }
+.met-key { padding: 0 4px; }
+.conj-ask { align-self: flex-start; background: var(--sky3); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 18px; }
+@media (min-width: 900px) { .conj-wrap { grid-template-columns: 1fr 1fr; } }
