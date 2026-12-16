@@ -56,7 +56,9 @@ export function wordsView(app, { lang: id }, query) {
     const stageAt = freq.map((w) => stageOfWord(w) ?? null);
     const month = Date.now() - 30 * 864e5;
     const filled = ws.filter((w) => w.stage >= 2 && !w.knownAt && (w.createdAt || 0) >= month).length;
-    const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2);
+    // Words that already have cards are on their way: they aren't holes, even before they hold.
+    const carded = new Set(ws.filter((w) => w.cards?.length).map((w) => w.lemma));
+    const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2 && !carded.has(lem(w)));
     mapCard = [
       fieldCard(app, l, freq, stageAt, lem, unitName, freqList),
       h('div', { class: 'grid2' },
@@ -256,8 +258,8 @@ function learnSheet(app, l, holes, lem) {
         const left = active();
         parseMeanings(reply.value, left.length).forEach((g) => (left[g.index].meaning.value ||= g.meaning));
         for (const r of left) {
-          q.ensureWord(store, l.id, r.w, { meaning: r.meaning.value.trim() });
-          q.addWordCards(store, l.id, r.w, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
+          q.ensureWord(store, l.id, r.lemma, { meaning: r.meaning.value.trim() });
+          q.addWordCards(store, l.id, r.lemma, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
         }
         s.close();
         toast([left.length ? `${plural(left.length, 'word')} added to today's new cards` : 'No cards made', knownCount ? `, ${knownCount} marked known.` : '.']);
