@@ -7,10 +7,12 @@ Isabel's language-learning hub, Spanish and ASL to start:
 - stages Seen → Recognize → Recall → Use;
 - a diario.
 
-The plan, the capture paths and the build status are in MEDIA-PLAN.md. The designs are on the canvas
-https://claude.ai/artifact/AoN6dbGyzceJpCJs4wsm9L, using her Palabrista design system
-https://claude.ai/artifact/6QArnZ5NubDRBBPjT8sPWn. This project has its own look: don't bring in
-other projects' styles or rules.
+The plan, the capture paths and the build status are in MEDIA-PLAN.md. The MAIN design canvas, the one
+to open and add redesigns to, is "Palabrista desktop layouts"
+https://claude.ai/artifact/FGDFG37WMegjsG9DL4i2zb (slug 737fa502-0c5b-436c-acb7-c4b098999ea8).
+It uses her Palabrista design system https://claude.ai/artifact/6QArnZ5NubDRBBPjT8sPWn. The older
+canvases ("mockups in your design system", "UI directions, round 1", "flashcards") are history only.
+This project has its own look: don't bring in other projects' styles or rules.
 
 ## Run
 - `npm run dev` → http://localhost:5190. Static files, no build step.

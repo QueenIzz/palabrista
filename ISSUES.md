@@ -65,7 +65,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    bands and map open their words; diario correction prompt ignores accents; custom scrollbars
    everywhere (thin rounded slate thumb, inset track) so rounded cards and sheets don't get a
    square bar (also written into the design system).
-2. ~~**Sign-in gate and home.**~~ Deployed 2026-12-16 (with the header, phone nav, cloud mark + app icon, the ? guide and keyboard shortcuts; the Settings redesign is still to do). Full-screen sign-in on a new device; open on the last language's
+2. ~~**Sign-in gate and home.**~~ Deployed 2026-12-16 (with the header, phone nav, cloud mark + app icon, the ? guide and keyboard shortcuts; Settings redesign deployed later the same day). Full-screen sign-in on a new device; open on the last language's
    Today; header with language switcher and Settings on every screen; Languages becomes the switcher.
 3. **Frequency list.** Build 2–3 blends from everyday-speech sources, preferring ones that count
    how many different films/shows a word appears in (e.g. SUBTLEX-ESP's contextual diversity),
@@ -209,11 +209,11 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 
 ## Found by Claude
 
-- [ ] Settings screen redesign (mocked up on the canvas): section list on the left (You, Languages,
+- [x] Settings screen redesign (mocked up on the canvas): section list on the left (You, Languages,
   Study, Save words from anywhere, AI assistant connector, Account & sync, Backup, Help), the
   open section on the right; on a phone the list is its own screen. Study holds new cards/day,
   ignore accents, bare word first. Reached from the header everywhere (step 2).
-- [ ] Settings → "Save words from anywhere": one section explaining the browser extension (install
+- [x] Settings → "Save words from anywhere": one section explaining the browser extension (install
   steps, Alt+Shift+P) and the iPhone Share Shortcut, with its capture token. The ? tips page links
   both rows there.
 - [ ] Library → "Find something new" (her idea): a curated starter list of shows, YouTube
@@ -222,7 +222,8 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   Linked from the ? tips page. Fits step 6 (Library).
 - [ ] Connector naming: call it an "AI assistant connector" (any MCP client), not "Claude
   connector": Settings section, the ? guide tips, the tool instructions' wording. The server
-  already speaks plain MCP; only labels and docs change. (more, from the audit)
+  already speaks plain MCP; only labels and docs change. Settings and the ? tips are renamed (deployed
+  2026-12-16); the tool instructions inside the connector still wait for a connector deploy. (more, from the audit)
 - [x] Only the Library source screen uses the wide layout; everything else is phone-width.
 - [x] The Today "Review" row says "Nothing due yet: save some words" even when she has cards
   that are simply not due; there's no "next review in 3 h / tomorrow: 12".

@@ -22,6 +22,8 @@ function randomToken() {
   return 'pal_' + btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c]);
 }
 
+const SECTIONS = [['you', 'You and your study'], ['account', 'Account and sync'], ['languages', 'Languages'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['backup', 'Backup']];
+
 export function settingsView(app, params, query) {
   const { store, cloud } = app;
   const s = q.settings(store);
@@ -72,9 +74,13 @@ export function settingsView(app, params, query) {
 
   // capture token
   const tokenOut = h('div', { class: 'stack s' });
-  const tokenCard = h('section', { class: 'card pad stack' },
-    h('h2', null, 'Phone & browser capture'),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'The iPhone Shortcut and the Chrome/Brave extension save words straight to your Inbox with a capture token, so they work without signing in. Making a new token turns off the old one.'),
+  const how = (title, ...body) => h('div', { class: 'how' }, h('b', null, title), ...body);
+  const tokenCard = h('section', { class: 'card pad stack', id: 'set-capture' },
+    h('h2', null, 'Save words from anywhere'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Words you save outside Palabrista land in your Inbox, with their sentence and a link back.'),
+    how('In Chrome or Brave', h('span', { class: 'small muted' }, 'The browser extension: highlight a word on any page to save it, or press Alt Shift P on a video to pick a word from the caption line. '), h('a', { class: 'small', href: 'https://github.com/QueenIzz/palabrista/blob/main/extension/README.md', target: '_blank', rel: 'noopener' }, 'How to install it ↗')),
+    how('On iPhone', h('span', { class: 'small muted' }, 'A Share-sheet Shortcut: share a page or selected text to Palabrista. '), h('a', { class: 'small', href: 'https://github.com/QueenIzz/palabrista/blob/main/docs/IOS-SHORTCUT.md', target: '_blank', rel: 'noopener' }, 'How to set it up ↗')),
+    how('Both need a capture token', h('span', { class: 'small muted' }, 'It lets them save to your account without signing in. Making a new one turns off the old one.')),
     user ? smallButton('Make a capture token', {
       onclick: async () => {
         const token = randomToken();
@@ -97,11 +103,11 @@ export function settingsView(app, params, query) {
   // Claude connector: a private link for the Claude app (supabase/functions/palabrista-mcp)
   const linkOut = h('div', { class: 'stack s' });
   const KEYS = 'palabrista_connector_keys';
-  const claudeCard = h('section', { class: 'card pad stack' },
-    h('h2', null, 'Claude connector'),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'Lets Claude fill your cards with example sentences, grammar notes and pictures, and fix words filed under the wrong base word. Add the link in Claude → Settings → Connectors → Add custom connector. Making a new link turns off the old one.'),
+  const claudeCard = h('section', { class: 'card pad stack', id: 'set-ai' },
+    h('h2', null, 'AI assistant connector'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Lets an AI assistant that supports custom connectors (MCP), such as Claude, fill your words with example sentences, grammar notes and pictures, and fix words filed under the wrong base word. Add the link where your assistant adds custom connectors (in Claude: Settings → Connectors → Add custom connector). Making a new link turns off the old one.'),
     user ? h('div', { class: 'row wrap' },
-      smallButton('Make a Claude link', {
+      smallButton('Make a connector link', {
         onclick: async () => {
           const bytes = crypto.getRandomValues(new Uint8Array(32));
           const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -135,24 +141,32 @@ export function settingsView(app, params, query) {
     linkOut);
 
   // backup
-  const backup =h('section', { class: 'card pad stack' },
+  const backup = h('section', { class: 'card pad stack', id: 'set-backup' },
     h('h2', null, 'Backup'),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Everything as one file, for safe keeping. Restoring adds what is missing and keeps newer edits.'),
     h('div', { class: 'row wrap' },
       smallButton('Download backup', { onclick: () => downloadBackup(store) }),
       h('label', { class: 'btn-small' }, 'Restore from file', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => restoreBackup(store, e.target.files[0]) }))));
 
+  if (query.s) setTimeout(() => document.getElementById(`set-${query.s}`)?.scrollIntoView({ block: 'start' }), 50);
   return {
     el: screen({
-      back: { href: '#/', label: q.langs(store).length ? 'Today' : 'Languages' }, title: 'Settings',
-      body: [
-        h('section', { class: 'card pad stack' }, h('h2', null, 'You'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.')),
-        h('section', { class: 'card pad stack' }, h('h2', null, 'Account & sync'), account),
-        tokenCard,
-        claudeCard,
-        backup,
-        h('p', { class: 'tiny muted', style: { textAlign: 'center' } }, `Device ${store.meta.deviceId}`),
-      ],
+      back: { href: '#/', label: q.langs(store).length ? 'Today' : 'Languages' }, title: 'Settings', wide: true,
+      body: h('div', { class: 'settings' },
+        h('nav', { class: 'set-nav', 'aria-label': 'Settings sections' }, SECTIONS.map(([sid, label]) => h('button', { class: `set-link${query.s === sid ? ' on' : ''}`, onclick: (e) => {
+          e.currentTarget.parentNode.querySelectorAll('.set-link').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
+          document.getElementById(`set-${sid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } }, label))),
+        h('div', { class: 'stack set-body' },
+          h('section', { class: 'card pad stack', id: 'set-you' }, h('h2', null, 'You and your study'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
+            h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in and Conjugation cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
+          h('section', { class: 'card pad stack', id: 'set-account' }, h('h2', null, 'Account and sync'), account),
+          h('section', { class: 'card pad stack', id: 'set-languages' }, h('h2', null, 'Languages'),
+            h('div', { class: 'row wrap', style: { gap: '6px' } }, q.langs(store).map((l) => h('a', { class: 'btn-small', href: `#/l/${l.id}/more` }, l.name)), h('a', { class: 'btn-small solid', href: '#/languages' }, 'All languages →'))),
+          tokenCard,
+          claudeCard,
+          backup,
+          h('p', { class: 'tiny muted', style: { textAlign: 'center' } }, `Device ${store.meta.deviceId}`))),
     }),
   };
 }

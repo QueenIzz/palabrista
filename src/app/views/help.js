@@ -72,7 +72,7 @@ export function openHelp(start = 0) {
     h('div', { class: 'stack s' }, KEYS.map(([what, keys]) => h('div', { class: 'row between help-key' }, h('span', null, what), h('span', { class: 'row', style: { gap: '4px' } }, keys.map((k) => (k === 'then' ? h('span', { class: 'tiny muted' }, 'then') : h('kbd', null, k))))))),
     h('h3', { style: { marginTop: '6px' } }, 'Tips'),
     TIPS.map(([t, x]) => h('div', { class: 'help-step' }, h('div', null, h('b', null, t), ' ', h('span', { class: 'muted' }, x)))),
-    h('a', { class: 'btn-small', href: '#/settings', onclick: () => s.close(), style: { alignSelf: 'flex-start' } }, 'Open Settings →'));
+    h('a', { class: 'btn-small', href: '#/settings?s=capture', onclick: () => s.close(), style: { alignSelf: 'flex-start' } }, 'Set up saving from anywhere →'));
   start === 'tips' ? tips() : page(start);
   return s;
 }
