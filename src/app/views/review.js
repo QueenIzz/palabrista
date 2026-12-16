@@ -1,7 +1,9 @@
-// Review: one card at a time. Try first, then show, then grade. Each button shows when the card
+// Review: one card at a time, the prompt beside the answer (stacked on phones). Try first (say it,
+// or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
 
 import { h, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
+import { answerMatches } from '../../model/text.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
 import { exampleFor, clozeParts } from '../../model/capture.js';
@@ -9,6 +11,10 @@ import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
 import { speakButton } from '../speech.js';
+
+/** Seen · Recognize · Recall · Use (or Known): passed in blue, current dark, later ones soft. */
+const stageTrack = (stage) => h('div', { class: 'strack', 'aria-label': `This word is at ${['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'][stage]}` },
+  stage === 5 ? h('span', { class: 'now' }, 'Known') : ['Seen', 'Recognize', 'Recall', 'Use'].map((n, i) => h('span', { class: i + 1 < stage ? 'past' : i + 1 === stage ? 'now' : '' }, n)));
 
 const KIND = {
   recognize: ['Recognize', (l) => `${l.name} → English`],
@@ -40,6 +46,12 @@ export function reviewView(app, params, query) {
   let undo = null;
   let player = null;
   let clipBox = null; // one per card, kept across redraws so the clip doesn't reload on reveal
+  let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
+  let hint = false;
+  let typed = null; // { text, right } once she checks a typed answer
+  const results = []; // this session: { lemma, lang, grade, leech }
+  const typing = () => !!q.settings(store).typeAnswers;
+  const LEECH = 4; // forgotten this many times: it needs a new angle, not more of the same
   const root = h('div');
   const back = langId ? `#/l/${langId}` : '#/';
 
@@ -47,6 +59,9 @@ export function reviewView(app, params, query) {
     player?.destroy();
     player = null;
     shown = false;
+    context = false;
+    hint = false;
+    typed = null;
     clipBox = h('div', { class: 'clip' });
     const queue = q.dueQueue(store, langId);
     card = queue[0] || null;
@@ -93,8 +108,8 @@ export function reviewView(app, params, query) {
 
     const front = [];
     if (card.kind === 'recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt' }, word.lemma), speakButton(word.lemma, cl)));
-      if (cap?.sentence) front.push(exampleBox(cap));
+      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt big' }, word.lemma), speakButton(word.lemma, cl)));
+      if (cap?.sentence) front.push(context || shown ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
         shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
@@ -104,7 +119,7 @@ export function reviewView(app, params, query) {
       const parts = cap && clozeParts(cap);
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
         parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : h('h1', { class: 'prompt' }, word.lemma),
-        meaning && h('span', { class: 'small muted' }, 'hint: ', meaning));
+        meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'), clipBox, h('button', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: replay }, '▶ Play again'));
       mountClip(true);
@@ -132,30 +147,57 @@ export function reviewView(app, params, query) {
         answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, said), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
-      if (card.kind !== 'recognize' && cap?.sentence) answer.push(exampleBox(cap));
+      if (card.kind !== 'recognize' && card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap));
       const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by Claude' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix') answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 
-    const ladder = h('div', { style: { marginTop: 'auto' }, class: 'stack s' },
-      h('div', { class: 'ladder' }, [1, 2, 3, 4].map((k) => h('div', { class: `bar${k < stage ? ' past' : k === stage ? ' now' : ''}` }))),
-      h('div', { class: 'ladder' }, ['Seen', 'Recognize', 'Recall', 'Use'].map((n, k) => h('span', { class: k + 1 === stage ? 'now' : '' }, n))));
-    face.append(...front.filter(Boolean), ...answer.filter(Boolean), card.kind === 'fix' ? h('a', { class: 'small', style: { marginTop: 'auto', fontWeight: 700 }, href: `#/l/${card.lang}/mistakes` }, 'Mistake bank') : ladder);
+    const track = card.kind === 'fix' ? null : stageTrack(stage);
+    const leech = (card.fsrs.lapses || 0) >= LEECH;
+    const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), 'Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.');
+
+    // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
+    const canType = typing() && ['produce', 'cloze', 'fix'].includes(card.kind);
+    const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
+    const rights = card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma] : [word.lemma, ...caps.map((c) => c.text)];
+    let field = null;
+    if (canType) {
+      field = h('input', { class: 'inp typed', value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } } });
+    }
+    function check() {
+      if (!field) return;
+      typed = { text: field.value, right: answerMatches(field.value, rights) };
+      shown = true;
+      draw();
+    }
 
     const grade = (g) => {
       undo = { card, reviewAt: Date.now() };
+      results.push({ lemma: word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       q.recordReview(store, card, g, undo.reviewAt);
       done++;
       next();
     };
-    const labels = [['Again', 'again'], ['Hard', ''], ['Good', 'good'], ['Easy', '']];
-    const bottom = shown
-      ? h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)))))
-      : h('div', { class: 'stack s', style: { width: '100%' } }, h('p', { class: 'small', style: { margin: 0, textAlign: 'center', color: '#44555D' } }, NUDGE[card.kind]), ghostButton('Show answer', { onclick: () => { shown = true; draw(); } }));
+    const labels = [['Again', 'again'], ['Hard', ''], ['Good', ''], ['Easy', '']];
+    // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
+    const suggested = typed ? (typed.right ? 3 : 1) : 3;
+    const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)))));
+    const verdict = typed && h('div', { class: `verdict${typed.right ? ' right' : ''}` }, typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
+    const panel = h('section', { class: 'rpanel' },
+      shown
+        ? [verdict, ...answer.filter(Boolean), leechNote, grades]
+        : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
+          roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : ((shown = true), draw())) }),
+          canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
+          h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
+    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), track, ...front.filter(Boolean)), panel);
+    if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
+    if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
     const remaining = q.dueQueue(store, langId).length;
     const all = Math.max(total0, done + remaining);
-    root.replaceChildren(h('div', { class: 'screen has-foot' },
+    root.replaceChildren(h('div', { class: 'screen review-screen' },
       h('main', { class: 'col' },
         h('div', { class: 'row', style: { gap: '12px' } },
           h('a', { class: 'round glass', href: back, 'aria-label': 'End review' }, icon('close', 18)),
@@ -163,10 +205,9 @@ export function reviewView(app, params, query) {
           h('b', null, `${done} / ${all}`)),
         h('div', { class: 'row wrap', style: { gap: '8px' } },
           h('span', { class: 'tag glass', style: { fontWeight: 500 } }, cl.name),
-          h('span', { class: 'tag glass', style: { fontWeight: 500 } }, h('b', null, kindName), ' · ', dir(cl)),
-          undo && h('button', { class: 'tag glass', style: { fontWeight: 500, border: 'none', marginLeft: 'auto' }, onclick: undoLast }, '↶ Undo')),
-        face),
-      h('div', { class: 'foot' }, bottom)));
+          h('button', { class: 'tag glass', style: { fontWeight: 500, cursor: 'pointer' }, 'aria-pressed': String(typing()), title: 'Type your answers on Recall and Fill-in cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, typing() ? '⌨ Typing on' : '⌨ Type answers'),
+          undo && h('button', { class: 'tag glass', style: { fontWeight: 500, marginLeft: 'auto' }, onclick: undoLast }, '↶ Undo')),
+        face)));
   }
 
   function undoLast() {
@@ -174,6 +215,7 @@ export function reviewView(app, params, query) {
     const { card: prev, reviewAt } = undo;
     store.put(`card:${prev.id}`, prev);
     store.remove(`review:${prev.id}:${reviewAt}`);
+    results.pop();
     done = Math.max(0, done - 1);
     undo = null;
     player?.destroy();
@@ -185,6 +227,17 @@ export function reviewView(app, params, query) {
     toast('Undone.');
   }
 
+  /** What to look at again from this session: the ones she missed, and any that keep slipping. */
+  function summary() {
+    const missed = [...new Map(results.filter((r) => r.grade === 1).map((r) => [r.lang + r.lemma, r])).values()];
+    const leeches = [...new Map(results.filter((r) => r.leech).map((r) => [r.lang + r.lemma, r])).values()];
+    if (!missed.length && !leeches.length) return done ? h('p', { class: 'muted', style: { margin: 0 } }, 'Nothing missed. Lovely.') : null;
+    const link = (r) => h('a', { class: 'pill', style: { fontSize: '14px', padding: '4px 10px' }, href: `#/l/${r.lang}/word/${encodeURIComponent(r.lemma)}` }, r.lemma);
+    return h('div', { class: 'stack s' },
+      missed.length > 0 && [h('span', { class: 'small muted' }, 'Look at these again'), h('div', { class: 'row wrap', style: { gap: '6px' } }, missed.map(link))],
+      leeches.length > 0 && [h('span', { class: 'small muted' }, 'Keep slipping: give them a picture, a mnemonic or your own sentence'), h('div', { class: 'row wrap', style: { gap: '6px' } }, leeches.map(link))]);
+  }
+
   function doneScreen() {
     const later = q.laterToday(store, langId);
     const soonest = q.cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
@@ -193,7 +246,8 @@ export function reviewView(app, params, query) {
       back: { href: back, label: l ? 'Today' : 'Languages' }, tag: l?.name,
       title: done ? '¡Listo!' : 'Nothing due',
       body: h('section', { class: 'card pad stack' },
-        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? ['You reviewed ', h('b', null, done), done === 1 ? ' card.' : ' cards.'] : 'No cards are waiting right now.'),
+        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? ['You reviewed ', h('b', null, done), done === 1 ? ' card' : ' cards', ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'No cards are waiting right now.'),
+        summary(),
         later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
         mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
       foot: roseButton(l ? (l.signed ? 'Save more signs →' : 'Back to your Library →') : 'Back to your languages', { href: l ? `#/l/${l.id}/library` : '#/' }),
@@ -202,10 +256,12 @@ export function reviewView(app, params, query) {
 
   const onKey = (e) => {
     if (!card || e.target.closest('input, textarea')) return;
-    if (!shown && (e.key === ' ' || e.key === 'Enter')) {
+    if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed')) {
       e.preventDefault();
       shown = true;
       draw();
+    } else if (shown && e.key === 'Enter' && document.activeElement?.classList.contains('grade')) {
+      // Enter on the suggested grade: the browser clicks the focused button.
     } else if (shown && ['1', '2', '3', '4'].includes(e.key)) {
       root.querySelectorAll('.grade')[Number(e.key) - 1]?.click();
     } else if ((e.key === 'z' || e.key === 'Z') && undo) {
@@ -213,11 +269,22 @@ export function reviewView(app, params, query) {
     }
   };
   document.addEventListener('keydown', onKey);
+  // Phones: when the keyboard slides up, leave room under the card and keep the answer field in
+  // view, so the field and the grades are never hidden behind it.
+  const vv = window.visualViewport;
+  const onViewport = () => {
+    const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+    document.documentElement.style.setProperty('--kb', `${Math.round(kb)}px`);
+    if (kb > 80) root.querySelector('.typed:focus')?.scrollIntoView({ block: 'center' });
+  };
+  vv?.addEventListener('resize', onViewport);
   next();
   return {
     el: root,
     update: () => {}, // the card on screen stays put while syncing; the next one is picked fresh
     destroy: () => {
+      vv?.removeEventListener('resize', onViewport);
+      document.documentElement.style.removeProperty('--kb');
       document.removeEventListener('keydown', onKey);
       player?.destroy();
     },

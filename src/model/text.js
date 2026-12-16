@@ -14,6 +14,12 @@ export function tokenize(text) {
 /** The form words are compared and filed by: NFC, lower case. Accents are kept (si ≠ sí). */
 export const fold = (word) => String(word).normalize('NFC').toLocaleLowerCase('es').trim();
 
+/** For typed answers: no accents or ñ (no Spanish keyboard needed), no punctuation, one space. */
+export const loose = (text) => fold(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+
+/** Whether a typed answer matches any of the right ones, accents and case aside. */
+export const answerMatches = (typed, rights) => !!loose(typed) && rights.filter(Boolean).some((r) => loose(r) === loose(typed));
+
 const END = /[.!?…]/;
 const CLOSERS = /["'»”’)\]]/;
 

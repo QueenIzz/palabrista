@@ -76,7 +76,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    one-tap action. A "?" button in every header opens "How Palabrista works" (five steps, a
    "Show me around" tour of the real screens, shortcuts and tips); it opens by itself the first
    time. Mocked up on the layouts canvas.
-5. **Review.** Bare word on Recognize fronts ("need context?" tap); optional typed answers,
+5. ~~**Review.**~~ Deployed 2026-12-16 (layout C with the stage track; phone keyboard handled with visualViewport, still to test on her iPhone). Bare word on Recognize fronts ("need context?" tap); optional typed answers,
    accent-insensitive, typed-right suggests Good; end-of-session summary; leeches flagged with a
    hint suggestion; Z to undo.
 6. **Browse and edit.** Card browser (search, filters, sort, multi-select, pause, reset, delete);
@@ -118,7 +118,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [ ] (Claude) ASL has no diario, so a sign can only reach Use with the "I've used it" button.
 
 ## Review and cards
-- [ ] Example sentences make it too easy to remember the meaning.
+- [x] Example sentences make it too easy to remember the meaning.
   Why: Recognize cards show the saved sentence on the front, and Fill-in cards show the English
   meaning as a "hint" under the blank.
 - [ ] No way to test different conjugations of a word.
@@ -128,8 +128,8 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   stage, card kind, or "words from this episode".
 - [ ] (Claude) Hard to find a card: there is no card list anywhere, only the cards section on
   each word page. Cards can be paused or deleted there, never edited.
-- [ ] (Claude) Words that keep failing (leeches) are never flagged or handled.
-- [ ] (Claude) The review screen gives no feedback after a session: no count of right/wrong,
+- [x] (Claude) Words that keep failing (leeches) are never flagged or handled.
+- [x] (Claude) The review screen gives no feedback after a session: no count of right/wrong,
   no words to look at again.
 
 ## Mistake bank

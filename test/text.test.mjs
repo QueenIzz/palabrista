@@ -94,3 +94,13 @@ test('lemmatizer: fixes beat the table, unknown words are their own lemma', () =
   assert.equal(lem('posada'), 'posada');
   assert.equal(wordKey('es', 'Posada'), 'word:es:posada');
 });
+
+test('typed answers ignore accents, ñ, case and punctuation', async () => {
+  const { answerMatches } = await import('../src/model/text.js');
+  assert.equal(answerMatches('tuvimos', ['tuvimos']), true);
+  assert.equal(answerMatches('Mama', ['mamá']), true);
+  assert.equal(answerMatches('nino', ['niño']), true);
+  assert.equal(answerMatches('esta bien!', ['está bien']), true);
+  assert.equal(answerMatches('tenemos', ['tuvimos']), false);
+  assert.equal(answerMatches('', ['algo']), false);
+});

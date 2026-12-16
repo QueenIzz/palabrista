@@ -303,3 +303,33 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
 .signin-sub { margin: 0 0 8px; color: #44555D; font-size: 17px; }
 
 .next-step { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--sky3); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
+
+/* review: layout C. The prompt and the answer side by side from 900px, stacked on phones. */
+.review-screen .col { max-width: 1060px; }
+.rcard { min-height: 0; padding: 0; overflow: hidden; display: grid; grid-template-columns: 1fr; gap: 0; }
+.rprompt { padding: 24px 24px 22px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rpanel { padding: 20px 22px 22px; background: var(--soft); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rkind { align-self: flex-start; font-weight: 500; }
+.prompt.big { font-size: 48px; }
+.strack { display: flex; gap: 4px; flex-wrap: wrap; }
+.strack span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.strack span.past { background: var(--sky2); color: var(--ink); }
+.strack span.now { background: var(--slate); color: #fff; font-weight: 800; }
+.typed { background: #fff; font-size: 20px; height: 52px; box-shadow: inset 0 0 0 1px var(--line); }
+.typed:focus { box-shadow: inset 0 0 0 2px var(--cyan); }
+.verdict { border-radius: 14px; padding: 10px 12px; background: #FBE6E1; font-size: 15px; }
+.verdict.right { background: var(--sky3); }
+.leech { border-radius: 14px; padding: 10px 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.rpanel .grades { margin-top: auto; }
+.rpanel .grade { height: 64px; }
+.keys-hint { text-align: center; }
+@media (min-width: 900px) {
+  .rcard { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 460px; }
+  .rprompt { padding: 30px 32px; }
+  .rpanel { padding: 26px 26px 24px; }
+}
+@media (max-width: 899px) {
+  .keys-hint { display: none; }
+  /* The phone keyboard: keep the answer field and grades above it (see main.js visualViewport). */
+  .review-screen { padding-bottom: calc(24px + var(--kb, 0px)); }
+}
