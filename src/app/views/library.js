@@ -72,6 +72,9 @@ export function libraryView(app, { lang: id }, query) {
           h('span', { style: { fontSize: '28px', lineHeight: '28px', fontWeight: 300 } }, inbox.length),
           h('span', { class: 'grow small' }, inbox.length === 1 ? 'capture' : 'captures', ' in your ', h('b', null, 'inbox'), inboxFrom(store, inbox)),
           h('b', null, 'Sort →')),
+        inbox.length === 0 && h('a', { class: 'inbox-band', href: `#/l/${id}/inbox`, style: { opacity: 0.85 } },
+          h('span', { class: 'grow small' }, h('b', null, 'Inbox'), ' is empty. Words you save from the browser extension, your phone or quick capture land here.'),
+          h('b', null, '→')),
         list.length ? h('div', { class: 'stack' }, list) : h('div', { class: 'card pad empty-note muted' },
           all.length ? 'Nothing here with this filter.' : ['Add what you watch, read and listen to. Paste a YouTube link to watch with its transcript and save words as you go.']),
       ],
@@ -479,7 +482,11 @@ export function inboxView(app, { lang: id }) {
           needMeaning.length > 0 && h('div', { class: 'row wrap' },
             smallButton(`Ask Claude for ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) }))),
         h('div', { class: 'stack' }, items.map(row)),
-      ] : h('div', { class: 'card pad empty-note muted' }, 'Nothing to sort. Quick captures, and words from your phone or the browser, land here.'),
+      ] : h('div', { class: 'card pad empty-note muted stack s' },
+        h('span', null, 'Nothing to sort. Quick captures, and words from your phone or the browser, land here.'),
+        app.cloud?.user?.()
+          ? h('span', { class: 'small' }, 'Sent something from the browser and it isn’t here? ', h('button', { class: 'btn-link small', onclick: () => app.cloud.syncNow().then(() => app.rerender()) }, 'Check now'), '.')
+          : h('span', { class: 'small' }, 'Words from the browser and your phone wait in your account until you sign in here: ', h('a', { href: '#/settings' }, 'Settings → Sign in'), '.')),
       foot: items.length > 0 && roseButton(`Make cards for all ${items.length}`, {
         onclick: () => {
           const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
