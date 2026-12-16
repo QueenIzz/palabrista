@@ -920,3 +920,5 @@ textarea.dtext { overflow: hidden; height: auto; }
 .si-links .btn-link { white-space: nowrap; }
 .si-links .tiny { text-align: right; }
 @media (max-width: 899px) { .fr-step { display: none; } }
+/* "Clouds at any width": on a phone, one cloud, bottom right. */
+@media (max-width: 719px) { .cloud.a { display: none; } }
