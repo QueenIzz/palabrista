@@ -24,11 +24,13 @@ export function stageOf(word, cards = [], used = false) {
   if (!word) return 0;
   // Older "I know it" marks pinned the word at Use (4) with knownAt: those read as Known now.
   if (Number.isInteger(word.stageOverride) && !(word.knownAt && word.stageOverride === 4)) return word.stageOverride;
+  if (word.knownAt && !used && !word.usedAt) return KNOWN;
+  // stageFloor: where she sorted it (Common words); the cards can only take it higher.
+  const floor = word.stageFloor || 0;
   if (used || word.usedAt) return 4;
-  if (word.knownAt) return KNOWN;
-  if (cards.some((c) => PRODUCTION.has(c.kind) && holding(c))) return 3;
-  if (cards.some((c) => RECOGNITION.has(c.kind) && holding(c))) return 2;
-  return 1;
+  if (cards.some((c) => PRODUCTION.has(c.kind) && holding(c))) return Math.max(3, floor);
+  if (cards.some((c) => RECOGNITION.has(c.kind) && holding(c))) return Math.max(2, floor);
+  return Math.max(1, floor);
 }
 
 /** Every lemma written in a piece of text (a diario entry). */

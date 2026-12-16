@@ -12,6 +12,8 @@ import { coverage } from './words.js';
 const builtinId = (langId, key) => `cefr-${langId}-${key.replace(/\./g, '-')}`;
 const phone = () => matchMedia('(max-width: 899px)').matches;
 const NOT_YET = '#EEF1EF';
+const OWN_MAX = 5;
+const ALL_GOALS = 'palabrista.allGoals';
 
 /** The stretches of the list the bars and Common words use (1-based, inclusive). */
 export const BANDS = [[1, 500], [501, 1000], [1001, 1500], [1501, 2000], [2001, 3000], [3001, 5000], [5001, 10000]];
@@ -137,12 +139,19 @@ export function goalsView(app, { lang: id }) {
     store.put(`goal:${gid}`, { id: gid, lang: id, kind: 'can-do', text: goalText.value.trim(), done: false, createdAt: Date.now() });
   };
   goalText.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOwn(); });
+  // A long list stays short: the open goals first (up to 5) and the latest one done; "Show all" for the rest.
+  const allOwn = !!sessionStorage.getItem(ALL_GOALS);
+  const openOwn = own.filter((g) => !g.done);
+  const doneOwn = own.filter((g) => g.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const shownOwn = allOwn ? [...openOwn, ...doneOwn] : [...openOwn.slice(0, OWN_MAX), ...doneOwn.slice(0, openOwn.length >= OWN_MAX ? 0 : 1)];
   const ownCard = h('section', { class: 'card pad stack s g-own' },
     h('div', { class: 'row between' }, h('h2', null, 'Your own goals'), own.length > 0 && h('span', { class: 'small muted' }, `${own.filter((g) => g.done).length} of ${own.length} done`)),
     h('p', { class: 'small muted', style: { margin: '0 0 4px' } }, 'Real things you want to do. These beat any level.'),
-    own.map((g) => h('div', { class: `grow-row${g.done ? ' done' : ''}` }, check(g, true),
+    shownOwn.map((g) => h('div', { class: `grow-row${g.done ? ' done' : ''}` }, check(g, true),
       h('div', { class: 'grow stack', style: { gap: '2px' } }, h('span', null, g.text), g.done && g.note && h('span', { class: 'tiny muted' }, `“${g.note}”`), g.done && !g.note && h('span', { class: 'tiny muted' }, `done ${ago(g.doneAt)}`)),
       h('button', { class: 'gx', 'aria-label': `Remove ${g.text}`, title: 'Remove', onclick: () => store.remove(`goal:${g.id}`) }, icon('close', 12)))),
+    own.length > shownOwn.length && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.setItem(ALL_GOALS, '1'); app.rerender(); } }, `Show all ${own.length} (${own.filter((g) => g.done).length} done)`),
+    allOwn && own.length > OWN_MAX && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.removeItem(ALL_GOALS); app.rerender(); } }, 'Show fewer'),
     h('label', { class: 'gadd' }, h('span', { 'aria-hidden': 'true' }, '+'), goalText));
 
   // Your level, and the next can-dos

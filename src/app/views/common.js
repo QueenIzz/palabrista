@@ -13,6 +13,9 @@ const SHOW_KEY = 'palabrista.commonShow';
 const sessionKey = (id) => `palabrista.common.${id}`;
 const wide = () => matchMedia('(min-width: 900px)').matches;
 const STEP = 60;
+// The stages she can sort a word into, from "met it" to "knew it before Palabrista".
+const STAGE_BTNS = [['seen', 'Seen', 'met it'], ['recognize', 'Recognize', 'know the meaning'], ['recall', 'Recall', 'can say it'], ['use', 'Use', 'use it'], ['known', 'Known', 'knew it']];
+const KEYS = { seen: 'Seen: 1 or L', recognize: 'Recognize: 2', recall: 'Recall: 3', use: 'Use: 4', known: 'Known: 5 or K', later: 'Later: Space' };
 
 export function commonView(app, { lang: id }, query) {
   const { store } = app;
@@ -28,7 +31,7 @@ export function commonView(app, { lang: id }, query) {
   const bands = BANDS.filter(([a]) => a <= freq.length).map(([a, b]) => [a, Math.min(b, freq.length)]);
   const band = bands.find(([a]) => a === Number(query.b)) || bands[0];
   const show = { unsorted: true, mine: false, later: false, ...JSON.parse(localStorage.getItem(SHOW_KEY) || '{}') };
-  const sess = JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') || { known: [], learn: [], later: [], start: null, undo: [] };
+  const sess = { known: [], learn: [], later: [], use: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
   const save = () => sessionStorage.setItem(sessionKey(id), JSON.stringify(sess));
   const peeked = new Set();
   const signs = !!l.signed;
@@ -39,7 +42,12 @@ export function commonView(app, { lang: id }, query) {
   const stageOf = () => { const m = q.stageMap(store, id); return (lemma) => m.get(fold(lemma)) ?? 0; };
   const cov = () => coverage(freq, (w) => stageOf()(lem(w)));
   if (sess.start == null) { sess.start = cov(); save(); }
-  const choice = (lemma) => (sess.learn.includes(lemma) ? 'learn' : sess.known.includes(lemma) ? 'known' : sess.later.includes(lemma) ? 'later' : null);
+  // Her choices: a stage (Seen, Recognize, Recall: collected, then made into cards; Use and Known:
+  // saved at once), or Later. A stage is a floor: the word still moves up as its cards hold.
+  const LEARN = ['seen', 'recognize', 'recall'];
+  const FLOOR = { seen: 1, recognize: 2, recall: 3, use: 4 };
+  const listOf = (kind) => (LEARN.includes(kind) ? 'learn' : kind);
+  const choice = (lemma) => (sess.learn.includes(lemma) ? sess.lv[lemma] || 'seen' : sess.known.includes(lemma) ? 'known' : sess.use.includes(lemma) ? 'use' : sess.later.includes(lemma) ? 'later' : null);
   const meaningOf = (w, lemma) => wordOf(lemma)?.meaning || meanings[w] || meanings[lemma] || '';
 
   /* ── Actions ── */
@@ -52,7 +60,8 @@ export function commonView(app, { lang: id }, query) {
     const prev = store.get(key) || null;
     const step = { lemma, kind, prev, cards: [] };
     if (kind === 'known') { q.markKnown(store, id, lemma); sess.known.push(lemma); }
-    if (kind === 'learn') sess.learn.push(lemma);
+    if (LEARN.includes(kind)) { sess.learn.push(lemma); sess.lv[lemma] = kind; }
+    if (kind === 'use') { q.ensureWord(store, id, lemma); store.update(key, (x) => ({ ...x, stageFloor: 4 })); sess.use.push(lemma); }
     if (kind === 'later') {
       q.ensureWord(store, id, lemma);
       const before = new Set(store.keys('card:'));
@@ -70,10 +79,11 @@ export function commonView(app, { lang: id }, query) {
     const i = sess.undo.map((s) => s.lemma).lastIndexOf(lemma);
     const was = choice(lemma);
     if (!was) return;
-    sess[was] = sess[was].filter((x) => x !== lemma);
+    sess[listOf(was)] = sess[listOf(was)].filter((x) => x !== lemma);
+    delete sess.lv[lemma];
     if (i >= 0) {
       const st = sess.undo.splice(i, 1)[0];
-      if (st.kind !== 'learn') {
+      if (!LEARN.includes(st.kind)) {
         for (const k of st.cards) store.remove(k);
         const key = `word:${id}:${fold(lemma)}`;
         if (st.prev) store.put(key, st.prev); else store.remove(key);
@@ -88,12 +98,17 @@ export function commonView(app, { lang: id }, query) {
     if (!n) return;
     const pace = q.paceText(store, id);
     for (const lemma of sess.learn) {
-      q.ensureWord(store, id, lemma);
-      q.addWordCards(store, id, lemma, signs ? ['sign-recognize'] : wordOf(lemma)?.meaning ? ['recognize', 'produce'] : ['recognize']);
+      const lv = sess.lv[lemma] || 'seen';
+      const key = q.ensureWord(store, id, lemma);
+      if (FLOOR[lv] > 1) store.update(key, (x) => ({ ...x, stageFloor: FLOOR[lv] }));
+      // Seen: both cards. Recognize or Recall: she has the meaning, so the card that asks for the word.
+      const [rec, prod] = signs ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
+      q.addWordCards(store, id, lemma, lv === 'seen' ? (wordOf(lemma)?.meaning || signs ? [rec, prod] : [rec]) : [prod]);
       if (first) q.setPriority(store, id, lemma, 'first');
     }
-    sess.undo = sess.undo.filter((s) => s.kind !== 'learn');
+    sess.undo = sess.undo.filter((s) => !LEARN.includes(s.kind));
     sess.learn = [];
+    sess.lv = {};
     save();
     toast(`${plural(n, 'word')} added. ${first ? 'They go first.' : pace}`);
     redraw();
@@ -118,19 +133,19 @@ export function commonView(app, { lang: id }, query) {
   const rowEl = (r, i) => {
     const m = meaningOf(r.w, r.lemma);
     const open = peeked.has(r.lemma) || r.c || r.mine;
-    const btn = (kind, text) => h('button', { class: `cw-b ${kind}${r.c === kind ? ' on' : ''}`, onclick: (e) => { e.stopPropagation(); cursor = i; act(r.w, kind); } }, text);
+    const btn = (kind, text) => h('button', { class: `cw-b ${kind}${r.c === kind ? ' on' : ''}`, title: KEYS[kind], onclick: (e) => { e.stopPropagation(); cursor = i; act(r.w, kind); } }, text);
     const backIn = r.low && wordOf(r.lemma)?.laterUntil ? new Date(wordOf(r.lemma).laterUntil).toLocaleDateString('en', { month: 'short' }) : null;
-    return h('div', { class: `cw-row${r.c === 'learn' ? ' learn' : ''}${i === cursor ? ' cur' : ''}${r.mine ? ' mine' : ''}`, role: 'listitem', onclick: () => { cursor = i; drawRows(); } },
+    return h('div', { class: `cw-row${LEARN.includes(r.c) ? ' learn' : ''}${i === cursor ? ' cur' : ''}${r.mine ? ' mine' : ''}`, role: 'listitem', onclick: () => { cursor = i; drawRows(); } },
       h('span', { class: 'cw-rank' }, `#${r.rank.toLocaleString('en-US')}`),
       h('span', { class: 'cw-dot', style: r.stage ? { background: STAGE[r.stage].bg, borderColor: STAGE[r.stage].bg } : null }),
-      h('a', { class: 'cw-w', href: `#/l/${id}/word/${encodeURIComponent(r.lemma)}`, onclick: (e) => e.stopPropagation() }, label(r.w)),
+      h('div', { class: 'cw-wm' }, h('a', { class: 'cw-w', href: `#/l/${id}/word/${encodeURIComponent(r.lemma)}`, onclick: (e) => e.stopPropagation() }, label(r.w)),
       open
         ? h('span', { class: 'cw-m' }, m || h('i', { class: 'muted' }, 'no meaning yet'), (r.c === 'later' || r.low) && h('span', { class: 'cw-low' }, icon('clock', 12), ' Low priority', backIn ? ` · back in ${backIn}` : ''))
-        : h('button', { class: 'cw-peek', onclick: (e) => { e.stopPropagation(); peeked.add(r.lemma); drawRows(); } }, 'Peek at the meaning ', h('kbd', null, 'P')),
+        : h('button', { class: 'cw-peek', onclick: (e) => { e.stopPropagation(); peeked.add(r.lemma); drawRows(); } }, 'Peek at the meaning ', h('kbd', null, 'P'))),
       r.mine && !r.low
         ? h('span', { class: 'small muted cw-mine' }, 'already yours · ', STAGE[r.stage]?.name || 'Seen')
         : h('div', { class: 'cw-btns' },
-          r.low && !r.c ? h('span', { class: 'small muted' }, 'cards waiting') : [btn('known', 'I know it'), btn('learn', 'Learn'), btn('later', 'Later')]));
+          r.low && !r.c ? h('span', { class: 'small muted' }, 'cards waiting') : [h('div', { class: 'cw-stages' }, STAGE_BTNS.map(([k, t]) => btn(k, t))), btn('later', 'Later')]));
   };
   let more;
   const drawRows = () => {
@@ -172,13 +187,13 @@ export function commonView(app, { lang: id }, query) {
     fill(sideEl,
       h('section', { class: 'glass cw-sess' }, h('h3', null, 'This session'),
         h('div', { class: 'cw-tiles' },
-          h('div', null, h('span', { class: 'cw-n' }, sess.known.length), h('span', { class: 'tiny' }, 'known')),
+          h('div', null, h('span', { class: 'cw-n' }, sess.known.length + sess.use.length), h('span', { class: 'tiny' }, 'known or use')),
           h('div', { class: 'rose' }, h('span', { class: 'cw-n' }, n), h('span', { class: 'tiny' }, 'to learn')),
           h('div', null, h('span', { class: 'cw-n' }, sess.later.length), h('span', { class: 'tiny' }, 'low priority'))),
         !signs && h('span', { class: 'small' }, `Everyday ${l.name === 'Español' ? 'Spanish' : l.name}: ${(sess.start * 100).toFixed(1)}% → ${(now * 100).toFixed(1)}% this session`)),
       h('section', { class: 'glass cw-learn' },
         h('div', { class: 'row between' }, h('h3', null, `To learn · ${n}`), n > 0 && h('button', { class: 'btn-link small', onclick: () => { sess.learn.forEach((x) => undoChoice(x, false)); redraw(); } }, 'Clear')),
-        n ? sess.learn.slice(-4).reverse().map((lemma) => { const m = meaningOf(lemma, lemma); return h('div', { class: 'cw-li' }, h('div', { class: 'grow stack', style: { gap: 0 } }, h('b', null, label(lemma)), m ? h('span', { class: 'small' }, m) : h('i', { class: 'small muted' }, 'meaning to fill')), h('button', { class: 'gx', 'aria-label': `Don’t learn ${lemma}`, onclick: () => undoChoice(lemma) }, icon('close', 12))); })
+        n ? sess.learn.slice(-4).reverse().map((lemma) => { const m = meaningOf(lemma, lemma); return h('div', { class: 'cw-li' }, h('div', { class: 'grow stack', style: { gap: 0 } }, h('b', null, label(lemma), h('span', { class: 'cw-lv' }, STAGE[FLOOR[sess.lv[lemma] || 'seen']].name)), m ? h('span', { class: 'small' }, m) : h('i', { class: 'small muted' }, 'meaning to fill')), h('button', { class: 'gx', 'aria-label': `Don’t learn ${lemma}`, onclick: () => undoChoice(lemma) }, icon('close', 12))); })
           : h('p', { class: 'small muted', style: { margin: 0 } }, `Press Learn (or L) on ${unit} you want; they collect here.`),
         n > 4 && h('span', { class: 'small muted' }, `+ ${n - 4} more`),
         h('div', { class: 'grow' }),
@@ -198,24 +213,23 @@ export function commonView(app, { lang: id }, query) {
     const m = cur ? meaningOf(cur.w, cur.lemma) : '';
     let x0 = null;
     const card = cur
-      ? h('section', { class: 'card pad stack cw-focus', onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (dx < -60) act(cur.w, 'known'); else if (dx > 60) act(cur.w, 'learn'); } },
+      ? h('section', { class: 'card pad stack cw-focus', onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (dx < -60) act(cur.w, 'known'); else if (dx > 60) act(cur.w, 'seen'); } },
         h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')} · ${todo.length} left here`),
         h('h2', { class: 'cw-big' }, label(cur.w)),
         peeked.has(cur.lemma)
           ? h('div', { class: 'cw-mbox' }, m || h('i', { class: 'muted' }, 'no meaning yet'), h('span', { class: 'tiny muted' }, 'you peeked'))
           : h('button', { class: 'cw-mbox peek', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to peek at the meaning'),
         h('div', { class: 'cw-pbtns' },
-          h('button', { class: 'cw-pb known', onclick: () => act(cur.w, 'known') }, h('b', null, 'I know it'), h('span', { class: 'tiny' }, '← swipe')),
-          h('button', { class: 'cw-pb learn', onclick: () => act(cur.w, 'learn') }, h('b', null, 'Learn'), h('span', { class: 'tiny' }, 'swipe →')),
-          h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'a low priority'))))
+          STAGE_BTNS.map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, t), h('span', { class: 'tiny' }, k === 'known' ? '← swipe' : k === 'seen' ? 'swipe →' : sub))),
+          h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'low priority'))))
       : h('section', { class: 'card pad stack' }, h('b', null, `Every ${unit.slice(0, -1)} in ${bandLabel(band)} is sorted.`), (() => { const nx = bands[bands.indexOf(band) + 1]; return nx && h('a', { href: `#/l/${id}/common?b=${nx[0]}`, style: { fontWeight: 800 } }, `On to ${bandLabel(nx)} →`); })());
     fill(phoneEl,
       card,
       h('div', { class: 'row between cw-upnext' }, h('b', null, 'Up next'),
-        h('span', { class: 'small' }, h('b', null, sess.known.length), ' known · ', h('b', null, n), ' to learn · ', h('b', null, sess.later.length), ' later ', sess.undo.length > 0 && h('button', { class: 'btn-link small', onclick: undoLast }, 'undo'))),
+        h('span', { class: 'small' }, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, n), ' to learn · ', h('b', null, sess.later.length), ' later ', sess.undo.length > 0 && h('button', { class: 'btn-link small', onclick: undoLast }, 'undo'))),
       h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 8).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
-        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', learn: 'to learn', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
+        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'to learn · Seen', recognize: 'to learn · Recognize', recall: 'to learn · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
       n > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${n} to learn`), ' · ', h('span', { class: 'small muted' }, `start ${q.dayText(q.newCardsStart(store, id).offset)}`)),
         h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))));
   };
@@ -231,8 +245,11 @@ export function commonView(app, { lang: id }, query) {
     if (k === 'z') return undoLast();
     if (!r || r.mine) return;
     const go = (kind) => { act(r.w, kind); if (choice(r.lemma)) { cursor++; drawRows(); } };
-    if (k === 'k') go('known');
-    else if (k === 'l') go('learn');
+    if (k === 'k' || k === '5') go('known');
+    else if (k === 'l' || k === '1') go('seen');
+    else if (k === '2') go('recognize');
+    else if (k === '3') go('recall');
+    else if (k === '4') go('use');
     else if (k === ' ') { e.preventDefault(); go('later'); }
     else if (k === 'p') { peeked.add(r.lemma); drawRows(); }
   };
@@ -251,7 +268,7 @@ export function commonView(app, { lang: id }, query) {
           h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you learn become cards.`)),
         h('div', { class: 'cw-grid' }, jumpEl,
           h('section', { class: 'card cw-list' }, headEl, listEl,
-            h('div', { class: 'cw-keys tiny' }, [['↑ ↓', 'move'], ['K', 'I know it'], ['L', 'learn'], ['Space', 'later: low priority'], ['P', 'peek'], ['Z', 'undo']].map(([a, b]) => h('span', null, h('b', null, a), ' ', b)))),
+            h('div', { class: 'cw-keys tiny' }, [['↑ ↓', 'move'], ['1–4', 'Seen, Recognize, Recall, Use'], ['K', 'Known'], ['Space', 'later: low priority'], ['P', 'peek'], ['Z', 'undo']].map(([a, b]) => h('span', null, h('b', null, a), ' ', b)))),
           sideEl)],
         nav: langNav(id, 'goals'),
       })

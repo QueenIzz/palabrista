@@ -308,3 +308,10 @@ test('ticking off every can-do of a level moves that skill up', async () => {
   assert.equal(p.next, 'A2');
   assert.equal(skillProgress('speaking', 'B1', () => false).next, 'B2');
 });
+
+test('a stage she sorts a word into is a floor: cards can only take it higher', async () => {
+  const { stageOf } = await import('../src/model/stages.js');
+  assert.equal(stageOf({ lemma: 'x', stageFloor: 3 }, []), 3);
+  assert.equal(stageOf({ lemma: 'x', stageFloor: 2 }, [], true), 4);
+  assert.equal(stageOf({ lemma: 'x', stageFloor: 4, knownAt: 1 }, []), 5);
+});
