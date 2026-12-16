@@ -3,7 +3,7 @@
 // they're fetched. Supabase and YouTube always go to the network.
 // Bump VERSION when the file list changes.
 
-const VERSION = 'palabrista-v5';
+const VERSION = 'palabrista-v6';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app/main.js', 'src/app/routes.js', 'src/app/ui.js', 'src/app/cloud.js', 'src/app/youtube.js', 'src/app/recorder.js',
@@ -17,7 +17,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache, or a new version could store old files
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -30,12 +31,17 @@ self.addEventListener('fetch', (e) => {
   const own = url.origin === location.origin;
   const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!own && !font) return;
+  // Fonts: cache first. The app's own files: the network first (always the latest version when
+  // online), the cached copy when offline.
   e.respondWith(caches.open(VERSION).then(async (cache) => {
-    const hit = await cache.match(e.request, { ignoreSearch: own });
-    const fresh = fetch(e.request).then((res) => {
-      if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
+    const hit = () => cache.match(e.request, { ignoreSearch: own });
+    if (font) return (await hit()) || fetch(e.request).then((res) => (cache.put(e.request, res.clone()), res));
+    try {
+      const res = await fetch(e.request, { cache: 'no-cache' });
+      if (res.ok) cache.put(e.request, res.clone());
       return res;
-    }).catch(() => hit);
-    return hit || fresh;
+    } catch {
+      return (await hit()) || Response.error();
+    }
   }));
 });

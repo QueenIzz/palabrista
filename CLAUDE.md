@@ -18,7 +18,7 @@ other projects' styles or rules.
 - Live: https://queenizz.github.io/palabrista/ (GitHub Pages from `main`, public repo QueenIzz/palabrista). Deploying = commit + `git push`. Bump `sw.js` VERSION on every deploy that changes files, or installed copies keep the old ones.
 
 ## Layout
-- `index.html`, `app.css`, `sw.js` (offline; bump VERSION when the file list changes), `manifest.webmanifest`, `icons/`.
+- `index.html`, `app.css`, `sw.js` (network first, cache when offline; bump VERSION on every deploy), `manifest.webmanifest`, `icons/`.
 - `src/model/`: pure logic, no DOM.
   - text, transcript (srt/vtt/YouTube panel/plain), lemma (her fixes, the forms she filed, the bundled Spanish form table, then a suffix guesser), fsrs (FSRS-5), capture (captures, then cards), stages (computed, never stored).
   - media (links), arrival (captures from the extension/phone), importer, claude (prompts and reply parsers).
