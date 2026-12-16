@@ -61,7 +61,7 @@ for (const r of rows) {
   if (junk) continue;
   for (const part of (r.usage || '').split('|')) {
     const [n, form] = part.split(':');
-    if (!form || !WORD.test(form)) continue;
+    if (!form || Number(n) < 20 || !WORD.test(form)) continue; // rarer forms are mostly typos
     const prev = formOf.get(form);
     if (!prev || prev[1] < Number(n)) formOf.set(form, [lemma, Number(n)]);
   }
