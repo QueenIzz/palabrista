@@ -69,8 +69,7 @@ export function icon(name, size = 20) {
 /** The screen frame: sky, a top row (back chip, a title tag, an optional right button), content. */
 export function screen({ back, tag, right, title, kicker, body, foot, nav, wide }) {
   return h('div', { class: `screen${nav ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
-    h('div', { class: 'sky-blob a', 'aria-hidden': 'true' }),
-    h('div', { class: 'sky-blob b', 'aria-hidden': 'true' }),
+    ...['a', 'b', 'c'].map((k) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'))),
     h('main', { class: 'col' },
       (back || tag || right) && h('div', { class: 'toprow' },
         h('div', { class: 'toprow-l' },

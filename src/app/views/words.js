@@ -61,14 +61,14 @@ export function wordsView(app, { lang: id }, query) {
     const carded = new Set(ws.filter((w) => w.cards?.length).map((w) => w.lemma));
     const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2 && !carded.has(lem(w)));
     mapCard = [
-      fieldCard(app, l, freq, stageAt, lem, unitName, freqList),
+      fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded),
       h('div', { class: 'grid2' },
         h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Filled in this month'), h('span', null, h('b', null, `+${filled}`), ` ${unitName}`)),
         holes.length
           ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes, lem) },
             h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn or mark known →'))
           : h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Holes up top'), h('span', null, 'None. The common ones are all yours.'))),
-      bandsCard(l, freq, stageAt, unitName),
+      bandsCard(app, l, freq, stageAt, unitName, lem, carded),
     ];
   } else {
     headline = [h('b', null, ws.length.toLocaleString()), ` ${unitName}, `, h('b', null, counts[4]), ' you know or use.'];
@@ -110,7 +110,7 @@ const EMPTY = '#EEF3F5';
 const ROSE = '#EE9786';
 
 /** B: every word of the frequency list as one cell, most common at the top left, colored by stage. Tap for the words. */
-function fieldCard(app, l, freq, stageAt, lem, unitName, freqList) {
+function fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded) {
   const id = l.id;
   const cols = freq.length > 4000 ? 100 : 50;
   const rows = Math.ceil(freq.length / cols);
@@ -135,6 +135,11 @@ function fieldCard(app, l, freq, stageAt, lem, unitName, freqList) {
     }
   };
   const detail = h('div', { class: 'small', style: { minHeight: '20px' } }, `Tap anywhere to see its ${unitName}.`);
+  // The gaps in the tapped row (one row = `cols` words): the same sheet as the holes card.
+  const rowGaps = (i) => {
+    const from = i - (i % cols);
+    return freq.slice(from, from + cols).filter((w, k) => (stageAt[from + k] ?? 0) < 2 && !carded.has(lem(w)));
+  };
   canvas.addEventListener('click', (e) => {
     const r = canvas.getBoundingClientRect();
     const col = Math.min(cols - 1, Math.floor(((e.clientX - r.left) / r.width) * cols));
@@ -148,7 +153,12 @@ function fieldCard(app, l, freq, stageAt, lem, unitName, freqList) {
       ...group.flatMap((w, k) => {
         const st = stageAt[picked + k];
         return [k ? ' · ' : '', h('a', { href: `#/l/${id}/word/${encodeURIComponent(lem(w))}`, style: { fontWeight: (st ?? 0) >= 2 ? 800 : 400 } }, l.signed ? w.toUpperCase() : w)];
-      }));
+      }),
+      (() => {
+        const gaps = rowGaps(i);
+        const from = i - (i % cols);
+        return gaps.length ? [' ', h('button', { class: 'btn-link', onclick: () => learnSheet(app, l, gaps, lem, `${unitName[0].toUpperCase()}${unitName.slice(1)} ${(from + 1).toLocaleString()}–${(from + cols).toLocaleString()}`) }, `Learn the ${gaps.length} you skip in this row →`)] : '';
+      })());
   });
   requestAnimationFrame(draw);
   draw();
@@ -164,7 +174,7 @@ function fieldCard(app, l, freq, stageAt, lem, unitName, freqList) {
 }
 
 /** A: how much of each slice of the list she knows, with her edge (the first slice under 70%) marked. */
-function bandsCard(l, freq, stageAt, unitName) {
+function bandsCard(app, l, freq, stageAt, unitName, lem, carded) {
   const size = freq.length >= 5000 ? 1000 : 250;
   const bands = [];
   for (let start = 0; start < freq.length; start += size) {
@@ -179,9 +189,15 @@ function bandsCard(l, freq, stageAt, unitName) {
     h('div', { class: 'stack', style: { gap: '2px' } },
       h('h2', null, size === 1000 ? 'Known, by thousand' : `Known, by ${size}`),
       edge >= 0 && h('span', { class: 'small muted' }, `Your edge: ${unitName} ${label(bands[edge].start + 1)}–${label(bands[edge].end)}, ${Math.round(bands[edge].known * 100)}% known`)),
-    h('div', { class: 'bands' }, bands.map((b, i) => h('div', {
-      class: 'band', title: `${unitName} ${b.start + 1}–${b.end}: ${Math.round(b.known * 100)}% known`,
+    h('div', { class: 'bands' }, bands.map((b, i) => h('button', {
+      class: 'band', title: `${unitName} ${b.start + 1}–${b.end}: ${Math.round(b.known * 100)}% known. Open the ones you skip.`,
+      'aria-label': `${unitName} ${b.start + 1} to ${b.end}: ${Math.round(b.known * 100)}% known. Open the ones you skip.`,
       style: { boxShadow: i === edge ? `inset 0 0 0 2px ${ROSE}` : 'none' },
+      onclick: () => {
+        const gaps = freq.slice(b.start, b.end).filter((w, k) => (stageAt[b.start + k] ?? 0) < 2 && !carded.has(lem(w)));
+        if (!gaps.length) return toast(`Every ${unitName.slice(0, -1)} from ${label(b.start + 1)} to ${label(b.end)} is yours or on its way.`);
+        learnSheet(app, l, gaps, lem, `${unitName[0].toUpperCase()}${unitName.slice(1)} ${label(b.start + 1)}–${label(b.end)}`);
+      },
     }, h('div', { style: { height: `${b.weak * 100}%`, background: STAGE[2].bg } }), h('div', { style: { height: `${b.strong * 100}%`, background: STAGE[4].bg } })))),
     h('div', { class: 'bands-x tiny muted' }, bands.map((b) => h('span', null, label(b.end)))),
     h('div', { class: 'row wrap small muted', style: { gap: '6px 14px' } },
@@ -197,7 +213,7 @@ const legend = () => h('div', { class: 'row wrap small muted', style: { gap: '6p
  * The holes up top, 10 at a time. "Know it" marks a word known and pulls in the next hole;
  * the rest get meanings (hers, looked up, or from Claude), then cards.
  */
-function learnSheet(app, l, holes, lem) {
+function learnSheet(app, l, holes, lem, title = 'Holes up top') {
   const { store } = app;
   const SHOW = 10;
   let next = 0;
@@ -249,7 +265,7 @@ function learnSheet(app, l, holes, lem) {
 
   const reply = textarea({ placeholder: "Or paste Claude's reply", style: { minHeight: '70px' } });
   const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' }, h('h2', null, 'Holes up top'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
     countEl,
     listEl,
     h('div', { class: 'row wrap' }, smallButton('Copy a prompt for Claude', { onclick: async () => toast((await copyText(meaningsPrompt(active().map((r) => ({ text: r.w, lemma: r.w })), l.name))) ? 'Copied.' : 'Copy failed.') })),

@@ -195,6 +195,7 @@ export function editEntry(app, id, eid) {
 function correctSheet(app, l, entry) {
   const prompt = [
     `Please correct this ${l.code === 'es' ? 'Spanish' : l.name} diary entry I wrote. First rewrite it the way a native speaker would say it, keeping my meaning and my level.`,
+    "I don't have a Spanish keyboard, so ignore missing or wrong accents and ñ (write them correctly in your rewrite, but don't list them as mistakes).",
     'Then list each real mistake (not style choices) as JSON in a code block:',
     '```json\n[{"wrong": "what I wrote", "right": "the fix", "why": "the rule, in a short English sentence"}]\n```',
     '',

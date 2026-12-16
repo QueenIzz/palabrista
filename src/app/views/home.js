@@ -117,6 +117,19 @@ function sourceRow(store, l, src, now) {
   };
 }
 
+/** The Review row on Today: done once the day's due cards are reviewed (cards coming back later
+ *  stay a small line instead of unticking it); when nothing is due, when the next ones come. */
+function reviewRow(rs, id, now, mins, newWords) {
+  const href = rs.due.length ? `#/review?lang=${id}` : null;
+  if (rs.done) {
+    const meta = rs.again ? `Done · ${plural(rs.again, 'card')} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
+    return { pre: 'Review', key: 'done', meta, done: true, href };
+  }
+  if (rs.due.length) return { pre: 'Review', key: plural(rs.fresh.length || rs.due.length, 'card'), meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}`, done: false, href };
+  if (rs.next) return { pre: 'Review', key: 'nothing due', meta: `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`, done: false, href: null };
+  return { pre: 'Review', key: 'nothing yet', meta: 'Save some words to make cards', done: false, href: null };
+}
+
 export function today(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
@@ -130,13 +143,13 @@ export function today(app, { lang: id }) {
   const using = q.sources(store, id).filter((x) => x.status === 'using');
   const mins = Math.round(due.length * 0.4);
   const diaryToday = !l.signed && q.entries(store, id).some((e) => e.createdAt >= q.startOfDay(now));
-  const reviewedToday = store.list('review:').some((r) => r.lang === id && r.at >= q.startOfDay(now));
+  const rs = q.reviewStatus(store, id, now);
   const minutesWeek = q.minutesSince(store, id, now - 7 * DAY);
   const mistakes = store.list('mistake:').filter((m) => m.lang === id);
   const newWords = due.filter((c) => c.fsrs.state === 'new').length;
 
   const plan = [
-    { pre: 'Review', key: plural(due.length, 'card'), meta: due.length ? `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}` : reviewedToday ? 'All done for today' : 'Nothing due yet: save some words', done: !due.length && reviewedToday, href: due.length ? `#/review?lang=${id}` : null },
+    reviewRow(rs, id, now, mins, newWords),
     !l.signed && { pre: 'Write in your', key: 'diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     inbox.length && { pre: 'Sort', key: plural(inbox.length, 'capture'), post: 'in your inbox', meta: 'Add meanings, make cards', done: false, href: `#/l/${id}/inbox` },
     using[0] && sourceRow(store, l, using[0], now),

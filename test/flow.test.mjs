@@ -184,3 +184,27 @@ test('the bundled lists: Spanish forms find base words, the word map has a list 
   assert.equal(q.frequencyList(store, 'es').name, 'Your list', 'her own import wins');
   assert.equal(q.frequencyList(store, 'asl').words[0], 'water');
 });
+
+test('review status: done once the day\'s cards are reviewed, and a card coming back keeps it done', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'gato', ['recognize'], T0);
+  let rs = q.reviewStatus(store, 'es', T0);
+  assert.equal(rs.fresh.length, 1);
+  assert.equal(rs.done, false);
+  const card = rs.due[0];
+  q.recordReview(store, card, 1, T0); // Again: back in a minute or so
+  rs = q.reviewStatus(store, 'es', T0 + 10 * 60_000);
+  assert.equal(rs.done, true, 'reviewed today, nothing fresh left');
+  assert.equal(rs.again, 1, 'the card came back');
+  assert.equal(rs.fresh.length, 0);
+  rs = q.reviewStatus(store, 'es', T0 + 1000);
+  assert.equal(rs.done, true);
+  assert.ok(rs.next > T0, 'when nothing is due, says when the next card comes');
+});
+
+test('whenText says when in plain words', () => {
+  const now = new Date(2026, 11, 16, 9).getTime();
+  assert.equal(q.whenText(now + 12 * 60_000, now), 'in 12 min');
+  assert.equal(q.whenText(now + 3 * 3_600_000, now), 'in 3 h');
+  assert.equal(q.whenText(now + DAY, now), 'tomorrow');
+});

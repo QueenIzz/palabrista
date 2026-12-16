@@ -3,7 +3,7 @@
 // they're fetched. Supabase and YouTube always go to the network.
 // Bump VERSION when the file list changes.
 
-const VERSION = 'palabrista-v12';
+const VERSION = 'palabrista-v13';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app/main.js', 'src/app/routes.js', 'src/app/ui.js', 'src/app/cloud.js', 'src/app/youtube.js', 'src/app/recorder.js', 'src/app/speech.js',

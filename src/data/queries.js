@@ -135,6 +135,34 @@ export function dueQueue(store, langId, now = Date.now()) {
   return [...due, ...fresh.sort((a, b) => a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
 }
 
+/**
+ * Where today's review stands for one language. `fresh`: due cards not yet seen today (the day's
+ * real work). `again`: cards already reviewed today that came back (learning steps). The review
+ * counts as done once she reviewed today and nothing fresh is left, so a card coming back a few
+ * minutes later no longer unticks it. `next`: when the next card comes due (when nothing is due).
+ */
+export function reviewStatus(store, langId, now = Date.now()) {
+  const from = startOfDay(now);
+  const due = dueQueue(store, langId, now);
+  const fresh = due.filter((c) => !(c.fsrs.last && c.fsrs.last >= from));
+  const again = due.length - fresh.length;
+  const reviewedToday = store.list('review:').some((r) => (!langId || r.lang === langId) && r.at >= from);
+  const upcoming = cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > now);
+  const next = upcoming.length ? Math.min(...upcoming.map((c) => c.fsrs.due)) : null;
+  const nextCount = next == null ? 0 : upcoming.filter((c) => c.fsrs.due < startOfDay(next) + DAY).length;
+  return { due, fresh, again, reviewedToday, done: reviewedToday && !fresh.length, next, nextCount, later: laterToday(store, langId, now) };
+}
+
+/** "in 3 h", "in 12 min", "tomorrow", "on Fri": when a time comes, in plain words. */
+export function whenText(at, now = Date.now()) {
+  const mins = Math.round((at - now) / 60000);
+  if (mins < 60) return `in ${Math.max(1, mins)} min`;
+  if (at < startOfDay(now) + DAY) return `in ${Math.round(mins / 60)} h`;
+  if (at < startOfDay(now) + 2 * DAY) return 'tomorrow';
+  if (at < startOfDay(now) + 7 * DAY) return `on ${new Date(at).toLocaleDateString('en-US', { weekday: 'short' })}`;
+  return `on ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+}
+
 /** Cards that come back later today (learning steps), for "3 more in 10 min". */
 export const laterToday = (store, langId, now = Date.now()) =>
   cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
