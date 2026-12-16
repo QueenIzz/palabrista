@@ -263,3 +263,12 @@ test('pacing: new cards wait behind the ones already queued, one slot per word a
   assert.equal(week.length, 7);
   assert.equal(week[0].n, 5);
 });
+
+test('practice filters take several values at once', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'tener', ['recognize', 'produce'], T0);
+  q.addWordCards(store, 'es', 'saber', ['recognize'], T0);
+  assert.equal(q.practiceCards(store, 'es', { kind: 'recognize,produce', limit: 99 }, T0).length, 3);
+  assert.equal(q.practiceCards(store, 'es', { kind: 'produce', limit: 99 }, T0).length, 1);
+  assert.equal(q.practiceCards(store, 'es', { word: 'saber', limit: 99 }, T0).length, 1);
+});

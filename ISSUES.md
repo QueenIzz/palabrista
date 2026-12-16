@@ -134,7 +134,18 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   a Hear-it button by the title, "Look it up", I've used it / I already knew it, Note a mistake,
   Delete; Mistakes show only when there are some. The map, holes and bands moved to Goals.
   Content is now 1360px wide like the boards (was 1180).
-- [ ] Study and All cards · [ ] Review C · [ ] Diario · [ ] Library ·
+- [x] **Study and All cards** (sw v29), checked against "Study on a phone" and "Study › All
+  cards". Glass tabs Review · n due / Build a session / All cards · n. Study: a Review card with a
+  play button ("moves your schedule"), Practice tiles (ready-made, plus saved mixes in rose with
+  ★, ✕ to forget), Build your own with chips (From, Stage, Card type, How many; several at once),
+  Type the answers, ☆ Save this mix, and a "20 of 46 cards match · Start →" bar (fixed above the
+  nav on phones). Desktop: Review and Build on the left, Practice, This week and Conjugation on
+  the right. All cards: a table (Front, Kind, Due, Lapses, Word) with filter pills and toggles
+  (Keep slipping, Paused, Mistakes), "Study these n →", and the editor beside it (preview of the
+  front, Front, Back, Shown after answering, Pause / Reset / Delete / Save); phones open the
+  editor as a sheet. Differences, on purpose: the tabs also show on phones (the only way to All
+  cards there); empty practice tiles are hidden; the tick boxes stay (picking several to pause,
+  reset or delete); "Failed often" is called "Keep slipping" to match the leech wording. · [ ] Review C · [ ] Diario · [ ] Library ·
   [ ] Settings, ? guide, Tips · [ ] Sign-in and first run.
 - [ ] Word list (step 3), then Common words and Goals.
 

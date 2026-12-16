@@ -225,18 +225,23 @@ export function markKnown(store, langId, lemma, now = Date.now()) {
  * recent (days: words added in the last N days), word (one lemma), limit }. Paused cards and known words stay out.
  */
 export function practiceCards(store, langId, f = {}, now = Date.now()) {
+  // src, stage and kind may each be several, comma-separated ("s1,s2", "2,3").
+  const many = (v) => (v == null || v === '' ? null : new Set(String(v).split(',').filter(Boolean)));
   const stage = stageMap(store, langId);
   const known = new Set(words(store, langId).filter((w) => w.stage === 5).map((w) => w.key));
-  const fromSrc = f.src ? new Set(captures(store, langId).filter((c) => c.sourceId === f.src).map((c) => wordKey(langId, c.lemma))) : null;
+  const srcs = many(f.src);
+  const stages = many(f.stage);
+  const kinds = many(f.kind);
+  const fromSrc = srcs ? new Set(captures(store, langId).filter((c) => srcs.has(c.sourceId)).map((c) => wordKey(langId, c.lemma))) : null;
   const since = f.recent ? now - f.recent * 864e5 : null;
   const wordsBy = new Map(words(store, langId).map((w) => [w.key, w]));
   let list = cards(store, langId).filter((c) => {
     if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
-    if (f.kind && c.kind !== f.kind) return false;
+    if (kinds && !kinds.has(c.kind)) return false;
     if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
     if (fromSrc && !fromSrc.has(c.wordKey)) return false;
     const lemma = c.wordKey?.split(':').slice(2).join(':');
-    if (f.stage && (stage.get(lemma) ?? 1) !== Number(f.stage)) return false;
+    if (stages && !stages.has(String(stage.get(lemma) ?? 1))) return false;
     if (since && (wordsBy.get(c.wordKey)?.createdAt || 0) < since) return false;
     if (f.hardest && c.fsrs.state === 'new') return false;
     return true;
