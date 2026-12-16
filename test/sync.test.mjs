@@ -115,3 +115,19 @@ test('the store comes back from its backend after a reload, with what was not ye
   assert.equal(s2.meta.deviceId, 'x');
   assert.equal(pendingCount(s2), 1);
 });
+
+test('forget drops what this device has, without deleting anything from the account', async () => {
+  const backend = memoryBackend();
+  const s1 = createStore({ backend, deviceId: 'x' });
+  s1.put('lang:es', { id: 'es', name: 'Español' });
+  s1.put('word:es:tener', { lemma: 'tener' });
+  await s1.flush();
+  s1.forget();
+  await s1.flush();
+  assert.equal(s1.keys().length, 0);
+  assert.equal(pendingCount(s1), 0); // no tombstones to push
+  const s2 = createStore({ backend });
+  await s2.load();
+  assert.equal(s2.keys().length, 0);
+  assert.equal(s2.meta.deviceId, 'x');
+});

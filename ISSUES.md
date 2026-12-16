@@ -197,7 +197,23 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   once); Download fetches the whole repo zip (the extension is its "extension" folder) since
   there is no separate extension download; the "Also new in Settings" card was a note on the
   board, not part of the page.
-- [ ] Sign-in and first run
+- [x] **Sign-in and first run** (sw v34), checked against "Sign-in, desktop", "on a phone", "New
+  account, and a forgotten password", "When things go sideways", "First run" (desktop and phone)
+  and "Clouds at any width". Desktop: the brand on a big cloud with three sample word cards
+  floating in the sky, the card on the right; phones: the brand on a small cloud above the card,
+  one cloud bottom right. Every state is built: Sign in / Create account tabs; Bienvenida de
+  vuelta; Empieza aquí (8+ characters, "Sign in with that account"); Mira tu correo (Open mail
+  for Gmail, Outlook, iCloud and Yahoo addresses, Send it again, Use a different email, the
+  Supabase Auth note); ¿Olvidaste la contraseña? (‹ Back to sign in, Send reset link); Una
+  contraseña nueva (the reset link now lands on #/reset, Show password, Save and sign in); a
+  wrong password outlines the field and says so; offline shows the rose note and dims Sign in;
+  Signing in… spins. "Try it on this device first" skips sign-in on this device; the first run
+  ("What are you learning?", Español / ASL / Something else, Start with Español →) shows
+  "On this device only · Sign in to sync", which opens #/signin. Signing in after trying it
+  asks about the words already here: Add them to my account, or Leave them out (they are
+  dropped from this device only, with no deletions sent to the account; store.forget, tested).
+  Differences, on purpose: the primary buttons are coral as the boards show (on the white card,
+  never on bare sky); the floating word cards are sample words, not hers.
 - [ ] Word list (step 3), then Common words and Goals.
 
 ## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)

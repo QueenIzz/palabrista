@@ -86,6 +86,17 @@ export function createStore({ backend, now = () => Date.now(), deviceId } = {}) 
     remove(key) {
       if (recs.has(key) && !recs.get(key).deleted) write(key, null, true);
     },
+    /**
+     * Forget every record on this device, with no tombstones: nothing is deleted from the account.
+     * For "Leave them out" when she signs in after trying it on this device.
+     */
+    forget() {
+      const keys = [...recs.keys()];
+      recs.clear();
+      Object.assign(meta, { cursor: null, userId: null, lastSync: null });
+      persist(keys);
+      emit(keys);
+    },
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

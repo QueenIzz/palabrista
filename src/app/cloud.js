@@ -75,7 +75,7 @@ export function createCloud(store, { onSynced } = {}) {
       if (!client) return;
       try {
         const kind = location.hash.includes('access_token=') || location.hash.includes('error_description=') ? await client.fromUrlHash(location.hash) : null;
-        if (kind) history.replaceState(null, '', location.pathname + (kind === 'recovery' ? '#/settings?reset=1' : '#/'));
+        if (kind) history.replaceState(null, '', location.pathname + (kind === 'recovery' ? '#/reset' : '#/'));
       } catch (e) {
         set({ error: e.message });
       }

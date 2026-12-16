@@ -10,7 +10,7 @@ import { loadLists } from '../data/wordlists.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
 import { h, bindApp } from './ui.js';
-import { signInView } from './views/signin.js';
+import { signInView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
 const store = createStore({ backend: idbBackend() });
@@ -30,7 +30,8 @@ bindApp(app);
 // A new device signs in first (so her words land in her account). A session saved on this device
 // counts while sync starts up; capture links from the phone work signed out.
 const SESSION_KEY = 'palabrista.session';
-const needsSignIn = (hash) => app.cloud?.configured && !app.cloud.user() && !localStorage.getItem(SESSION_KEY) && !hash.startsWith('#/capture');
+// "Try it on this device first" skips it until she chooses to sign in (#/signin).
+const needsSignIn = (hash) => app.cloud?.configured && !app.cloud.user() && !localStorage.getItem(SESSION_KEY) && !deviceOnly() && !hash.startsWith('#/capture');
 
 function match(hash) {
   const [path, qs = ''] = hash.replace(/^#/, '').split('?');
@@ -53,7 +54,8 @@ function draw() {
   if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
   drawing = true;
   try {
-    current = needsSignIn(location.hash || '#/') ? signInView(app) : view(app, params, query);
+    const h0 = location.hash || '#/';
+    current = needsSignIn(h0) || (h0.startsWith('#/signin') && !app.cloud?.user()) ? signInView(app, query) : h0.startsWith('#/reset') && app.cloud?.user() ? signInView(app, { mode: 'reset' }) : view(app, params, query);
   } catch (e) {
     console.error(e);
     current = { el: h('div', { class: 'col' }, h('div', { class: 'card pad' }, h('h2', null, 'Something broke on this screen'), h('p', { class: 'muted' }, String(e.message || e)), h('a', { href: '#/' }, 'Back to your languages'))) };

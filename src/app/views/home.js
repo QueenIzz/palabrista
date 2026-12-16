@@ -7,10 +7,11 @@ import { goalsView } from './goals.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { addSheet } from './add.js';
+import { firstRunView } from './signin.js';
 import { syncBadge } from './settings.js';
 
 const BANDS = ['#5FAFBF', '#FCE2DA', '#96D4E4', '#E4F3F7', '#D9E8D0'];
-const PRESETS = [
+export const PRESETS = [
   { id: 'es', name: 'Español', code: 'es', signed: false },
   { id: 'asl', name: 'ASL', code: 'ase', signed: true },
 ];
@@ -28,7 +29,7 @@ function greeting(l, name) {
 /** Home: the last language's Today (her languages list when there are none yet). */
 export function home(app, params, query) {
   const ls = q.langs(app.store);
-  if (!ls.length) return languages(app);
+  if (!ls.length) return firstRunView(app);
   const last = localStorage.getItem('palabrista.lastLang');
   const id = ls.some((l) => l.id === last) ? last : ls[0].id;
   history.replaceState(null, '', `#/l/${id}`);
@@ -77,7 +78,7 @@ export function languages(app) {
   };
 }
 
-function addLang(app, preset) {
+export function addLang(app, preset) {
   const { store } = app;
   const n = q.langs(store).length;
   const id = preset.id && !store.has(`lang:${preset.id}`) ? preset.id : newId();
