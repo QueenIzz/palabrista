@@ -13,9 +13,10 @@ const SHOW_KEY = 'palabrista.commonShow';
 const sessionKey = (id) => `palabrista.common.${id}`;
 const wide = () => matchMedia('(min-width: 900px)').matches;
 const STEP = 60;
-// The stages she can sort a word into, from "met it" to "knew it before Palabrista".
-const STAGE_BTNS = [['seen', 'Seen', 'met it'], ['recognize', 'Recognize', 'know the meaning'], ['recall', 'Recall', 'can say it'], ['use', 'Use', 'use it'], ['known', 'Known', 'knew it']];
-const KEYS = { seen: 'Seen: 1 or L', recognize: 'Recognize: 2', recall: 'Recall: 3', use: 'Use: 4', known: 'Known: 5 or K', later: 'Later: Space' };
+// Where a word starts: New (learn it from scratch), Recognize (knows the meaning), Recall (can say
+// it), or Know it (already hers: out of review). Use isn't offered: it's earned in the diario.
+const STAGE_BTNS = [['seen', 'New', 'learn it'], ['recognize', 'Recognize', 'know the meaning'], ['recall', 'Recall', 'can say it'], ['known', 'Know it', 'skip review']];
+const KEYS = { seen: 'New: 1 or L', recognize: 'Recognize: 2', recall: 'Recall: 3', known: 'Know it: 4 or K', later: 'Later: Space' };
 
 export function commonView(app, { lang: id }, query) {
   const { store } = app;
@@ -187,13 +188,13 @@ export function commonView(app, { lang: id }, query) {
     fill(sideEl,
       h('section', { class: 'glass cw-sess' }, h('h3', null, 'This session'),
         h('div', { class: 'cw-tiles' },
-          h('div', null, h('span', { class: 'cw-n' }, sess.known.length + sess.use.length), h('span', { class: 'tiny' }, 'known or use')),
+          h('div', null, h('span', { class: 'cw-n' }, sess.known.length + sess.use.length), h('span', { class: 'tiny' }, 'known')),
           h('div', { class: 'rose' }, h('span', { class: 'cw-n' }, n), h('span', { class: 'tiny' }, 'to learn')),
           h('div', null, h('span', { class: 'cw-n' }, sess.later.length), h('span', { class: 'tiny' }, 'low priority'))),
         !signs && h('span', { class: 'small' }, `Everyday ${l.name === 'Español' ? 'Spanish' : l.name}: ${(sess.start * 100).toFixed(1)}% → ${(now * 100).toFixed(1)}% this session`)),
       h('section', { class: 'glass cw-learn' },
         h('div', { class: 'row between' }, h('h3', null, `To learn · ${n}`), n > 0 && h('button', { class: 'btn-link small', onclick: () => { sess.learn.forEach((x) => undoChoice(x, false)); redraw(); } }, 'Clear')),
-        n ? sess.learn.slice(-4).reverse().map((lemma) => { const m = meaningOf(lemma, lemma); return h('div', { class: 'cw-li' }, h('div', { class: 'grow stack', style: { gap: 0 } }, h('b', null, label(lemma), h('span', { class: 'cw-lv' }, STAGE[FLOOR[sess.lv[lemma] || 'seen']].name)), m ? h('span', { class: 'small' }, m) : h('i', { class: 'small muted' }, 'meaning to fill')), h('button', { class: 'gx', 'aria-label': `Don’t learn ${lemma}`, onclick: () => undoChoice(lemma) }, icon('close', 12))); })
+        n ? sess.learn.slice(-4).reverse().map((lemma) => { const m = meaningOf(lemma, lemma); return h('div', { class: 'cw-li' }, h('div', { class: 'grow stack', style: { gap: 0 } }, h('b', null, label(lemma), h('span', { class: 'cw-lv' }, { seen: 'New', recognize: 'Recognize', recall: 'Recall' }[sess.lv[lemma] || 'seen'])), m ? h('span', { class: 'small' }, m) : h('i', { class: 'small muted' }, 'meaning to fill')), h('button', { class: 'gx', 'aria-label': `Don’t learn ${lemma}`, onclick: () => undoChoice(lemma) }, icon('close', 12))); })
           : h('p', { class: 'small muted', style: { margin: 0 } }, `Press Learn (or L) on ${unit} you want; they collect here.`),
         n > 4 && h('span', { class: 'small muted' }, `+ ${n - 4} more`),
         h('div', { class: 'grow' }),
@@ -229,7 +230,7 @@ export function commonView(app, { lang: id }, query) {
         h('span', { class: 'small' }, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, n), ' to learn · ', h('b', null, sess.later.length), ' later ', sess.undo.length > 0 && h('button', { class: 'btn-link small', onclick: undoLast }, 'undo'))),
       h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 8).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
-        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'to learn · Seen', recognize: 'to learn · Recognize', recall: 'to learn · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
+        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'to learn · New', recognize: 'to learn · Recognize', recall: 'to learn · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
       n > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${n} to learn`), ' · ', h('span', { class: 'small muted' }, `start ${q.dayText(q.newCardsStart(store, id).offset)}`)),
         h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))));
   };
@@ -245,11 +246,10 @@ export function commonView(app, { lang: id }, query) {
     if (k === 'z') return undoLast();
     if (!r || r.mine) return;
     const go = (kind) => { act(r.w, kind); if (choice(r.lemma)) { cursor++; drawRows(); } };
-    if (k === 'k' || k === '5') go('known');
+    if (k === 'k' || k === '4') go('known');
     else if (k === 'l' || k === '1') go('seen');
     else if (k === '2') go('recognize');
     else if (k === '3') go('recall');
-    else if (k === '4') go('use');
     else if (k === ' ') { e.preventDefault(); go('later'); }
     else if (k === 'p') { peeked.add(r.lemma); drawRows(); }
   };
@@ -268,7 +268,7 @@ export function commonView(app, { lang: id }, query) {
           h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you learn become cards.`)),
         h('div', { class: 'cw-grid' }, jumpEl,
           h('section', { class: 'card cw-list' }, headEl, listEl,
-            h('div', { class: 'cw-keys tiny' }, [['↑ ↓', 'move'], ['1–4', 'Seen, Recognize, Recall, Use'], ['K', 'Known'], ['Space', 'later: low priority'], ['P', 'peek'], ['Z', 'undo']].map(([a, b]) => h('span', null, h('b', null, a), ' ', b)))),
+            h('div', { class: 'cw-keys tiny' }, [['↑ ↓', 'move'], ['1–3', 'New, Recognize, Recall'], ['4 or K', 'Know it'], ['Space', 'later: low priority'], ['P', 'peek'], ['Z', 'undo']].map(([a, b]) => h('span', null, h('b', null, a), ' ', b)))),
           sideEl)],
         nav: langNav(id, 'goals'),
       })

@@ -1087,3 +1087,4 @@ textarea.dtext { overflow: hidden; height: auto; }
 .cw-peek { font-size: 14px; text-align: left; }
 .cw-btns { gap: 4px; }
 .cw-btns > .cw-b.later { height: 34px; }
+.cw-b.seen.on, .cw-pb.seen { background: #FCE2DA; border-color: #FCE2DA; color: #3A1F19; }
