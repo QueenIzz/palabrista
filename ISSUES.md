@@ -145,8 +145,20 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   front, Front, Back, Shown after answering, Pause / Reset / Delete / Save); phones open the
   editor as a sheet. Differences, on purpose: the tabs also show on phones (the only way to All
   cards there); empty practice tiles are hidden; the tick boxes stay (picking several to pause,
-  reset or delete); "Failed often" is called "Keep slipping" to match the leech wording. · [ ] Review C · [ ] Diario · [ ] Library ·
-  [ ] Settings, ? guide, Tips · [ ] Sign-in and first run.
+  reset or delete); "Failed often" is called "Keep slipping" to match the leech wording.
+- [x] **Review C** (sw v30), checked against "Review C: typed", "flashcard" and "on a phone". Full
+  width; the card fills the screen in two halves, white prompt and pale-sky answer, both centred;
+  a huge word (88px); stage track with past stages filled teal and the current one ink; the answer
+  in a white box (with Claude's picture when the word has one), the sentence beside it after
+  answering; grades grey on sky with their key (1–4), Good outlined; a white "Show answer" button.
+  Phones: the white prompt on top, the sky panel at the bottom, no card-type pill and no key
+  numbers. Differences, on purpose: Type answers and Undo are small round buttons at the end of
+  the progress row (the boards have no place for them, and she uses both); "Practice" shows there
+  as a tag in practice sessions; the language tag only shows when a review mixes languages.
+- [ ] Diario
+- [ ] Library
+- [ ] Settings, ? guide, Tips
+- [ ] Sign-in and first run
 - [ ] Word list (step 3), then Common words and Goals.
 
 ## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)
