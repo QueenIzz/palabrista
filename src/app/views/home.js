@@ -99,6 +99,24 @@ export function addLangSheet(app, existing) {
     })), { label: 'Add a language' });
 }
 
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+/** "Continue <Library item>": done once she saves a word from it or logs time on it today, or ticks it herself. */
+function sourceRow(store, l, src, now) {
+  const since = q.startOfDay(now);
+  const saved = q.captures(store, l.id).some((c) => c.sourceId === src.id && c.createdAt >= since);
+  const timed = store.list('time:').some((t) => t.sourceId === src.id && t.at >= since);
+  const ticked = src.doneOn === dayKey(now);
+  return {
+    pre: l.signed ? 'Watch' : src.type === 'book' ? 'Read' : src.type === 'audio' ? 'Listen to' : 'Continue',
+    key: src.title,
+    meta: saved ? 'Saved words from it today' : timed ? 'Logged time on it today' : ticked ? 'Done for today' : 'From your Library · tap the circle when done',
+    done: saved || timed || ticked,
+    href: `#/l/${l.id}/source/${src.id}`,
+    toggle: saved || timed ? null : () => store.update(`source:${src.id}`, (x) => ({ ...x, doneOn: ticked ? null : dayKey(now) })),
+  };
+}
+
 export function today(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
@@ -121,14 +139,16 @@ export function today(app, { lang: id }) {
     { pre: 'Review', key: plural(due.length, 'card'), meta: due.length ? `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}` : reviewedToday ? 'All done for today' : 'Nothing due yet: save some words', done: !due.length && reviewedToday, href: due.length ? `#/review?lang=${id}` : null },
     !l.signed && { pre: 'Write in your', key: 'diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     inbox.length && { pre: 'Sort', key: plural(inbox.length, 'capture'), post: 'in your inbox', meta: 'Add meanings, make cards', done: false, href: `#/l/${id}/inbox` },
-    using[0] && { pre: l.signed ? 'Watch' : using[0].type === 'book' ? 'Read' : using[0].type === 'audio' ? 'Listen to' : 'Continue', key: using[0].title, meta: 'From your Library', done: false, href: `#/l/${id}/source/${using[0].id}` },
+    using[0] && sourceRow(store, l, using[0], now),
   ].filter(Boolean);
 
   const planCard = h('section', { class: 'card pad stack', style: { gap: '14px' } },
     h('div', { class: 'row between' }, h('h2', null, "Today's plan"), h('span', { class: 'small muted' }, minutesWeek ? [h('b', null, minutesWeek), ' min this week'] : '')),
-    plan.map((p) => h(p.href ? 'a' : 'div', { class: 'plan-row', href: p.href },
-      h('span', { class: `plan-dot${p.done ? ' done' : ''}` }, p.done && icon('check', 14)),
-      h('div', { class: 'grow' },
+    plan.map((p) => h('div', { class: 'plan-row' },
+      p.toggle
+        ? h('button', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-label': p.done ? 'Not done after all' : 'Mark done for today', 'aria-pressed': String(!!p.done), onclick: p.toggle }, p.done && icon('check', 14))
+        : h('span', { class: `plan-dot${p.done ? ' done' : ''}` }, p.done && icon('check', 14)),
+      h(p.href ? 'a' : 'div', { class: 'grow', href: p.href, style: { textDecoration: 'none' } },
         h('div', null, p.pre, ' ', h('b', null, p.key), p.post ? ' ' + p.post : ''),
         h('div', { class: 'small muted' }, p.meta)))),
     due.length ? roseButton('Start review →', { href: `#/review?lang=${id}` }) : roseButton(l.signed ? '+ Save a sign' : '+ Find words in your Library', { href: l.signed ? `#/l/${id}/sign` : `#/l/${id}/library` }));

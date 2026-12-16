@@ -144,8 +144,10 @@ select.inp { appearance: none; }
 
 /* plan */
 .plan-row { display: flex; gap: 12px; align-items: center; text-decoration: none; }
-.plan-dot { width: 26px; height: 26px; flex: none; border-radius: 999px; border: 1.5px solid var(--slate); display: flex; align-items: center; justify-content: center; color: #fff; }
+.plan-dot { width: 26px; height: 26px; padding: 0; background: none; cursor: default; flex: none; border-radius: 999px; border: 1.5px solid var(--slate); display: flex; align-items: center; justify-content: center; color: #fff; }
 .plan-dot.done { background: var(--slate); }
+button.plan-dot { cursor: pointer; position: relative; }
+button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
 
 /* library */
 .src { display: flex; gap: 12px; background: #fff; border-radius: 20px; box-shadow: var(--shadow-s); padding: 12px 14px; text-decoration: none; }
