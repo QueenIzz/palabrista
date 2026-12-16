@@ -15,6 +15,7 @@ other projects' styles or rules.
 ## Run
 - `npm run dev` → http://localhost:5190. Static files, no build step.
 - `npm test`: node --test, pure logic, the memory store and a fake sync server.
+- Live: https://queenizz.github.io/palabrista/ (GitHub Pages from `main`, public repo QueenIzz/palabrista). Deploying = commit + `git push`. Bump `sw.js` VERSION on every deploy that changes files, or installed copies keep the old ones.
 
 ## Layout
 - `index.html`, `app.css`, `sw.js` (offline; bump VERSION when the file list changes), `manifest.webmanifest`, `icons/`.
@@ -42,6 +43,6 @@ other projects' styles or rules.
 ## Rules
 - Plain ES modules, no bundler or framework.
 - Only the URL and the publishable key go in config. Never ask for the secret or service_role key.
-- Never deploy to Netlify unless she explicitly asks (her free-plan credits are low).
+- Hosting is GitHub Pages; never move it to Netlify unless she asks (her free-plan credits are low). The repo is public: never commit her data, tokens or secrets.
 - Tests and headless checks use throwaway data (memory store, scratch Chrome profile). Never point them at her real account.
 - `replaceChildren` with conditional children prints "null"/"false": use `fill()` from ui.js.
