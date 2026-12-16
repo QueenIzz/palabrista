@@ -22,6 +22,16 @@ function greeting(l, name) {
   return [hr < 12 ? 'good morning' : hr < 18 ? 'good afternoon' : 'good evening', who];
 }
 
+/** Home: the last language's Today (her languages list when there are none yet). */
+export function home(app, params, query) {
+  const ls = q.langs(app.store);
+  if (!ls.length) return languages(app);
+  const last = localStorage.getItem('palabrista.lastLang');
+  const id = ls.some((l) => l.id === last) ? last : ls[0].id;
+  history.replaceState(null, '', `#/l/${id}`);
+  return today(app, { lang: id }, query);
+}
+
 export function languages(app) {
   const { store } = app;
   const ls = q.langs(store);
@@ -133,7 +143,7 @@ function reviewRow(rs, id, now, mins, newWords) {
 export function today(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
-  if (!l) return { el: screen({ back: { href: '#/', label: 'Languages' }, body: h('p', null, 'That language is gone.') }) };
+  if (!l) return { el: screen({ back: { href: '#/languages', label: 'Languages' }, body: h('p', null, 'That language is gone.') }) };
   const now = Date.now();
   const s = q.settings(store);
   const due = q.dueQueue(store, id, now);
@@ -184,9 +194,7 @@ export function today(app, { lang: id }) {
     el: screen({
       kicker: greeting(l, s.name),
       title: 'Today',
-      back: { href: '#/', label: 'Languages' },
-      tag: l.name,
-      right: h('a', { class: 'round glass', href: `#/l/${id}/more`, 'aria-label': 'More' }, '⋯'),
+      right: h('a', { class: 'chip glass', href: `#/l/${id}/more` }, 'More ⋯'),
       body: [planCard, h('div', { class: 'grid2' }, words, side)],
       nav: langNav(id, 'today', () => addSheet(app, l)),
     }),
@@ -214,7 +222,7 @@ export function more(app, { lang: id }) {
             if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
             app.store.remove(`lang:${id}`);
             toast(`${l.name} removed.`);
-            app.go('#/');
+            app.go('#/languages');
           },
         }, `Remove ${l.name}`)),
       nav: langNav(id, null, () => addSheet(app, l)),

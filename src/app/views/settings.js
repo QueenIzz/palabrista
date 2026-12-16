@@ -144,7 +144,7 @@ export function settingsView(app, params, query) {
 
   return {
     el: screen({
-      back: { href: '#/', label: 'Languages' }, title: 'Settings',
+      back: { href: '#/', label: q.langs(store).length ? 'Today' : 'Languages' }, title: 'Settings',
       body: [
         h('section', { class: 'card pad stack' }, h('h2', null, 'You'), field('Name', name), field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.')),
         h('section', { class: 'card pad stack' }, h('h2', null, 'Account & sync'), account),

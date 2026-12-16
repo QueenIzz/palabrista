@@ -3,12 +3,12 @@
 // they're fetched. Supabase and YouTube always go to the network.
 // Bump VERSION when the file list changes.
 
-const VERSION = 'palabrista-v13';
+const VERSION = 'palabrista-v14';
 const FILES = [
-  './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  './', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/mark.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
   'src/app/main.js', 'src/app/routes.js', 'src/app/ui.js', 'src/app/cloud.js', 'src/app/youtube.js', 'src/app/recorder.js', 'src/app/speech.js',
   'src/app/views/home.js', 'src/app/views/add.js', 'src/app/views/settings.js', 'src/app/views/library.js', 'src/app/views/review.js',
-  'src/app/views/words.js', 'src/app/views/diario.js', 'src/app/views/capture.js', 'src/app/views/extras.js',
+  'src/app/views/words.js', 'src/app/views/diario.js', 'src/app/views/capture.js', 'src/app/views/extras.js', 'src/app/views/help.js', 'src/app/views/signin.js',
   'src/data/store.js', 'src/data/idb.js', 'src/data/keys.js', 'src/data/queries.js', 'src/data/wordlists.js',
   'data/es/frequency.json', 'data/es/forms.json', 'data/asl/frequency.json',
   'src/model/text.js', 'src/model/transcript.js', 'src/model/lemma.js', 'src/model/fsrs.js', 'src/model/capture.js', 'src/model/stages.js',

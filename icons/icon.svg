@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5FAFBF"/><stop offset=".55" stop-color="#96D4E4"/><stop offset="1" stop-color="#E4F3F7"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#sky)"/>
-  <rect x="96" y="120" width="320" height="272" rx="56" fill="#FFFFFF"/>
-  <rect x="146" y="176" width="220" height="26" rx="13" fill="#E4F3F7"/>
-  <rect x="146" y="243" width="74" height="26" rx="13" fill="#96D4E4"/>
-  <rect x="232" y="232" width="134" height="48" rx="16" fill="#EE9786"/>
-  <rect x="146" y="310" width="150" height="26" rx="13" fill="#4A5F69"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FAFBF"/><stop offset="1" stop-color="#96D4E4"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#s)"/><g transform="translate(86 108) scale(10)" fill="#fff"><circle cx="11" cy="15" r="7"/><circle cx="19" cy="11" r="9"/><circle cx="26" cy="16" r="6"/><rect x="8" y="14" width="22" height="8" rx="4"/><path d="M10 20 L7 27 L15 21 Z"/></g></svg>

@@ -208,6 +208,8 @@ export function reviewView(app, params, query) {
       draw();
     } else if (shown && ['1', '2', '3', '4'].includes(e.key)) {
       root.querySelectorAll('.grade')[Number(e.key) - 1]?.click();
+    } else if ((e.key === 'z' || e.key === 'Z') && undo) {
+      undoLast();
     }
   };
   document.addEventListener('keydown', onKey);

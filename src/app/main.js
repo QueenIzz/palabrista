@@ -9,7 +9,9 @@ import { fileArrivals, langs } from '../data/queries.js';
 import { loadLists } from '../data/wordlists.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
-import { h } from './ui.js';
+import { h, bindApp } from './ui.js';
+import { signInView } from './views/signin.js';
+import { openHelp, helpSeen } from './views/help.js';
 
 const store = createStore({ backend: idbBackend() });
 let current = null;
@@ -23,6 +25,12 @@ const app = {
   back: (fallback) => (history.length > 1 ? history.back() : (location.hash = fallback)),
   rerender: () => draw(),
 };
+bindApp(app);
+
+// A new device signs in first (so her words land in her account). A session saved on this device
+// counts while sync starts up; capture links from the phone work signed out.
+const SESSION_KEY = 'palabrista.session';
+const needsSignIn = (hash) => app.cloud?.configured && !app.cloud.user() && !localStorage.getItem(SESSION_KEY) && !hash.startsWith('#/capture');
 
 function match(hash) {
   const [path, qs = ''] = hash.replace(/^#/, '').split('?');
@@ -41,9 +49,10 @@ function draw() {
   const root = document.getElementById('app');
   current?.destroy?.();
   const { view, params, query } = match(location.hash || '#/');
+  if (params.lang) localStorage.setItem('palabrista.lastLang', params.lang);
   drawing = true;
   try {
-    current = view(app, params, query);
+    current = needsSignIn(location.hash || '#/') ? signInView(app) : view(app, params, query);
   } catch (e) {
     console.error(e);
     current = { el: h('div', { class: 'col' }, h('div', { class: 'card pad' }, h('h2', null, 'Something broke on this screen'), h('p', { class: 'muted' }, String(e.message || e)), h('a', { href: '#/' }, 'Back to your languages'))) };
@@ -93,6 +102,11 @@ addEventListener('hashchange', () => {
 async function boot() {
   await store.load();
   app.cloud = createCloud(store, { onSynced: () => fileArrivals(store) });
+  let lastState = app.cloud.status.state;
+  app.cloud.onStatus((st) => {
+    if ((st.state === 'signed-out') !== (lastState === 'signed-out')) draw();
+    lastState = st.state;
+  });
   draw();
   await app.cloud.init().catch((e) => console.warn('sync', e));
   fileArrivals(store);
@@ -101,5 +115,27 @@ async function boot() {
   }
 }
 
-boot();
+// The ? guide: the header button, the ? key, and once by itself on her first visit.
+document.addEventListener('palabrista:help', () => openHelp());
+const firstHelp = () => {
+  if (!helpSeen() && !needsSignIn(location.hash || '#/') && langs(store).length && !document.querySelector('.sheet-wrap')) openHelp();
+};
+
+// Keyboard: ? help, A add, G then T/W/S/D/L to go somewhere. Never while typing or in a sheet.
+let gPressed = 0;
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || typing() || document.querySelector('.sheet-wrap')) return;
+  const lang = localStorage.getItem('palabrista.lastLang');
+  if (e.key === '?') return openHelp();
+  if (e.key === 'a' || e.key === 'A') return document.querySelector('.add-pill, .nav-add')?.click();
+  if (e.key === 'g' || e.key === 'G') return (gPressed = Date.now());
+  if (Date.now() - gPressed < 1500 && lang) {
+    const to = { t: '', w: '/words', d: '/diario', l: '/library' }[e.key.toLowerCase()];
+    gPressed = 0;
+    if (e.key.toLowerCase() === 's') location.hash = `#/review?lang=${lang}`;
+    else if (to != null) location.hash = `#/l/${lang}${to}`;
+  }
+});
+
+boot().then(() => setTimeout(firstHelp, 600));
 window.palabrista = app; // for poking at it from the console

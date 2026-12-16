@@ -1,6 +1,6 @@
 // Hash routes → screens. The first one is also where unknown links land.
 
-import { languages, today, more } from './views/home.js';
+import { languages, today, more, home } from './views/home.js';
 import { settingsView } from './views/settings.js';
 import { libraryView, newSourceView, sourceView, inboxView } from './views/library.js';
 import { reviewView } from './views/review.js';
@@ -10,7 +10,8 @@ import { quickView, signView, captureLinkView } from './views/capture.js';
 import { importView, placementView, mistakesView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
 
 export const routes = [
-  ['/', languages],
+  ['/', home],
+  ['/languages', languages],
   ['/settings', settingsView],
   ['/review', reviewView],
   ['/capture', captureLinkView],

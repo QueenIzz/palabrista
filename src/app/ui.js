@@ -55,6 +55,12 @@ const ICONS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  words: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  study: '<rect x="3" y="7" width="13" height="13" rx="2.5"/><path d="M7 4h11.5A2.5 2.5 0 0121 6.5V17"/>',
+  diario: '<path d="M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2z"/><path d="M6 17a2 2 0 012-2h11M10 7h5"/>',
+  library: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.5 5l3.8 1 -3.6 14-3.8-1"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17h.01"/>',
   sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
 };
 
@@ -66,10 +72,66 @@ export function icon(name, size = 20) {
   return span;
 }
 
+/** The cloud mark: a cloud that is also a speech bubble. */
+export const MARK = '<svg viewBox="0 0 34 28" width="30" height="25" aria-hidden="true"><g fill="#EE9786"><circle cx="11" cy="15" r="7"/><circle cx="19" cy="11" r="9"/><circle cx="26" cy="16" r="6"/><rect x="8" y="14" width="22" height="8" rx="4"/><path d="M10 20 L7 27 L15 21 Z"/></g></svg>';
+export const brand = (href = '#/') => h('a', { class: 'brand', href, 'aria-label': 'Palabrista' }, h('span', { class: 'ic', html: MARK }), h('span', { class: 'brand-w' }, 'palabrista'));
+
+// The app (store, languages) for the shared header; main.js binds it once.
+let APP = null;
+export const bindApp = (app) => (APP = app);
+
+/** A small menu under a button; closes on a pick, a click outside or Escape. */
+export function popMenu(anchor, items) {
+  document.querySelector('.pop')?.remove();
+  const r = anchor.getBoundingClientRect();
+  const menu = h('div', { class: 'pop', role: 'menu', style: { top: `${r.bottom + 8}px`, left: `${Math.max(12, Math.min(r.left, innerWidth - 260))}px` } },
+    items.map((it) => h(it.href ? 'a' : 'button', { class: `pop-i${it.on ? ' on' : ''}`, role: 'menuitem', href: it.href, onclick: () => { close(); it.onclick?.(); } }, it.icon && icon(it.icon, 18), it.label)));
+  const away = (e) => !menu.contains(e.target) && e.target !== anchor && close();
+  const key = (e) => e.key === 'Escape' && close();
+  function close() {
+    menu.remove();
+    document.removeEventListener('pointerdown', away);
+    document.removeEventListener('keydown', key);
+  }
+  setTimeout(() => document.addEventListener('pointerdown', away));
+  document.addEventListener('keydown', key);
+  document.body.append(menu);
+  menu.querySelector('a, button')?.focus();
+  return close;
+}
+
+const openHelp = () => document.dispatchEvent(new CustomEvent('palabrista:help'));
+
+/** The header on every language screen: mark, language switcher, the nav (desktop), Add, help, settings. */
+function appHeader(langId, active, onAdd) {
+  const langs = APP ? APP.store.list('lang:').sort((a, b) => a.createdAt - b.createdAt) : [];
+  const cur = langs.find((l) => l.id === langId);
+  const sw = h('button', { class: 'lang-sw glass', 'aria-haspopup': 'menu', onclick: () => popMenu(sw, [
+    ...langs.map((l) => ({ label: l.name, href: `#/l/${l.id}`, on: l.id === langId })),
+    { label: 'All languages', href: '#/languages' },
+  ]) }, cur?.name || 'Languages', h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾'));
+  return h('header', { class: 'apphead glass' },
+    brand(`#/l/${langId}`),
+    sw,
+    h('nav', { class: 'apphead-nav', 'aria-label': 'Main' }, navItems(langId, active).map((it) => h('a', { class: `hn${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, it.label))),
+    h('button', { class: 'add-pill', 'aria-haspopup': 'dialog', onclick: onAdd }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), 'Add'),
+    h('button', { class: 'round-w', 'aria-label': 'How Palabrista works', title: 'How Palabrista works (?)', onclick: openHelp }, icon('help', 20)),
+    h('a', { class: 'round-w', href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear', 20)));
+}
+
+const navItems = (langId, active) => [
+  { key: 'today', label: 'Today', href: `#/l/${langId}` },
+  { key: 'words', label: 'Words', href: `#/l/${langId}/words` },
+  { key: 'study', label: 'Study', href: `#/review?lang=${langId}` },
+  { key: 'diario', label: 'Diario', href: `#/l/${langId}/diario` },
+  { key: 'library', label: 'Library', href: `#/l/${langId}/library` },
+].map((it) => ({ ...it, on: it.key === active }));
+
 /** The screen frame: sky, a top row (back chip, a title tag, an optional right button), content. */
 export function screen({ back, tag, right, title, kicker, body, foot, nav, wide }) {
   return h('div', { class: `screen${nav ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
     ...['a', 'b', 'c'].map((k) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'))),
+    nav?._header,
     h('main', { class: 'col' },
       (back || tag || right) && h('div', { class: 'toprow' },
         h('div', { class: 'toprow-l' },
@@ -84,14 +146,14 @@ export function screen({ back, tag, right, title, kicker, body, foot, nav, wide 
 }
 
 /** The bottom bar inside a language: Today · Words · + · Diario · Library. */
+/** The phone's bottom bar (five equal tabs and a separate round +), plus the header for every size. */
 export function langNav(langId, active, onAdd) {
-  const item = (key, label, href) => h('a', { class: `nav-i${active === key ? ' on' : ''}`, href }, label);
-  return h('nav', { class: 'nav glass', 'aria-label': 'Main' },
-    item('today', 'Today', `#/l/${langId}`),
-    item('words', 'Words', `#/l/${langId}/words`),
-    h('button', { class: 'nav-add', 'aria-label': 'Add', onclick: onAdd }, icon('plus')),
-    item('diario', 'Diario', `#/l/${langId}/diario`),
-    item('library', 'Library', `#/l/${langId}/library`));
+  const bar = h('div', { class: 'navbar' },
+    h('nav', { class: 'nav glass', 'aria-label': 'Main' },
+      navItems(langId, active).map((it) => h('a', { class: `nav-i${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, icon(it.key, 20), h('span', null, it.label)))),
+    h('button', { class: 'nav-add', 'aria-label': 'Add', onclick: onAdd }, icon('plus', 24)));
+  bar._header = appHeader(langId, active, onAdd);
+  return bar;
 }
 
 export const roseButton = (label, props = {}) => h(props.href ? 'a' : 'button', { class: 'btn-rose', ...props }, label);

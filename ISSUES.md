@@ -65,7 +65,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    bands and map open their words; diario correction prompt ignores accents; custom scrollbars
    everywhere (thin rounded slate thumb, inset track) so rounded cards and sheets don't get a
    square bar (also written into the design system).
-2. **Sign-in gate and home.** Full-screen sign-in on a new device; open on the last language's
+2. ~~**Sign-in gate and home.**~~ Deployed 2026-12-16 (with the header, phone nav, cloud mark + app icon, the ? guide and keyboard shortcuts; the Settings redesign is still to do). Full-screen sign-in on a new device; open on the last language's
    Today; header with language switcher and Settings on every screen; Languages becomes the switcher.
 3. **Frequency list.** Build 2–3 blends from everyday-speech sources, preferring ones that count
    how many different films/shows a word appears in (e.g. SUBTLEX-ESP's contextual diversity),
@@ -105,7 +105,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [x] The review checkmark goes back and forth, with no explanation.
   Why: "done" = nothing due right now AND reviewed today. New cards come back after minutes
   (learning steps), so it unticks each time one comes due, then ticks again.
-- [ ] Languages is the welcome screen, and Settings is only reachable from it (gear on Languages).
+- [x] Languages is the welcome screen, and Settings is only reachable from it (gear on Languages).
 - [ ] The time capsule is never prompted or explained, and there is no reason to do it.
   Why: it lives only under More, with no reminder on Today and no "it's been a month" nudge.
 
@@ -175,7 +175,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [ ] (Claude) Can-do goals are a flat checklist, not tied to a level.
 
 ## Account and settings
-- [ ] Should be asked to sign in before anything else, with a polished screen.
+- [x] Should be asked to sign in before anything else, with a polished screen.
   Why: sign-in lives in a card in Settings; the app works signed-out with no prompt.
 
 ## Desktop
