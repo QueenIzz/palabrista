@@ -336,7 +336,7 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
 
 /* lists: filters, picking several */
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.filters select.inp { width: auto; flex: 1 1 110px; height: 40px; padding: 0 12px; font-size: 14px; }
+.filters select.inp { width: auto; min-width: 0; max-width: 100%; flex: 1 1 110px; height: 40px; padding: 0 12px; font-size: 14px; }
 .selbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; min-height: 34px; }
 .tick { width: 18px; height: 18px; accent-color: var(--slate); flex: none; margin: 0; }
 .card-row { cursor: pointer; }
@@ -355,7 +355,6 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
   .dash { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 18px; }
   .dash-side { grid-template-columns: 1fr 1fr; }
   .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
-  .split-b { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow: auto; }
 }
 
 /* study */
@@ -391,3 +390,28 @@ a.ready:hover { background: var(--sky3); }
   .sheet.help .help-step { padding: 8px 12px; }
   .sheet.help .help-title { font-size: 22px; }
 }
+
+/* goals */
+.goal-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.goal-row .tick { margin-top: 3px; }
+.level-sel.inp { width: auto; height: 34px; padding: 0 10px; font-size: 13px; }
+.cefr-row { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cefr-lv { flex: none; width: 34px; }
+
+/* Spacing guards: items in a column never get squashed, and nothing pushes a card sideways. */
+.stack > * { flex-shrink: 0; }
+.card, .split > *, .dash > *, .grid2 > * { min-width: 0; }
+select.inp { max-width: 100%; text-overflow: ellipsis; }
+.filters > * { min-width: 0; }
+html, body { overflow-x: hidden; }
+
+/* More */
+.more-grid { display: grid; gap: 14px; }
+@media (min-width: 900px) { .more-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.more-link { display: block; padding: 12px 14px; border-radius: 16px; background: var(--soft); text-decoration: none; color: var(--ink); }
+.more-link:hover { background: var(--sky3); }
+.more-h { margin: 8px 0 0; }
+
+.skills { display: grid; gap: 12px; align-items: start; }
+@media (min-width: 720px) { .skills { grid-template-columns: 1fr 1fr; } }
+.level-sel.inp { max-width: 100%; flex: 0 1 auto; }

@@ -41,6 +41,7 @@ const TIPS = [
   ['Ten minutes a day beats an hour on Sunday.', 'Cards are timed for daily visits.'],
   ['Already know a word?', 'Mark it known and it stops coming up in review and in your Library to-dos.'],
   ['Save words from anywhere.', 'The browser extension (Alt Shift P picks a word from the caption line) and the iPhone Share sheet send words to your inbox. Set them up in Settings.'],
+  ['What do A1 to C2 mean?', 'The Goals page (More → Goals) explains the levels in plain words, with can-do lists for each.'],
   ['Let an AI assistant fill in the rest.', 'Connect any assistant that supports connectors (MCP) in Settings, and it can add examples, grammar notes and pictures to new words.'],
 ];
 

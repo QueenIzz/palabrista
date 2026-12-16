@@ -175,7 +175,7 @@ export function timeView(app, { lang: id }, query) {
 
   return {
     el: screen({
-      back: back(id), tag: l.name, title: 'Time & goals',
+      back: back(id), tag: l.name, title: 'Time',
       body: [
         h('div', { class: 'grid2' },
           h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'This week'), h('span', { class: 'big-num' }, week), h('span', { class: 'small muted' }, 'minutes')),
@@ -191,12 +191,7 @@ export function timeView(app, { lang: id }, query) {
               toast(`${n} min logged.`);
             },
           })),
-        h('section', { class: 'card pad stack' }, h('h2', null, 'Can-do goals'),
-          goals.length ? goals.map((g) => h('label', { class: 'row', style: { alignItems: 'flex-start' } },
-            h('input', { type: 'checkbox', checked: g.done, onchange: (e) => store.put(`goal:${g.id}`, { ...g, done: e.target.checked, doneAt: e.target.checked ? Date.now() : null }) }),
-            h('span', { class: 'grow', style: { textDecoration: g.done ? 'none' : 'none' } }, g.text, g.done && g.doneAt ? h('span', { class: 'tiny muted' }, ` · ${ago(g.doneAt)}`) : ''),
-            h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => store.remove(`goal:${g.id}`) }, 'remove'))) : h('p', { class: 'small muted', style: { margin: 0 } }, 'Things you want to be able to do. Tick them off when you can.'),
-          h('div', { class: 'row' }, goalText, smallButton('Add', { onclick: () => { if (!goalText.value.trim()) return; const gid = newId(); store.put(`goal:${gid}`, { id: gid, lang: id, kind: 'can-do', text: goalText.value.trim(), done: false, createdAt: Date.now() }); } }))),
+        h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/goals`, style: { textDecoration: 'none' } }, h('b', null, 'Goals →'), h('span', { class: 'small muted' }, 'Your own goals, your level, and what the levels mean')),
         logs.length > 0 && h('section', { class: 'card pad stack s' }, h('h2', null, 'Logged'),
           logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => store.remove(`time:${t.id}`) }, '×')))),
       ],

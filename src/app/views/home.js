@@ -186,8 +186,8 @@ export function today(app, { lang: id }) {
     h('a', { class: 'card s', href: `#/l/${id}/cards?kind=fix`, style: { padding: '12px 14px', textDecoration: 'none' } },
       h('div', { class: 'small muted' }, 'Mistake bank'),
       h('div', null, mistakes.length ? [h('b', null, mistakes.filter((m) => !m.carded).length), ' not on cards yet'] : 'Note one down')),
-    h('a', { class: 'card s', href: `#/l/${id}/time`, style: { padding: '12px 14px', textDecoration: 'none' } },
-      h('div', { class: 'small muted' }, 'Time & goals'),
+    h('a', { class: 'card s', href: `#/l/${id}/goals`, style: { padding: '12px 14px', textDecoration: 'none' } },
+      h('div', { class: 'small muted' }, 'Goals and time'),
       h('div', null, minutesWeek ? [h('b', null, minutesWeek), ' min this week'] : 'Log some time')));
 
   return {
@@ -205,27 +205,35 @@ export function today(app, { lang: id }) {
 /** Everything else for a language: notebook, import, placement, settings for it. */
 export function more(app, { lang: id }) {
   const l = q.lang(app.store, id);
-  const link = (href, title, sub) => h('a', { class: 'card s', href, style: { padding: '14px 16px', textDecoration: 'none', display: 'block' } }, h('b', null, title), h('div', { class: 'small muted' }, sub));
+  const link = (href, title, sub) => h('a', { class: 'more-link', href }, h('b', null, title), h('div', { class: 'small muted' }, sub));
+  const group = (title, ...links) => h('section', { class: 'card pad stack s' }, h('h2', null, title), links);
   return {
     el: screen({
       back: { href: `#/l/${id}`, label: 'Today' }, tag: l.name, title: 'More',
+      wide: true,
       body: h('div', { class: 'stack' },
-        link(`#/l/${id}/notes`, 'Notebook', 'Grammar notes and anything you want to keep'),
-        link(`#/l/${id}/cards?kind=fix`, 'Mistakes', 'What you got wrong, and the fix (also on each word’s page)'),
-        link(`#/l/${id}/time`, 'Time, goals and can-do', 'Minutes logged, what you can do now'),
-        link(`#/l/${id}/capsule`, 'Time capsule', 'Record yourself once a month, hear how far you came'),
-        link(`#/l/${id}/import`, 'Import words', 'Anki, a spreadsheet, markdown, a messy list'),
-        link(`#/l/${id}/placement`, 'Find my level with Claude', 'A prompt for Claude, then paste the result back'),
-        h('button', { class: 'btn-ghost glass', onclick: () => addLangSheet(app, l) }, `Edit ${l.name}`),
+        h('div', { class: 'more-grid' },
+          group('Your progress',
+            link(`#/l/${id}/goals`, 'Goals', 'Your own goals, your level for each skill, and what A1 to C2 mean'),
+            link(`#/l/${id}/time`, 'Time', 'Minutes spent, by activity'),
+            !l.signed && link(`#/l/${id}/capsule`, 'Time capsule', 'Record yourself once a month, and hear how far you have come')),
+          group('Your notes',
+            link(`#/l/${id}/notes`, 'Notebook', 'Grammar notes, class notes, anything you want to keep'),
+            !l.signed && link(`#/l/${id}/cards?kind=fix`, 'Mistakes', 'Every mistake and its fix (each also shows on its word)')),
+          group('Bring words in',
+            link(`#/l/${id}/import`, 'Import words', 'From Anki, a spreadsheet, markdown or a messy list'),
+            link(`#/l/${id}/placement`, 'Find my level', 'A prompt for your AI assistant, then paste its answer back'))),
+        h('h3', { class: 'more-h' }, l.name),
+        h('div', { class: 'row wrap' }, h('button', { class: 'btn-small', onclick: () => addLangSheet(app, l) }, `Edit name and goal`),
         h('button', {
-          class: 'btn-link small', style: { alignSelf: 'center', color: 'var(--muted)' },
+          class: 'btn-link small', style: { color: 'var(--muted)' },
           onclick: () => {
             if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
             app.store.remove(`lang:${id}`);
             toast(`${l.name} removed.`);
             app.go('#/languages');
           },
-        }, `Remove ${l.name}`)),
+        }, `Remove ${l.name}`))),
       nav: langNav(id, null, () => addSheet(app, l)),
     }),
   };

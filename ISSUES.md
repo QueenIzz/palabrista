@@ -94,7 +94,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
     page with met forms highlighted; Conjugation cards made for her verbs automatically, with
     tense toggles instead of typing; fill-in cards that blank the verb form and hint the base verb;
     a drill in the study builder; the diario suggests a tense she's drilling.
-11. **Goals.** A plain-words explanation of the CEFR scale (A1 to C2, what you can do at each)
+11. ~~**Goals.**~~ Deployed 2026-12-16 (note when ticking off; a recording comes with step 12). A plain-words explanation of the CEFR scale (A1 to C2, what you can do at each)
     on the Goals page, linked from the ? guide. CEFR level per skill; built-in can-do lists per level plus her own; a progress
     estimate; a note or recording when she ticks one off.
 12. **Capsule and recordings.** Monthly Today row; recordings (capsule and signs) sync to her
@@ -166,6 +166,15 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   Why: a video without a transcript can't be read along or tapped, and getting one is the
   hardest step today.
 
+## Diario
+- [ ] (Isabel) There isn't a new prompt for the diario each day.
+  Why (suspected, to check): the prompt is picked by days since 1970 in UTC, so it changes at
+  6 pm her time, not at midnight; a language whose code isn't exactly "es" (e.g. "es-MX" or
+  blank) falls back to 5 English prompts; and there are only 28 Spanish ones, none tied to her
+  words, her Library or what she did that day. Fix: change at local midnight, match any "es-…"
+  code, write many more prompts, and mix in ones built from her week ("Escribe sobre el
+  episodio de Valeria que viste ayer", a word she's learning, a tense she drills).
+
 ## Words
 - [x] The "Known, by thousand" bars look clickable but aren't.
 - [x] The white floating UI (glass nav, tags, sheets) blends into the light background.
@@ -181,8 +190,8 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   with our own rules for the small words (su, mi, tu, la, eso stay themselves; no old accents).
 
 ## Goals
-- [ ] Goals are free text ("B1 by August"); want CEFR-style choices.
-- [ ] (Claude) Can-do goals are a flat checklist, not tied to a level.
+- [x] Goals are free text ("B1 by August"); want CEFR-style choices.
+- [x] (Claude) Can-do goals are a flat checklist, not tied to a level.
 
 ## Account and settings
 - [x] Should be asked to sign in before anything else, with a polished screen.
