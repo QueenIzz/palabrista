@@ -40,26 +40,10 @@ export function wordsView(app, { lang: id }, query) {
 
   let mapCard;
   let headline;
+  let kicker = null;
   if (freq.length) {
-    const top = freq.slice(0, 1000);
-    const per = top.length > 200 ? 5 : 1;
-    const detail = h('div', { class: 'small', style: { minHeight: '20px' } }, 'Tap a dot to see its words.');
-    const dots = [];
-    for (let i = 0; i < top.length; i += per) {
-      const group = top.slice(i, i + per);
-      const st = group.map((w) => stageOfWord(w) ?? 0);
-      // the stage most of the group is at (ties go to the lower stage)
-      const tally = [0, 0, 0, 0, 0];
-      st.forEach((s) => tally[s]++);
-      const mode = tally.indexOf(Math.max(...tally));
-      dots.push(h('button', {
-        title: `#${i + 1}${per > 1 ? `–${i + group.length}` : ''}: ${group.join(', ')}`,
-        style: { background: STAGE[mode].bg, boxShadow: `inset 0 0 0 1px ${STAGE[mode].bd}` },
-        onclick: () => fill(detail, h('b', null, `#${i + 1}${per > 1 ? `–${i + group.length}` : ''} `),
-          ...group.flatMap((w, k) => [k ? ', ' : '', h('a', { href: `#/l/${id}/word/${encodeURIComponent(lem(w))}`, style: { fontWeight: (st[k] || 0) >= 3 ? 800 : 400 } }, w)]),
-          ' · ', STAGE[mode].name),
-      }));
-    }
+    const knownCount = ws.filter((w) => w.stage >= 2).length;
+    kicker = `${knownCount.toLocaleString()} ${unitName} you know`;
     if (l.signed) {
       // ASL-LEX ranks by how often signers say they see a sign, not by counts: no coverage %.
       const top1k = freq.slice(0, 1000);
@@ -69,19 +53,19 @@ export function wordsView(app, { lang: id }, query) {
       const pct = Math.round(coverage(freq, stageOfWord) * 100);
       headline = ['You know ', h('b', null, `≈${pct}%`), ' of the words in everyday ', l.name, '.'];
     }
-    const nextFive = freq.filter((w) => stageOfWord(w) == null).slice(0, 5);
+    const stageAt = freq.map((w) => stageOfWord(w) ?? null);
+    const month = Date.now() - 30 * 864e5;
+    const filled = ws.filter((w) => w.stage >= 2 && !w.knownAt && (w.createdAt || 0) >= month).length;
+    const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2);
     mapCard = [
-      h('section', { class: 'card pad stack' },
-        h('div', { class: 'row between' }, h('h2', null, `Top ${top.length.toLocaleString()} ${unitName}`), h('span', { class: 'small muted' }, per > 1 ? `1 dot = ${per} ${unitName}` : '')),
-        h('div', { class: 'dots' }, dots),
-        detail,
-        legend(),
-        h('span', { class: 'tiny muted' }, l.signed ? 'Recognize and up counts as known.' : 'Estimated from the list’s ranks: common words count for more. Recognize and up counts as known.'),
-        freqList.credit && h('span', { class: 'tiny muted' }, freqList.name, ' · ', freqList.credit)),
-      nextFive.length > 0 && h('div', { class: 'grid2' },
-        h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, nextFive) },
-          h('span', { class: 'small muted' }, 'Next 5 to learn'), h('span', null, nextFive.join(', '))),
-        h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'In your list'), h('span', null, h('b', null, freq.length.toLocaleString()), ` ${unitName}, `, h('b', null, freq.filter((w) => stageOfWord(w) != null).length), ' met'))),
+      fieldCard(app, l, freq, stageAt, lem, unitName, freqList),
+      h('div', { class: 'grid2' },
+        h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Filled in this month'), h('span', null, h('b', null, `+${filled}`), ` ${unitName}`)),
+        holes.length
+          ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes.slice(0, 10)) },
+            h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn 10 →'))
+          : h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Holes up top'), h('span', null, 'None. The common ones are all yours.'))),
+      bandsCard(l, freq, stageAt, unitName),
     ];
   } else {
     headline = [h('b', null, ws.length.toLocaleString()), ` ${unitName}, `, h('b', null, counts[4]), ' you know or use.'];
@@ -102,6 +86,7 @@ export function wordsView(app, { lang: id }, query) {
   return {
     el: screen({
       back: { href: `#/l/${id}`, label: 'Today' }, tag: `${l.name} · ${l.signed ? 'Signs' : 'Words'}`,
+      kicker,
       title: h('span', { class: 'title m', style: { display: 'block' } }, headline),
       body: [
         mapCard,
@@ -118,6 +103,90 @@ export function wordsView(app, { lang: id }, query) {
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
   };
+}
+
+const EMPTY = '#EEF3F5';
+const ROSE = '#EE9786';
+
+/** B: every word of the frequency list as one cell, most common at the top left, colored by stage. Tap for the words. */
+function fieldCard(app, l, freq, stageAt, lem, unitName, freqList) {
+  const id = l.id;
+  const cols = freq.length > 4000 ? 100 : 50;
+  const rows = Math.ceil(freq.length / cols);
+  const CELL = 10;
+  const GAP = 2;
+  const per = 4; // a tap shows the 4 words around that cell
+  const canvas = h('canvas', { width: cols * CELL, height: rows * CELL, class: 'field', 'aria-label': `Your ${unitName}, most common first. Tap to see them.` });
+  let picked = -1;
+  const draw = () => {
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < freq.length; i++) {
+      const s = stageAt[i];
+      g.fillStyle = s == null || s === 0 ? EMPTY : STAGE[s].bg;
+      g.fillRect((i % cols) * CELL, Math.floor(i / cols) * CELL, CELL - GAP, CELL - GAP);
+    }
+    if (picked >= 0) {
+      g.strokeStyle = ROSE;
+      g.lineWidth = 3;
+      for (let i = picked; i < Math.min(picked + per, freq.length); i++) g.strokeRect((i % cols) * CELL - 1, Math.floor(i / cols) * CELL - 1, CELL, CELL);
+    }
+  };
+  const detail = h('div', { class: 'small', style: { minHeight: '20px' } }, `Tap anywhere to see its ${unitName}.`);
+  canvas.addEventListener('click', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const col = Math.min(cols - 1, Math.floor(((e.clientX - r.left) / r.width) * cols));
+    const row = Math.min(rows - 1, Math.floor(((e.clientY - r.top) / r.height) * rows));
+    const i = row * cols + col;
+    if (i >= freq.length) return;
+    picked = i - (i % per);
+    draw();
+    const group = freq.slice(picked, picked + per);
+    fill(detail, h('b', null, `#${(picked + 1).toLocaleString()}–${(picked + group.length).toLocaleString()} `),
+      ...group.flatMap((w, k) => {
+        const st = stageAt[picked + k];
+        return [k ? ' · ' : '', h('a', { href: `#/l/${id}/word/${encodeURIComponent(lem(w))}`, style: { fontWeight: (st ?? 0) >= 2 ? 800 : 400 } }, l.signed ? w.toUpperCase() : w)];
+      }));
+  });
+  requestAnimationFrame(draw);
+  draw();
+  const marks = [0, 0.25, 0.5, 0.75, 1].map((f) => { const n = Math.round(f * freq.length); return n < 1000 ? String(Math.max(1, n)) : `${+(n / 1000).toFixed(1)}k`; });
+  return h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between' }, h('h2', null, `All ${freq.length.toLocaleString()}`), h('span', { class: 'small muted' }, `1 square = 1 ${unitName.slice(0, -1)}`)),
+    h('div', { class: 'row', style: { gap: '8px', alignItems: 'stretch' } },
+      h('div', { class: 'field-axis tiny muted' }, marks.map((m) => h('span', null, m))),
+      h('div', { class: 'grow' }, canvas)),
+    detail,
+    legend(),
+    h('span', { class: 'tiny muted' }, freqList.name, ' · ', freqList.credit));
+}
+
+/** A: how much of each slice of the list she knows, with her edge (the first slice under 70%) marked. */
+function bandsCard(l, freq, stageAt, unitName) {
+  const size = freq.length >= 5000 ? 1000 : 250;
+  const bands = [];
+  for (let start = 0; start < freq.length; start += size) {
+    const st = stageAt.slice(start, start + size);
+    const strong = st.filter((s) => s >= 3).length / st.length;
+    const weak = st.filter((s) => s === 2).length / st.length;
+    bands.push({ start, end: start + st.length, strong, weak, known: strong + weak });
+  }
+  const edge = bands.findIndex((b) => b.known < 0.7);
+  const label = (n) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
+  return h('section', { class: 'card pad stack' },
+    h('div', { class: 'stack', style: { gap: '2px' } },
+      h('h2', null, size === 1000 ? 'Known, by thousand' : `Known, by ${size}`),
+      edge >= 0 && h('span', { class: 'small muted' }, `Your edge: ${unitName} ${label(bands[edge].start + 1)}–${label(bands[edge].end)}, ${Math.round(bands[edge].known * 100)}% known`)),
+    h('div', { class: 'bands' }, bands.map((b, i) => h('div', {
+      class: 'band', title: `${unitName} ${b.start + 1}–${b.end}: ${Math.round(b.known * 100)}% known`,
+      style: { boxShadow: i === edge ? `inset 0 0 0 2px ${ROSE}` : 'none' },
+    }, h('div', { style: { height: `${b.weak * 100}%`, background: STAGE[2].bg } }), h('div', { style: { height: `${b.strong * 100}%`, background: STAGE[4].bg } })))),
+    h('div', { class: 'bands-x tiny muted' }, bands.map((b) => h('span', null, label(b.end)))),
+    h('div', { class: 'row wrap small muted', style: { gap: '6px 14px' } },
+      h('span', { class: 'row', style: { gap: '5px' } }, h('span', { class: 'sq', style: { background: STAGE[4].bg } }), 'Recall / use'),
+      h('span', { class: 'row', style: { gap: '5px' } }, h('span', { class: 'sq', style: { background: STAGE[2].bg } }), 'Recognize'),
+      h('span', { class: 'row', style: { gap: '5px' } }, h('span', { class: 'sq', style: { background: EMPTY, boxShadow: 'inset 0 0 0 1px #C9D3D6' } }), 'Not yet')));
 }
 
 const legend = () => h('div', { class: 'row wrap small muted', style: { gap: '6px 14px' } },

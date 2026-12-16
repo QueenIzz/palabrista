@@ -207,3 +207,11 @@ select.inp { appearance: none; }
 @media (min-width: 720px) {
   .title { font-size: 48px; }
 }
+
+/* Words tab: the field (every word as a square) and the known-by-thousand bars */
+.field { display: block; width: 100%; height: auto; cursor: pointer; image-rendering: pixelated; touch-action: manipulation; }
+.field-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; width: 26px; flex: none; }
+.bands { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; height: 120px; }
+.band { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 6px; overflow: hidden; background: #EEF3F5; }
+.bands-x { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; text-align: center; }
+.sq { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
