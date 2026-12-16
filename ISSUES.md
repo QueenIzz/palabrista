@@ -72,7 +72,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    so one spy movie can't push words up. Fold forms with our own table: su, mi, tu, la, eso stay
    themselves, no old accents, no vos/vosotros. Show her the top 200 of each side by side; ship her
    pick. Then fix words already filed under suyo, ése and the like.
-4. **Stages and help.** Known becomes its own mark (not Use); each word shows its next step with a
+4. ~~**Stages and help.**~~ Deployed 2026-12-16 (the ? guide shipped with step 2; "Show me around" tour still to do). Known becomes its own mark (not Use); each word shows its next step with a
    one-tap action. A "?" button in every header opens "How Palabrista works" (five steps, a
    "Show me around" tour of the real screens, shortcuts and tips); it opens by itself the first
    time. Mocked up on the layouts canvas.
@@ -110,10 +110,10 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   Why: it lives only under More, with no reminder on Today and no "it's been a month" nudge.
 
 ## Stages and progress
-- [ ] It's unclear what Seen → Recognize → Recall → Use mean, or how a word moves up.
+- [x] It's unclear what Seen → Recognize → Recall → Use mean, or how a word moves up.
   Why: they're computed from card stability (3+ days on a recognition / recall card) and diario
   use. Only the word page explains it, in tiny text.
-- [ ] (Claude) "I already know this one" pins a word at **Use**, the top stage, so known words
+- [x] (Claude) "I already know this one" pins a word at **Use**, the top stage, so known words
   and words she actually uses count as the same thing ("you know or use").
 - [ ] (Claude) ASL has no diario, so a sign can only reach Use with the "I've used it" button.
 
@@ -211,7 +211,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   how many new cards are waiting beyond today's limit.
 - [x] The Words map's tap target is a 10px canvas cell: tiny on a phone, and a tap shows 4 words
   as text instead of opening anything.
-- [ ] Marking a word known is final-looking: no "known" list to review or undo later except
+- [x] Marking a word known is final-looking: no "known" list to review or undo later except
   the word page's "Unpin the stage".
 - [ ] The diario counts any form written anywhere as Use, even a word copied from the prompt.
 - [ ] The capsule always asks the same question (on purpose, for comparison), but never plays

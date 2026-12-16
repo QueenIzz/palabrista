@@ -89,7 +89,7 @@ export function stageMap(store, langId) {
 }
 
 export function stageCounts(store, langId) {
-  const n = [0, 0, 0, 0, 0];
+  const n = [0, 0, 0, 0, 0, 0];
   for (const w of words(store, langId)) n[w.stage]++;
   return n;
 }
@@ -111,7 +111,9 @@ export function newStartedToday(store, langId, now) {
  * overdue first, then new cards up to the daily limit, in the order they were made.
  */
 export function dueQueue(store, langId, now = Date.now()) {
-  const all = cards(store, langId).filter((c) => !c.suspended);
+  // Words she marked as already known stay out of review (their cards wait, untouched).
+  const known = new Set(store.list('word:').filter((w) => w.knownAt && (!langId || w.lang === langId)).map((w) => wordKey(w.lang, w.lemma)));
+  const all = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
   const due = all.filter((c) => c.fsrs.state !== 'new' && c.fsrs.due <= now).sort((a, b) => a.fsrs.due - b.fsrs.due);
   const ids = langId ? [langId] : langs(store).map((l) => l.id);
   const limit = settings(store).newPerDay;
@@ -211,10 +213,10 @@ export function addWordCards(store, langId, lemma, kinds, now = Date.now()) {
   return out;
 }
 
-/** "I already know this": pins the word at Use. */
+/** "I already knew this": the word is Known (beside the ladder) and its cards leave review. */
 export function markKnown(store, langId, lemma, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
-  store.update(key, (w) => ({ ...w, stageOverride: 4, knownAt: now }));
+  store.update(key, (w) => ({ ...w, stageOverride: null, knownAt: now }));
 }
 
 /** Grade a card: updates its schedule and logs the review. */

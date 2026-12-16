@@ -7,11 +7,14 @@
 //              graduated to review with stability of HOLD days or more
 //   Recall     a production card (meaning → word, fill-in, meaning → sign) is holding
 //   Use        written in a diario entry (any form of it), or marked "I've used this" (`word.usedAt`)
+//   Known      (5, beside the ladder) she already knew it before Palabrista (`word.knownAt`): it
+//              counts as known everywhere, but isn't confused with words she has learned to use
 
 import { RECOGNITION, PRODUCTION } from './capture.js';
 import { tokenize } from './text.js';
 
-export const STAGES = ['New', 'Seen', 'Recognize', 'Recall', 'Use'];
+export const STAGES = ['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'];
+export const KNOWN = 5;
 export const HOLD = 3;
 
 const holding = (card) => !card.suspended && card.fsrs?.state === 'review' && card.fsrs.stability >= HOLD;
@@ -19,8 +22,10 @@ const holding = (card) => !card.suspended && card.fsrs?.state === 'review' && ca
 /** `cards`: this word's cards. `used`: whether a diario entry contains it. Returns 0..4. */
 export function stageOf(word, cards = [], used = false) {
   if (!word) return 0;
-  if (Number.isInteger(word.stageOverride)) return word.stageOverride;
+  // Older "I know it" marks pinned the word at Use (4) with knownAt: those read as Known now.
+  if (Number.isInteger(word.stageOverride) && !(word.knownAt && word.stageOverride === 4)) return word.stageOverride;
   if (used || word.usedAt) return 4;
+  if (word.knownAt) return KNOWN;
   if (cards.some((c) => PRODUCTION.has(c.kind) && holding(c))) return 3;
   if (cards.some((c) => RECOGNITION.has(c.kind) && holding(c))) return 2;
   return 1;

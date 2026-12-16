@@ -301,3 +301,5 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
 .signin-col { position: relative; z-index: 1; max-width: 440px; margin: 0 auto; padding: max(56px, env(safe-area-inset-top)) 22px 40px; display: flex; flex-direction: column; gap: 14px; }
 .signin-brand { display: flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 800; letter-spacing: -.035em; }
 .signin-sub { margin: 0 0 8px; color: #44555D; font-size: 17px; }
+
+.next-step { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--sky3); border-radius: 14px; padding: 10px 12px; font-size: 14px; }

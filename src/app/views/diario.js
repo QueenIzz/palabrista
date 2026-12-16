@@ -58,7 +58,7 @@ function wordsToTry(store, id, n = 4) {
 }
 
 // Words she is learning (not ones she marked as already known): these are the ones worth marking.
-const learning = (store, id) => new Set(q.words(store, id).filter((w) => w.stageOverride !== 4 || w.usedAt).map((w) => w.lemma));
+const learning = (store, id) => new Set(q.words(store, id).filter((w) => !w.knownAt || w.usedAt).map((w) => w.lemma));
 
 /** Entry text with the words she's learning marked: writing them is what moves them to Use. */
 function highlighted(store, id, text) {
@@ -123,7 +123,7 @@ function defWord(store, id, w, done) {
   return el;
 }
 
-export function entryView(app, { lang: id, entry: eid }) {
+export function entryView(app, { lang: id, entry: eid }, query = {}) {
   const { store } = app;
   const l = q.lang(store, id);
   const isNew = eid === 'new';
@@ -133,7 +133,9 @@ export function entryView(app, { lang: id, entry: eid }) {
   const promptEl = h('span', { style: { fontSize: '19px', fontWeight: 700, lineHeight: 1.3 } }, prompt);
   const text = textarea({ value: old?.text || '', placeholder: 'Escribe aquí…', style: { minHeight: '260px', fontSize: '17px', background: '#fff', boxShadow: 'inset 0 0 0 1px var(--line)' }, lang: l.code || undefined, spellcheck: 'false' });
   const live = h('div', { class: 'small muted' });
-  const tryList = wordsToTry(store, id);
+  // "Write with it" on a word page puts that word first in the list to try.
+  const asked = query.use ? q.words(store, id).find((w) => w.lemma === query.use) : null;
+  const tryList = [...(asked ? [asked] : []), ...wordsToTry(store, id).filter((w) => w.lemma !== asked?.lemma)];
   const lem = q.lemmatizer(store, id);
   const tried = () => new Set(tokenize(text.value).map((t) => lem(t.text)));
   const drawTry = () => {

@@ -180,7 +180,7 @@ export function today(app, { lang: id }) {
     h('span', { class: 'small muted' }, l.signed ? 'Signs' : 'Words'),
     h('span', { class: 'big-num' }, total.toLocaleString()),
     stageBar(counts, 8),
-    h('span', { class: 'small muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[4]), ' you know or use'));
+    h('span', { class: 'small muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[4] + counts[5]), ' you use or know'));
 
   const side = h('div', { class: 'stack', style: { gap: '12px' } },
     h('a', { class: 'card s', href: `#/l/${id}/mistakes`, style: { padding: '12px 14px', textDecoration: 'none' } },

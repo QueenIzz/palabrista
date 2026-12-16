@@ -39,6 +39,7 @@ export const STAGE = [
   { name: 'Recognize', bg: '#96D4E4', bd: '#96D4E4' },
   { name: 'Recall', bg: '#4DBDE8', bd: '#4DBDE8' },
   { name: 'Use', bg: '#4A5F69', bd: '#4A5F69' },
+  { name: 'Known', bg: '#B9C6CB', bd: '#9FB0B6' },
 ];
 
 const ICONS = {

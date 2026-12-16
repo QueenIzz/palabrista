@@ -34,7 +34,7 @@ test('tap → capture → word + cards; the fix to the lemma is remembered', () 
   assert.equal(q.lemmatizer(store, 'es')('Aprovechamos'), 'aprovechar');
   assert.equal(store.get('lemmafix:es:aprovechamos').lemma, 'aprovechar');
   assert.equal(q.stageMap(store, 'es').get('aprovechar'), 1);
-  assert.deepEqual(q.stageCounts(store, 'es'), [0, 1, 0, 0, 0]);
+  assert.deepEqual(q.stageCounts(store, 'es'), [0, 1, 0, 0, 0, 0]);
 });
 
 test('review queue: due first, new cards capped per day; good reviews move the stage up', () => {
@@ -59,7 +59,7 @@ test('review queue: due first, new cards capped per day; good reviews move the s
   assert.equal(q.stageMap(store, 'es').get('uno'), 2);
 });
 
-test('diario use puts a word at Use; mark known pins it', () => {
+test('diario use puts a word at Use; known is its own mark, old pins read as known', () => {
   const store = setup();
   q.ensureWord(store, 'es', 'madrugada');
   q.ensureWord(store, 'es', 'ponche');
@@ -67,7 +67,11 @@ test('diario use puts a word at Use; mark known pins it', () => {
   q.markKnown(store, 'es', 'ponche');
   const m = q.stageMap(store, 'es');
   assert.equal(m.get('madrugada'), 4);
-  assert.equal(m.get('ponche'), 4);
+  assert.equal(m.get('ponche'), 5, 'known, not Use');
+  store.put('word:es:pan', { lang: 'es', lemma: 'pan', stageOverride: 4, knownAt: T0, createdAt: T0 });
+  assert.equal(q.stageMap(store, 'es').get('pan'), 5, 'an older "I know it" pin reads as known');
+  store.put('entry:e2', { id: 'e2', lang: 'es', text: 'Compré ponche.', createdAt: T0 });
+  assert.equal(q.stageMap(store, 'es').get('ponche'), 4, 'writing a known word in the diario makes it Use');
 });
 
 test('arrivals from the extension and the phone get filed under a Library item for their link', () => {
@@ -207,4 +211,12 @@ test('whenText says when in plain words', () => {
   assert.equal(q.whenText(now + 12 * 60_000, now), 'in 12 min');
   assert.equal(q.whenText(now + 3 * 3_600_000, now), 'in 3 h');
   assert.equal(q.whenText(now + DAY, now), 'tomorrow');
+});
+
+test('cards of a word marked known leave the review queue', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'casa', ['recognize'], T0);
+  assert.equal(q.dueQueue(store, 'es', T0).length, 1);
+  q.markKnown(store, 'es', 'casa', T0);
+  assert.equal(q.dueQueue(store, 'es', T0).length, 0);
 });

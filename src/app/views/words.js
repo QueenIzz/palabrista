@@ -71,7 +71,7 @@ export function wordsView(app, { lang: id }, query) {
       bandsCard(app, l, freq, stageAt, unitName, lem, carded),
     ];
   } else {
-    headline = [h('b', null, ws.length.toLocaleString()), ` ${unitName}, `, h('b', null, counts[4]), ' you know or use.'];
+    headline = [h('b', null, ws.length.toLocaleString()), ` ${unitName}, `, h('b', null, counts[4] + counts[5]), ' you use or know.'];
     mapCard = h('section', { class: 'card pad stack' },
       h('h2', null, `Your ${unitName}`),
       ws.length ? h('div', { class: 'dots' }, [...ws].sort((a, b) => a.createdAt - b.createdAt).slice(-400).map((w) => h('button', { title: `${w.lemma} · ${STAGE[w.stage].name}`, style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` }, onclick: () => app.go(`#/l/${id}/word/${encodeURIComponent(w.lemma)}`) }))) : h('p', { class: 'muted', style: { margin: 0 } }, `No ${unitName} yet.`),
@@ -171,6 +171,31 @@ function fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded) {
     detail,
     legend(),
     h('span', { class: 'tiny muted' }, freqList.name, ' · ', freqList.credit));
+}
+
+/** Each word's next step up the ladder, with the one tap that takes it. */
+function nextStep(app, l, w) {
+  const { store } = app;
+  const id = l.id;
+  const has = (k) => w.cards.some((c) => c.kind === k && !c.suspended);
+  const rec = l.signed ? 'sign-recognize' : 'recognize';
+  const prod = l.signed ? 'sign-produce' : 'produce';
+  const line = (text, btn) => h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Next: '), text), btn);
+  const due = w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
+  if (w.stage <= 1) {
+    if (!has(rec)) return line('make a card that asks what it means.', smallButton('Make the card', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
+    return line(`get its recognition card right a few days running (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
+  }
+  if (w.stage === 2) {
+    if (!has(prod)) return line(`recall it: a card that gives the meaning and asks for the ${l.signed ? 'sign' : 'word'}.`, smallButton('Make the card', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [prod]) }));
+    return line('get the recall card right a few days running.', due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
+  }
+  if (w.stage === 3) {
+    return l.signed
+      ? line('sign it to someone, then tap “I\'ve used it”.', null)
+      : line('write it in your diario, any form of it.', smallButton('Write with it', { class: 'btn-small solid', href: `#/l/${id}/diario/new?use=${encodeURIComponent(w.lemma)}` }));
+  }
+  return line('nothing: it\'s yours. Keep meeting it in the wild.', null);
 }
 
 /** A: how much of each slice of the list she knows, with her edge (the first slice under 70%) marked. */
@@ -309,9 +334,10 @@ export function wordView(app, { lang: id, lemma: raw }) {
   const pos = input({ value: w.pos || '', placeholder: 'noun, f. · verb, -ar…', onchange: (e) => save({ pos: e.target.value.trim() }) });
   const notes = textarea({ value: w.notes || '', placeholder: 'Notes: register, where it is used, a mnemonic…', style: { minHeight: '70px' }, onchange: (e) => save({ notes: e.target.value }) });
 
-  const tiles = h('div', { class: 'grid2', style: { gap: '8px' } }, STAGE.slice(1).map((s, i) => {
+  const known = w.stage === 5;
+  const tiles = h('div', { class: 'grid2', style: { gap: '8px' } }, STAGE.slice(1, 5).map((s, i) => {
     const k = i + 1;
-    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? 'Recognition card holding' : k === 3 ? 'Recall card holding' : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : w.stageOverride === 4 ? 'Marked as known' : 'Use it in your diario';
+    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? 'Recognition card holding' : k === 3 ? 'Recall card holding' : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : 'Use it in your diario';
     return h('div', { style: { borderRadius: '14px', padding: '10px 12px', background: k <= w.stage ? s.bg : 'var(--soft)', color: k === 4 && w.stage >= 4 ? '#fff' : 'var(--ink)' } },
       h('div', { style: { fontWeight: k === w.stage ? 800 : 500 } }, s.name), h('div', { class: 'tiny', style: { opacity: 0.85 } }, why));
   }));
@@ -335,10 +361,14 @@ export function wordView(app, { lang: id, lemma: raw }) {
             h('a', { href: lookupUrl(l, w.lemma), target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'Look it up ↗')),
           notes),
         claudeCard(l, w, save),
-        h('section', { class: 'card pad stack' }, h('h2', null, 'Progress'), tiles,
+        h('section', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', null, 'Progress'), known && h('span', { class: 'pill dark' }, 'Known before Palabrista')),
+          known ? h('p', { class: 'small muted', style: { margin: 0 } }, 'You marked this one as known, so it stays out of review and your Library to-dos. It still counts toward how much you know.') : tiles,
+          !known && nextStep(app, l, w),
           h('div', { class: 'row wrap' },
-            w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
-            w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }))),
+            !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
+            !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
+            known && smallButton('Learn it after all', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, knownAt: null }) }),
+            !known && w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }))),
         caps.length > 0 && h('section', { class: 'card pad stack' }, h('h2', null, `Where you met it · ${caps.length}`),
           caps.map((c) => {
             const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
