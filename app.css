@@ -376,3 +376,18 @@ a.ready:hover { background: var(--sky3); }
 .met-key { padding: 0 4px; }
 .conj-ask { align-self: flex-start; background: var(--sky3); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 18px; }
 @media (min-width: 900px) { .conj-wrap { grid-template-columns: 1fr 1fr; } }
+
+/* Desktop: sheets are centred dialogs that always fit the window (a bottom sheet can sit behind
+   the taskbar on a short laptop screen), and scroll inside. */
+@media (min-width: 720px) {
+  .sheet { top: 50%; bottom: auto; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); border-radius: 32px; padding: 18px 26px 22px; transform: translate(-50%, -46%); opacity: 0; transition: transform .2s ease, opacity .2s ease; box-shadow: 0 20px 60px rgba(30, 80, 96, .28); }
+  .sheet-wrap.open .sheet { transform: translate(-50%, -50%); opacity: 1; }
+  .sheet .grip, .sheet > .handle { display: none; }
+}
+.sheet.help { gap: 10px; }
+.sheet.help .help-step { padding: 10px 14px; gap: 12px; }
+.sheet.help .help-title { font-size: 26px; }
+@media (max-height: 760px) and (min-width: 720px) {
+  .sheet.help .help-step { padding: 8px 12px; }
+  .sheet.help .help-title { font-size: 22px; }
+}
