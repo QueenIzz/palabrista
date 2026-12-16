@@ -62,8 +62,8 @@ export function wordsView(app, { lang: id }, query) {
       h('div', { class: 'grid2' },
         h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Filled in this month'), h('span', null, h('b', null, `+${filled}`), ` ${unitName}`)),
         holes.length
-          ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes.slice(0, 10)) },
-            h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn 10 →'))
+          ? h('button', { class: 'card s pad-s stack s', style: { border: 'none', textAlign: 'left' }, onclick: () => learnSheet(app, l, holes, lem) },
+            h('span', { class: 'small muted' }, `Holes in the top ${Math.min(2000, freq.length).toLocaleString()}`), h('span', null, h('b', null, holes.length), ` common ${unitName} you skip`), h('b', { class: 'small' }, 'Learn or mark known →'))
           : h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'Holes up top'), h('span', null, 'None. The common ones are all yours.'))),
       bandsCard(l, freq, stageAt, unitName),
     ];
@@ -190,27 +190,79 @@ function bandsCard(l, freq, stageAt, unitName) {
 const legend = () => h('div', { class: 'row wrap small muted', style: { gap: '6px 14px' } },
   STAGE.map((s, i) => h('span', { class: 'row', style: { gap: '5px' } }, h('span', { class: 'dot', style: { background: s.bg, boxShadow: `inset 0 0 0 1px ${s.bd}` } }), i === 0 ? 'Not met' : s.name)));
 
-/** "Learn these": meanings (hers, looked up, or from Claude), then cards. */
-function learnSheet(app, l, list) {
-  const rows = list.map((w) => ({ w, meaning: input({ placeholder: 'meaning' }) }));
+/**
+ * The holes up top, 10 at a time. "Know it" marks a word known and pulls in the next hole;
+ * the rest get meanings (hers, looked up, or from Claude), then cards.
+ */
+function learnSheet(app, l, holes, lem) {
+  const { store } = app;
+  const SHOW = 10;
+  let next = 0;
+  let knownCount = 0;
+  const rows = [];
+  const listEl = h('div', { class: 'stack s' });
+  const countEl = h('span', { class: 'small muted' });
+  const active = () => rows.filter((r) => !r.known);
+  const label = (w) => (l.signed ? w.toUpperCase() : w);
+
+  const showCount = () => fill(countEl, knownCount ? `${plural(knownCount, l.signed ? 'sign' : 'word')} marked known.` : `Tap “Know it” for any you already know; the next one takes its place.`);
+  const addRow = () => {
+    if (next >= holes.length) return;
+    const w = holes[next++];
+    const r = { w, lemma: lem(w), known: false, existed: false, meaning: input({ placeholder: 'meaning' }), el: h('div', { class: 'row' }) };
+    const draw = () => fill(r.el, r.known
+      ? [h('span', { class: 'grow muted', style: { textDecoration: 'line-through' } }, label(w)), h('span', { class: 'tiny muted' }, 'known'),
+        smallButton('Undo', { class: 'btn-small plain', onclick: () => undo(r) })]
+      : [h('b', { style: { width: '110px', flex: 'none' } }, label(w)), r.meaning,
+        h('a', { href: lookupUrl(l, w), target: '_blank', rel: 'noopener', class: 'small', style: { flex: 'none' } }, '↗'),
+        smallButton('Know it', { class: 'btn-small plain', onclick: () => know(r) })]);
+    r.draw = draw;
+    draw();
+    rows.push(r);
+    listEl.append(r.el);
+  };
+  const know = (r) => {
+    const key = `word:${l.id}:${fold(r.lemma)}`;
+    r.existed = !!store.get(key);
+    r.prev = store.get(key);
+    q.markKnown(store, l.id, r.lemma);
+    r.known = true;
+    knownCount++;
+    r.draw();
+    showCount();
+    addRow();
+  };
+  const undo = (r) => {
+    const key = `word:${l.id}:${fold(r.lemma)}`;
+    if (r.existed) store.put(key, r.prev);
+    else store.remove(key);
+    r.known = false;
+    knownCount--;
+    r.draw();
+    showCount();
+  };
+  for (let i = 0; i < SHOW; i++) addRow();
+  showCount();
+
   const reply = textarea({ placeholder: "Or paste Claude's reply", style: { minHeight: '70px' } });
   const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' }, h('h2', null, 'Learn these'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    rows.map((r) => h('div', { class: 'row' }, h('b', { style: { width: '120px', flex: 'none' } }, r.w), r.meaning, h('a', { href: lookupUrl(l, r.w), target: '_blank', rel: 'noopener', class: 'small', style: { flex: 'none' } }, '↗'))),
-    h('div', { class: 'row wrap' }, smallButton('Copy a prompt for Claude', { onclick: async () => toast((await copyText(meaningsPrompt(list.map((w) => ({ text: w, lemma: w })), l.name))) ? 'Copied.' : 'Copy failed.') })),
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Holes up top'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    countEl,
+    listEl,
+    h('div', { class: 'row wrap' }, smallButton('Copy a prompt for Claude', { onclick: async () => toast((await copyText(meaningsPrompt(active().map((r) => ({ text: r.w, lemma: r.w })), l.name))) ? 'Copied.' : 'Copy failed.') })),
     reply,
     roseButton('Make cards', {
       onclick: () => {
-        const got = parseMeanings(reply.value, list.length);
-        got.forEach((g) => (rows[g.index].meaning.value ||= g.meaning));
-        for (const r of rows) {
-          q.ensureWord(app.store, l.id, r.w, { meaning: r.meaning.value.trim() });
-          q.addWordCards(app.store, l.id, r.w, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
+        const left = active();
+        parseMeanings(reply.value, left.length).forEach((g) => (left[g.index].meaning.value ||= g.meaning));
+        for (const r of left) {
+          q.ensureWord(store, l.id, r.w, { meaning: r.meaning.value.trim() });
+          q.addWordCards(store, l.id, r.w, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
         }
         s.close();
-        toast(`${plural(rows.length, 'word')} added to today's new cards.`);
+        toast([left.length ? `${plural(left.length, 'word')} added to today's new cards` : 'No cards made', knownCount ? `, ${knownCount} marked known.` : '.']);
       },
-    })), { label: 'Learn these' });
+    })), { label: 'Holes up top' });
 }
 
 /* ── Word page ────────────────────────────────────────────────────────────────────────────── */

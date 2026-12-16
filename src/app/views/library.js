@@ -425,14 +425,15 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
     h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Meaning (yours, or ', lookup, ')'), meaning),
     h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make)),
     roseButton('Save with its sentence', { onclick: save }),
-    h('button', {
-      class: 'btn-link small', style: { alignSelf: 'center', color: 'var(--muted)' },
+    // Same size and weight as Save: marking a word known is just as common an answer.
+    roseButton('I already know this one', {
+      style: { background: 'var(--slate)', color: '#fff', boxShadow: 'none' },
       onclick: () => {
         q.markKnown(store, l.id, lemma.value.trim() || tapped());
         s.close();
         toast(['Marked ', h('b', null, lemma.value), ' as known.']);
       },
-    }, 'I already know this one')), { label: 'Save this word', onClose });
+    })), { label: 'Save this word', onClose });
   drawCtx();
 }
 
