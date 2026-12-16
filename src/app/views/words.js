@@ -12,6 +12,7 @@ import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
 import { editCard, KIND_NAME, cardWhen } from './cards.js';
+import { wordMistakes } from './mistakes.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
@@ -393,6 +394,7 @@ export function wordView(app, { lang: id, lemma: raw }) {
             !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
             known && smallButton('Learn it after all', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, knownAt: null }) }),
             !known && w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }))),
+        !l.signed && wordMistakes(app, l, lemma),
         caps.length > 0 && h('section', { class: 'card pad stack' }, h('h2', null, `Where you met it · ${caps.length}`),
           caps.map((c) => {
             const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;

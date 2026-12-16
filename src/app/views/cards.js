@@ -5,8 +5,9 @@ import { h, fill, screen, langNav, smallButton, sheet, field, input, icon, toast
 import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { addSheet } from './add.js';
+import { mistakeSheet } from './mistakes.js';
 
-export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Fix it' };
+export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake (fix it)' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
 const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgotten'], ['az', 'A–Z']];
 
@@ -90,6 +91,7 @@ export function cardsView(app, { lang: id }, query) {
         h('div', { class: 'filters' }, select(kinds, f.kind, 'kind'), select(STATES, f.state, 'state'), sources.length > 0 && select([['', 'Any source'], ...sources.map((s) => [s.id, s.title])], f.src, 'src'), select(SORTS, f.sort, 'sort')),
         h('div', { class: 'row', style: { gap: '10px' } }, pickAll, bar),
         shown.length ? rows : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
+        f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
         list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) })),
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
@@ -99,6 +101,10 @@ export function cardsView(app, { lang: id }, query) {
 /** Edit what a card shows. Blank front/back fields fall back to the word's own. */
 export function editCard(app, c) {
   const { store } = app;
+  if (c.kind === 'fix') {
+    const m = store.get(`mistake:${c.mistakeId}`);
+    if (m) return mistakeSheet(app, q.lang(store, c.lang), m);
+  }
   const lemma = lemmaOf(c);
   const w = c.wordKey ? store.get(c.wordKey) : null;
   const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && x.sentence);

@@ -3,6 +3,7 @@
 
 import { h, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
+import { mistakesOf, mistakeCard } from './mistakes.js';
 import { newId } from '../../data/keys.js';
 import { tokenize } from '../../model/text.js';
 import { extractJson } from '../../model/claude.js';
@@ -143,6 +144,11 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     fill(live, tryList.length ? ['Try: ', ...tryList.flatMap((w, i) => [i ? ', ' : '', defWord(store, id, w, t.has(w.lemma))])] : '');
   };
   text.addEventListener('input', drawTry);
+  // One past mistake to get right this time (a different one most days).
+  const ms = isNew ? mistakesOf(store, id) : [];
+  const pastMistake = ms.length ? ms[Math.floor(Date.now() / 864e5) % ms.length] : null;
+  const mistakeHint = pastMistake && h('div', { class: 'small', style: { background: 'var(--sky3)', borderRadius: '12px', padding: '8px 12px' } },
+    h('b', null, 'Get this one right today: '), h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right));
   drawTry();
   const id2 = old?.id || newId();
 
@@ -178,7 +184,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
         h('section', { class: 'card pad stack' },
           h('div', { class: 'row between', style: { alignItems: 'flex-start' } }, promptEl,
             isNew && h('button', { class: 'x', 'aria-label': 'Another prompt', title: 'Another prompt', onclick: () => { offset++; prompt = promptFor(l, offset); promptEl.textContent = prompt; } }, '↻')),
-          text, live),
+          text, live, mistakeHint),
       ],
       foot: roseButton('Save entry', { onclick: save }),
     }),
@@ -206,7 +212,7 @@ function correctSheet(app, l, entry) {
   const reply = textarea({ placeholder: "Paste Claude's reply", style: { minHeight: '140px' } });
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, 'Corrections from Claude'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into Claude, then paste the reply here. The mistakes go to your mistake bank.'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into Claude, then paste the reply here. Each mistake goes on its word, with a card to practice the fix.'),
     smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied.' : 'Copy failed.') }),
     reply,
     roseButton('Add to my mistake bank', {
@@ -219,8 +225,9 @@ function correctSheet(app, l, entry) {
           const mid = newId(now);
           app.store.put(`mistake:${mid}`, { id: mid, lang: l.id, wrong: String(m.wrong), right: String(m.right), why: String(m.why || ''), where: 'Diario', entryId: entry.id, createdAt: now });
         }
+        for (const m of mistakesOf(app.store, l.id).filter((x) => x.entryId === entry.id)) mistakeCard(app.store, m, now);
         s.close();
-        toast(`${plural(list.length, 'mistake')} added to your bank.`);
+        toast(`${plural(list.length, 'mistake')} added, each on its word and with a card.`);
       },
     })), { label: 'Corrections' });
 }

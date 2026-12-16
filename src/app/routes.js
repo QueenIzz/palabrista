@@ -9,7 +9,7 @@ import { diarioView, entryView } from './views/diario.js';
 import { cardsView } from './views/cards.js';
 import { studyView } from './views/study.js';
 import { quickView, signView, captureLinkView } from './views/capture.js';
-import { importView, placementView, mistakesView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
+import { importView, placementView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
 
 export const routes = [
   ['/', home],
@@ -35,7 +35,12 @@ export const routes = [
   ['/l/:lang/sign', signView],
   ['/l/:lang/import', importView],
   ['/l/:lang/placement', placementView],
-  ['/l/:lang/mistakes', mistakesView],
+  // The old mistake bank is now a filter of the card browser (and a sheet to add one).
+  ['/l/:lang/mistakes', (app, params, query) => {
+    history.replaceState(null, '', `#/l/${params.lang}/cards?kind=fix`);
+    if (query.new) setTimeout(() => import('./views/mistakes.js').then((m) => m.mistakeSheet(app, app.store.get(`lang:${params.lang}`))), 0);
+    return cardsView(app, params, { kind: 'fix' });
+  }],
   ['/l/:lang/time', timeView],
   ['/l/:lang/notes', notesView],
   ['/l/:lang/notes/:note', noteView],

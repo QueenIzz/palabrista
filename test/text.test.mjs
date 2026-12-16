@@ -104,3 +104,14 @@ test('typed answers ignore accents, ñ, case and punctuation', async () => {
   assert.equal(answerMatches('tenemos', ['tuvimos']), false);
   assert.equal(answerMatches('', ['algo']), false);
 });
+
+test('a mistake is about the first word the fix changed, as its base word', async () => {
+  const { mistakeLemma } = await import('../src/model/mistakes.js');
+  const lem = (w) => ({ estoy: 'estar', fui: 'ir' }[fold(w)] || fold(w));
+  assert.equal(mistakeLemma('Soy aburrida', 'Estoy aburrida', lem), 'estar');
+  assert.equal(mistakeLemma('Yo fue a la playa', 'Yo fui a la playa', lem), 'ir');
+  assert.equal(mistakeLemma('esta bien', 'está bien', lem), null, 'accents alone are not a mistake about a word');
+  assert.equal(mistakeLemma('la problema', 'el problema', lem, (w) => w === 'problema'), 'problema', 'a word of hers in the fix');
+  assert.equal(mistakeLemma('la problema', 'el problema', lem), 'el');
+  assert.equal(mistakeLemma('Tengo frio', 'Tengo frío y hambre', lem, (w) => w === 'hambre'), 'hambre', 'prefers a word she has');
+});

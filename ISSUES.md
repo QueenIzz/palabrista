@@ -87,7 +87,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    the review layout she chooses.
 8. ~~**Study.**~~ Deployed 2026-12-16. Study builder (any filter → a practice session that doesn't move the schedule),
    ready-made sessions (an episode's words, hardest 20, past mistakes), the weekly recap.
-9. **Mistakes folded in.** Each mistake linked to its word; edited in place (word page, card
+9. ~~**Mistakes folded in.**~~ Deployed 2026-12-16. Each mistake linked to its word; edited in place (word page, card
    browser, review); "Mistakes" as a study filter; the diario suggests one past mistake to use.
    The mistake page goes; its link redirects to the filter.
 10. **Conjugation.** A Spanish verb table (from a conjugation dataset, no vosotros) on each verb's
@@ -133,11 +133,11 @@ why it happens. Tick an item ([x]) when the fix is deployed.
   no words to look at again.
 
 ## Mistake bank
-- [ ] Doesn't feel part of the app: it's under More and a small tile on Today.
-- [ ] Unclear what "Make a card" makes. (It makes a "Fix it" card: the wrong sentence on the
+- [x] Doesn't feel part of the app: it's under More and a small tile on Today.
+- [x] Unclear what "Make a card" makes. (It makes a "Fix it" card: the wrong sentence on the
   front, the right one on the back.)
-- [ ] No way to edit a mistake or its card.
-- [ ] (Claude) Mistakes aren't linked to words, so a mistake about "estar" doesn't show on
+- [x] No way to edit a mistake or its card.
+- [x] (Claude) Mistakes aren't linked to words, so a mistake about "estar" doesn't show on
   estar's page or affect its stage.
 
 ## Words vs cards

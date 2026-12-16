@@ -11,6 +11,7 @@ import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
 import { speakButton } from '../speech.js';
+import { mistakeSheet } from './mistakes.js';
 
 /** Seen · Recognize · Recall · Use (or Known): passed in blue, current dark, later ones soft. */
 const stageTrack = (stage) => h('div', { class: 'strack', 'aria-label': `This word is at ${['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'][stage]}` },
@@ -137,7 +138,8 @@ export function reviewView(app, params, query) {
     const answer = [];
     if (shown) {
       answer.push(h('div', { style: { height: '1px', background: 'var(--line)' } }));
-      if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why));
+      if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
+        store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
       else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, card.back || meaning || '—'), word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       else if (card.kind === 'sign-produce') {
         answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), clipBox);

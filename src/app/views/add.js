@@ -1,13 +1,14 @@
 // The + button: every way to put something in, in one sheet.
 
 import { h, sheet, icon } from '../ui.js';
+import { mistakeSheet } from './mistakes.js';
 
 export function addSheet(app, l) {
   const go = (hash) => {
     s.close();
     app.go(hash);
   };
-  const opt = (title, sub, hash) => h('button', { class: 'card s', style: { padding: '13px 16px', textAlign: 'left', border: 'none', boxShadow: 'none', background: 'var(--soft)' }, onclick: () => go(hash) },
+  const opt = (title, sub, hash) => h('button', { class: 'card s', style: { padding: '13px 16px', textAlign: 'left', border: 'none', boxShadow: 'none', background: 'var(--soft)' }, onclick: () => (typeof hash === 'function' ? (s.close(), hash()) : go(hash)) },
     h('b', null, title), h('div', { class: 'small muted' }, sub));
   const id = l.id;
   const s = sheet(h('div', { class: 'stack' },
@@ -18,6 +19,6 @@ export function addSheet(app, l) {
     opt(l.signed ? 'A sign by hand' : 'A word or phrase by hand', 'Type it in with its meaning and pick the cards', `#/l/${id}/word-new`),
     opt('Import a list', 'Anki, spreadsheet, markdown or a messy paste', `#/l/${id}/import`),
     !l.signed && opt('Diario entry', 'Write a few lines with the words you are learning', `#/l/${id}/diario/new`),
-    opt('A mistake', 'What you said, and what it should be', `#/l/${id}/mistakes?new=1`),
+    opt('A mistake', 'What you said, and what it should be', () => mistakeSheet(app, l)),
     opt('Log time', 'Class, a show, a conversation', `#/l/${id}/time?new=1`)), { label: 'Add' });
 }

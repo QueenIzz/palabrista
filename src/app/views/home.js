@@ -183,7 +183,7 @@ export function today(app, { lang: id }) {
     h('span', { class: 'small muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[4] + counts[5]), ' you use or know'));
 
   const side = h('div', { class: 'stack', style: { gap: '12px' } },
-    h('a', { class: 'card s', href: `#/l/${id}/mistakes`, style: { padding: '12px 14px', textDecoration: 'none' } },
+    h('a', { class: 'card s', href: `#/l/${id}/cards?kind=fix`, style: { padding: '12px 14px', textDecoration: 'none' } },
       h('div', { class: 'small muted' }, 'Mistake bank'),
       h('div', null, mistakes.length ? [h('b', null, mistakes.filter((m) => !m.carded).length), ' not on cards yet'] : 'Note one down')),
     h('a', { class: 'card s', href: `#/l/${id}/time`, style: { padding: '12px 14px', textDecoration: 'none' } },
@@ -211,7 +211,7 @@ export function more(app, { lang: id }) {
       back: { href: `#/l/${id}`, label: 'Today' }, tag: l.name, title: 'More',
       body: h('div', { class: 'stack' },
         link(`#/l/${id}/notes`, 'Notebook', 'Grammar notes and anything you want to keep'),
-        link(`#/l/${id}/mistakes`, 'Mistake bank', 'What you got wrong, and the fix'),
+        link(`#/l/${id}/cards?kind=fix`, 'Mistakes', 'What you got wrong, and the fix (also on each word’s page)'),
         link(`#/l/${id}/time`, 'Time, goals and can-do', 'Minutes logged, what you can do now'),
         link(`#/l/${id}/capsule`, 'Time capsule', 'Record yourself once a month, hear how far you came'),
         link(`#/l/${id}/import`, 'Import words', 'Anki, a spreadsheet, markdown, a messy list'),

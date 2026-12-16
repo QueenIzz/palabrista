@@ -153,48 +153,6 @@ export function placementView(app, { lang: id }) {
   };
 }
 
-/* ── Mistake bank ─────────────────────────────────────────────────────────────────────────── */
-
-export function mistakesView(app, { lang: id }, query) {
-  const { store } = app;
-  const l = q.lang(store, id);
-  const list = store.list('mistake:').filter((m) => m.lang === id).sort((a, b) => b.createdAt - a.createdAt);
-  const wrong = input({ placeholder: 'What you said: Soy aburrida' });
-  const right = input({ placeholder: 'The fix: Estoy aburrida' });
-  const why = input({ placeholder: 'Why (optional): estar for how you feel now' });
-  const card = (m) => {
-    const cid = `fix-${m.id}`;
-    store.put(`card:${cid}`, { id: cid, lang: id, kind: 'fix', wordKey: null, captureId: null, mistakeId: m.id, fsrs: newSchedule(Date.now()), suspended: false, createdAt: Date.now() });
-    store.put(`mistake:${m.id}`, { ...m, carded: true });
-  };
-  const add = () => {
-    if (!wrong.value.trim() || !right.value.trim()) return (wrong.value.trim() ? right : wrong).focus();
-    const mid = newId();
-    const m = { id: mid, lang: id, wrong: wrong.value.trim(), right: right.value.trim(), why: why.value.trim(), where: '', createdAt: Date.now() };
-    store.put(`mistake:${mid}`, m);
-    card(m);
-    wrong.value = right.value = why.value = '';
-    toast('Added, with a card to practice the fix.');
-    wrong.focus();
-  };
-  return {
-    el: screen({
-      back: back(id), tag: l.name, title: 'Mistake bank',
-      body: [
-        h('section', { class: 'card pad stack' }, h('h2', null, 'Note one down'), wrong, right, why, smallButton('Add it', { class: 'btn-small solid', onclick: add })),
-        list.length ? h('div', { class: 'stack' }, list.map((m) => h('section', { class: 'card s pad-s stack s' },
-          h('div', null, h('s', { class: 'muted' }, m.wrong), ' → ', h('b', null, m.right)),
-          m.why && h('span', { class: 'small muted' }, m.why),
-          h('div', { class: 'row' },
-            h('span', { class: 'tiny muted grow' }, [m.where, ago(m.createdAt)].filter(Boolean).join(' · ')),
-            !m.carded && smallButton('Make a card', { class: 'btn-small plain', onclick: () => card(m) }),
-            h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete', onclick: () => { store.remove(`mistake:${m.id}`); store.remove(`card:fix-${m.id}`); } }, icon('trash', 14)))))) : h('p', { class: 'muted', style: { textAlign: 'center' } }, 'Mistakes from your diario corrections land here too.'),
-      ],
-    }),
-    focus: query.new && wrong,
-  };
-}
-
 /* ── Time & goals ─────────────────────────────────────────────────────────────────────────── */
 
 const ACTIVITIES = ['Watching', 'Listening', 'Reading', 'Class', 'Conversation', 'Review', 'Writing', 'Other'];

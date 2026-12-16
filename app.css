@@ -364,3 +364,5 @@ a.ready:hover { background: var(--sky3); }
 .ready.off { opacity: .55; }
 .recap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .recap b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.mistake-row { display: flex; flex-direction: column; gap: 2px; text-align: left; border: none; background: var(--soft); border-radius: 14px; padding: 10px 12px; cursor: pointer; }
+.mistake-row:hover { background: var(--sky3); }
