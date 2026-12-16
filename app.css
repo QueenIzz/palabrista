@@ -619,3 +619,47 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
   .study-grid { grid-template-areas: "review practice" "build practice" "build recap" "build conj" "build ."; grid-template-rows: auto auto auto auto 1fr; }
   .s-review { grid-area: review; } .s-practice { grid-area: practice; } .s-build { grid-area: build; } .s-recap { grid-area: recap; } .s-conj { grid-area: conj; }
 }
+
+/* ── Redesign: Review (layout C, full width) ──────────────────────────────────────────────── */
+.review-screen .col { max-width: 1440px; padding: 0 40px; gap: 16px; }
+.review-top .progress { height: 10px; }
+.rcount { font-size: 16px; white-space: nowrap; }
+.rtag { flex: none; }
+.rtoggle { width: 40px; height: 40px; font-size: 17px; flex: none; }
+.rtoggle.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.rcard { border-radius: 40px; }
+.rprompt { justify-content: center; }
+.rpanel { background: #E3F1F5; justify-content: center; }
+.rpanel .grades { margin-top: 0; }
+.rpanel .grade { height: 80px; background: #F3F5F4; box-shadow: none; position: relative; }
+.rpanel .grade.good { background: #fff; box-shadow: inset 0 0 0 2px var(--slate); color: var(--ink); }
+.gkey { font-style: normal; font-size: 11px; font-weight: 700; width: 18px; height: 18px; border-radius: 999px; background: #fff; display: inline-flex; align-items: center; justify-content: center; margin-top: 3px; color: var(--ink); }
+.grade.good .gkey { background: var(--soft); }
+.rpanel .ctx, .rpanel .leech, .rpanel .verdict.right { background: #fff; box-shadow: none; }
+.rpanel .btn-rose { background: #fff; box-shadow: var(--shadow-chip); height: 56px; font-size: 18px; }
+.rpanel .btn-rose:hover { background: #FBFCFC; }
+.abox { display: flex; gap: 16px; align-items: center; background: #fff; border-radius: 20px; padding: 16px 18px; }
+.abox-pic { width: 150px; height: 110px; object-fit: cover; border-radius: 14px; flex: none; background: var(--soft); }
+.strack span.past { background: #5FAFBF; color: #fff; font-weight: 700; }
+.strack span.now { background: var(--ink); }
+@media (min-width: 900px) {
+  .rcard { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 520px; height: calc(100vh - 140px); }
+  .rprompt { padding: 40px 56px; overflow-y: auto; }
+  .rpanel { padding: 40px 48px; overflow-y: auto; }
+  .rprompt .prompt.big { font-size: 88px; letter-spacing: -.04em; line-height: 1; }
+  .rprompt .prompt.cloze { font-size: 44px; }
+  .rprompt .prompt { font-size: 52px; }
+}
+@media (max-width: 899px) {
+  .review-screen .col { padding: 0 14px; gap: 12px; }
+  .rkind, .gkey { display: none; }
+  .rcard { min-height: calc(100dvh - 120px - var(--kb, 0px)); display: flex; flex-direction: column; border-radius: 32px; }
+  .rprompt { flex: 1; padding: 28px 22px; }
+  .rpanel { padding: 16px 16px 18px; }
+  .rpanel .grade { height: 60px; }
+  .abox { padding: 12px; gap: 12px; }
+  .abox-pic { width: 84px; height: 64px; }
+  .abox .answer { font-size: 28px; }
+}
+.review-screen { padding-top: 28px; }
+@media (max-width: 899px) { .review-screen { padding-top: 14px; } }

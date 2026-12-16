@@ -117,7 +117,7 @@ export function reviewView(app, params, query) {
     const front = [];
     if (card.kind === 'recognize') {
       front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt big' }, card.front || word.lemma), speakButton(card.front || word.lemma, cl)));
-      if (cap?.sentence) front.push(context || shown ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
+      if (cap?.sentence && !shown) front.push(context ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
         shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
@@ -145,7 +145,7 @@ export function reviewView(app, params, query) {
 
     const answer = [];
     if (shown) {
-      answer.push(h('div', { style: { height: '1px', background: 'var(--line)' } }));
+      answer.push(h('span', { class: 'small muted' }, 'Answer'));
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
         const form = t?.[card.tense]?.[conjPerson(card)] || '?';
@@ -153,7 +153,8 @@ export function reviewView(app, params, query) {
           t && h('p', { class: 'small muted', style: { margin: 0 } }, t[card.tense].map((f, i) => (i === conjPerson(card) ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
       } else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
         store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
-      else if (card.kind === 'recognize') answer.push(h('div', { class: 'answer' }, card.back || meaning || '—'), word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
+      else if (card.kind === 'recognize') answer.push(h('div', { class: 'abox' }, word.image?.url && word.pictureCue !== false && h('img', { class: 'abox-pic', src: word.image.thumb || word.image.url, alt: '' }),
+        h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, h('div', { class: 'answer' }, card.back || meaning || '—'), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
       else if (card.kind === 'sign-produce') {
         answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), clipBox);
         mountClip(true);
@@ -164,7 +165,7 @@ export function reviewView(app, params, query) {
         answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, said), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
-      if (card.kind !== 'recognize' && card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap));
+      if (card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
       const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by Claude' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix' && card.kind !== 'conj') answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
@@ -202,7 +203,7 @@ export function reviewView(app, params, query) {
     const labels = [['Again', 'again'], ['Hard', ''], ['Good', ''], ['Easy', '']];
     // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
     const suggested = typed ? (typed.right ? 3 : 1) : 3;
-    const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)))));
+    const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)), h('i', { class: 'gkey' }, String(i + 1)))));
     const verdict = typed && h('div', { class: `verdict${typed.right ? ' right' : ''}` }, typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
     const panel = h('section', { class: 'rpanel' },
       shown
@@ -219,15 +220,14 @@ export function reviewView(app, params, query) {
     const all = Math.max(total0, done + remaining);
     root.replaceChildren(h('div', { class: 'screen review-screen' },
       h('main', { class: 'col' },
-        h('div', { class: 'row', style: { gap: '12px' } },
+        h('div', { class: 'row review-top', style: { gap: '12px' } },
           h('a', { class: 'round glass', href: back, 'aria-label': 'End review' }, icon('close', 18)),
           h('div', { class: 'progress' }, h('div', { style: { width: `${Math.round((done / Math.max(1, all)) * 100)}%` } })),
-          h('b', null, `${done} / ${all}`)),
-        h('div', { class: 'row wrap', style: { gap: '8px' } },
-          h('span', { class: 'tag glass', style: { fontWeight: 500 } }, cl.name),
-          practice && h('span', { class: 'tag glass', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice'), ' · schedule untouched'),
-          h('button', { class: 'tag glass', style: { fontWeight: 500, cursor: 'pointer' }, 'aria-pressed': String(typing()), title: 'Type your answers on Recall and Fill-in cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, typing() ? '⌨ Typing on' : '⌨ Type answers'),
-          undo && h('button', { class: 'tag glass', style: { fontWeight: 500, marginLeft: 'auto' }, onclick: undoLast }, '↶ Undo')),
+          h('b', { class: 'rcount' }, `${done} / ${all}`),
+          !langId && h('span', { class: 'tag glass rtag' }, cl.name),
+          practice && h('span', { class: 'tag glass rtag', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice')),
+          h('button', { class: `round glass rtoggle${typing() ? ' on' : ''}`, 'aria-pressed': String(typing()), 'aria-label': 'Type answers', title: typing() ? 'Typing on: Recall, Fill-in and Conjugation cards ask you to type' : 'Type your answers on Recall, Fill-in and Conjugation cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, '⌨'),
+          undo && h('button', { class: 'round glass rtoggle', 'aria-label': 'Undo', title: 'Undo the last answer', onclick: undoLast }, '↶')),
         face)));
   }
 
