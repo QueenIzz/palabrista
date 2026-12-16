@@ -286,3 +286,16 @@ test('a new word takes the bundled list meaning, and hers always wins', async ()
   assert.equal(store.get('word:es:perro').meaningFrom, undefined);
   setLists('es', undefined);
 });
+
+test('priority: First jumps the new-card line, Later waits two months and then goes last', () => {
+  const store = setup();
+  const now = T0 + 1000;
+  for (const w of ['uno', 'dos', 'tres']) { q.ensureWord(store, 'es', w, { meaning: w }); q.addWordCards(store, 'es', w, ['recognize'], now); }
+  q.setPriority(store, 'es', 'tres', 'first', now);
+  q.setPriority(store, 'es', 'uno', 'later', now);
+  const lemmas = (t) => q.dueQueue(store, 'es', t).map((c) => c.wordKey.split(':').pop());
+  assert.deepEqual(lemmas(now), ['tres', 'dos']);
+  assert.deepEqual(lemmas(now + 61 * 864e5), ['tres', 'dos', 'uno']);
+  q.setPriority(store, 'es', 'uno', 'normal', now);
+  assert.equal(store.get('word:es:uno').priority, null);
+});

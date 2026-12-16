@@ -219,7 +219,23 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   the top 3,000 that new words take when none is given (marked meaningFrom: 'list', cleared
   when she edits it). Her review page: "Spanish word list: top 3,000 to check"
   (https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT); comments there feed the next build.
-- [ ] Common words and Goals.
+- [x] **Common words and Goals** (sw v38), checked against "Goals and progress" (desktop and
+  phone), "Common words: sort them" (desktop and phone), "Later = low priority" and "Where it
+  starts". Goals: Everyday Spanish (her top 2,000 words as circles, 1,000 on a phone; her call
+  after two rounds of other pictures: the original heatmap, circles instead of squares), % of
+  everyday speech and the month's change, the bars by stretch (each opens Common words there), Go
+  through the common words, N left to sort; Your level with the next can-dos; Your own goals;
+  Time this week by day; the Time capsule. Phones stack goals, level, everyday, time, capsule.
+  Common words (#/l/:lang/common?b=501): Jump to, the rows (I know it, Learn, Later, peek; keys ↑ ↓
+  K L Space P Z), This session, To learn, Make N cards with the pace note, Put these first. A
+  phone shows one word at a time (tap or swipe) and Make cards at the bottom. Priority
+  First/Normal/Later on the word page; Later waits two months, then goes behind every other new
+  card, and its cards show "Low priority" in review (tested).
+  Differences, on purpose: the circles are a picture only (no tapping); the bars count every stage
+  as "yours"; Time groups everything but Review and Writing as "Watching & more" (Listening,
+  Reading, Class… are logged too); capsule months show the year, not the length (recordings don't
+  store it); Later makes its cards right away, as the board's card shows; the list loads as she
+  scrolls within a stretch, then links to the next.
 
 ## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)
 From her canvas comments ("not what the page looks like in real life; old coral button; spacing

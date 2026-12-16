@@ -212,7 +212,7 @@ export function reviewView(app, params, query) {
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : ((shown = true), draw())) }),
           canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
-    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), track, ...front.filter(Boolean)), panel);
+    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), cl.fsrs?.state === 'new' && store.get(cl.wordKey)?.priority === 'later' && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new cards were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean)), panel);
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 

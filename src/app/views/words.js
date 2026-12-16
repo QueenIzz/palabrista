@@ -435,6 +435,7 @@ function wordPane(app, l, w) {
         practice && h('a', { class: 'btn-outline', href: practice }, 'Study this word'),
         h('button', { class: 'btn-outline', onclick: () => editWordSheet(app, l, w) }, 'Edit'))),
     w.notes && h('p', { class: 'small', style: { margin: 0, whiteSpace: 'pre-wrap' } }, w.notes),
+    !known && priorityRow(app, l, w),
     known
       ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
       : [tiles, nextStep(app, l, w)],
@@ -464,6 +465,17 @@ function wordPane(app, l, w) {
           app.go(`#/l/${id}/words`);
         },
       }, 'Delete this word')));
+}
+
+/** Where the word's new cards sit in line: First jumps it, Later waits (two months, then behind the rest). */
+function priorityRow(app, l, w) {
+  const cur = w.priority || 'normal';
+  const back = w.priority === 'later' && w.laterUntil > Date.now() ? ` Back no sooner than ${new Date(w.laterUntil).toLocaleDateString('en', { month: 'long', day: 'numeric' })}.` : '';
+  return h('div', { class: 'prio-row' },
+    h('div', { class: 'stack', style: { gap: '2px' } }, h('b', null, 'Priority'),
+      h('span', { class: 'tiny muted' }, '“First” jumps the new-card line; “Later” waits behind it.', back, ' Cards already started keep their reviews either way.')),
+    h('div', { class: 'prio-seg', role: 'radiogroup', 'aria-label': 'Priority' }, [['first', 'First'], ['normal', 'Normal'], ['later', 'Later']].map(([k, t]) =>
+      h('button', { class: cur === k ? 'on' : '', role: 'radio', 'aria-checked': String(cur === k), onclick: () => q.setPriority(app.store, l.id, w.lemma, k) }, t))));
 }
 
 /** What Claude filled in through the connector: example sentences, grammar notes, a picture. */

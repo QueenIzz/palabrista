@@ -122,10 +122,15 @@ export function dueQueue(store, langId, now = Date.now()) {
   const from = startOfDay(now);
   const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && c.wordKey).map((c) => c.wordKey));
   const fresh = [];
+  // Priority (word page / Common words): "first" jumps the new-card line; "later" waits behind every
+  // other new card and never before its laterUntil (two months after she chose it).
+  const prio = new Map(store.list('word:').filter((w) => w.priority && (!langId || w.lang === langId)).map((w) => [wordKey(w.lang, w.lemma), w]));
+  const rankOf = (c) => ({ first: 0, later: 2 })[prio.get(c.wordKey)?.priority] ?? 1;
+  const waitingLater = (c) => { const w = prio.get(c.wordKey); return w?.priority === 'later' && (w.laterUntil || 0) > now; };
   for (const id of ids) {
     let left = Math.max(0, limit - newStartedToday(store, id, now));
     const taken = new Set(seenToday);
-    const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new').sort((a, b) => a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
+    const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new' && !waitingLater(c)).sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
     for (const c of candidates) {
       if (left <= 0) break;
       if (c.wordKey && taken.has(c.wordKey)) continue;
@@ -134,7 +139,7 @@ export function dueQueue(store, langId, now = Date.now()) {
       left--;
     }
   }
-  return [...due, ...fresh.sort((a, b) => a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
+  return [...due, ...fresh.sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
 }
 
 /**
@@ -221,6 +226,14 @@ export function addWordCards(store, langId, lemma, kinds, now = Date.now()) {
 export function markKnown(store, langId, lemma, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
   store.update(key, (w) => ({ ...w, stageOverride: null, knownAt: now }));
+}
+
+export const LATER_DAYS = 60;
+
+/** A word's place in the new-card line: 'first', 'normal' or 'later' (low priority, back no sooner than 2 months). */
+export function setPriority(store, langId, lemma, priority, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  store.update(key, (w) => ({ ...w, priority: priority === 'normal' ? null : priority, laterUntil: priority === 'later' ? now + LATER_DAYS * DAY : null }));
 }
 
 /**
@@ -348,8 +361,9 @@ export function newCardsStart(store, langId, now = Date.now()) {
   const perDay = Math.max(1, settings(store).newPerDay);
   const known = new Set(store.list('word:').filter((w) => w.knownAt && w.lang === langId).map((w) => wordKey(w.lang, w.lemma)));
   const queued = new Set();
+  const resting = new Set(store.list('word:').filter((w) => w.lang === langId && w.priority === 'later' && (w.laterUntil || 0) > now).map((w) => wordKey(w.lang, w.lemma)));
   for (const c of cards(store, langId)) {
-    if (c.suspended || c.fsrs.state !== 'new' || (c.wordKey && known.has(c.wordKey))) continue;
+    if (c.suspended || c.fsrs.state !== 'new' || (c.wordKey && (known.has(c.wordKey) || resting.has(c.wordKey)))) continue;
     queued.add(c.wordKey || c.id);
   }
   // A word with a card already under way isn't waiting as new.

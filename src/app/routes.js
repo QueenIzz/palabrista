@@ -9,6 +9,7 @@ import { diarioView, entryView } from './views/diario.js';
 import { cardsView } from './views/cards.js';
 import { studyView } from './views/study.js';
 import { goalsView } from './views/goals.js';
+import { commonView } from './views/common.js';
 import { quickView, signView, captureLinkView } from './views/capture.js';
 import { importView, placementView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
 
@@ -29,6 +30,7 @@ export const routes = [
   ['/l/:lang/cards', cardsView],
   ['/l/:lang/study', studyView],
   ['/l/:lang/goals', goalsView],
+  ['/l/:lang/common', commonView],
   ['/l/:lang/word/:lemma', wordView],
   ['/l/:lang/word-new', newWordView],
   ['/l/:lang/diario', diarioView],
