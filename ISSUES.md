@@ -155,7 +155,21 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   numbers. Differences, on purpose: Type answers and Undo are small round buttons at the end of
   the progress row (the boards have no place for them, and she uses both); "Practice" shows there
   as a tag in practice sessions; the language tag only shows when a review mixes languages.
-- [ ] Diario
+- [x] **Diario** (sw v31), checked against "Diario, desktop", "Diario on a phone" and "Writing on
+  a phone". Desktop: month calendar (days with entries filled, today rose) and past entries
+  (day, word count, two lines, chips of the words she's learning that it used) | the page
+  (date, ↻ Another prompt, Write freely, the prompt, a text box that marks the words she's
+  learning as she types, saves itself, "n palabras · n min · saved") | hints (Try these words,
+  ticked as she uses them, hover for where she met them; Tense to try; Get this one right today;
+  When you're done → Ask for corrections; Hide hints · focus mode). A past entry opens in the
+  middle (Edit, Ask for corrections, Delete). Phones: week strip, today's prompt with Try words
+  and Start writing (Keep writing once begun), This week, Earlier by month (opens that month's
+  calendar); writing is a full page with ✕, "Martes 16 · saved", Done, and a hint tray above the
+  keyboard. Also fixes the daily prompt (it now changes at local midnight, works for any "es…"
+  code, has 50 Spanish prompts, and every third day one is built from her last source or a word
+  she's learning). Differences, on purpose: "Start writing" and "Done for today" are soft, not
+  rose (her rule: rose only for small emphasis, never a whole button); the small phone "Done"
+  stays rose. "All →" on Past entries is left out: the list scrolls and holds every entry.
 - [ ] Library
 - [ ] Settings, ? guide, Tips
 - [ ] Sign-in and first run
@@ -396,7 +410,7 @@ is step 3, the frequency-list source.
   hardest step today.
 
 ## Diario
-- [ ] (Isabel) There isn't a new prompt for the diario each day.
+- [x] (Isabel) There isn't a new prompt for the diario each day. Fixed with the Diario redesign.
   Why (suspected, to check): the prompt is picked by days since 1970 in UTC, so it changes at
   6 pm her time, not at midnight; a language whose code isn't exactly "es" (e.g. "es-MX" or
   blank) falls back to 5 English prompts; and there are only 28 Spanish ones, none tied to her

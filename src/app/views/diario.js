@@ -1,7 +1,7 @@
 // The diario: short entries written in the language, from a prompt, trying out words she's
 // learning. Any of her words written here (in any form) counts as Use.
 
-import { h, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText, ago } from '../ui.js';
+import { h, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer } from '../timer.js';
 import { mistakesOf, mistakeCard } from './mistakes.js';
@@ -38,7 +38,28 @@ const PROMPTS_ES = [
   '¿Qué cambiarías de tu barrio?',
   'Escribe sobre una canción que significa algo para ti.',
   'Explica cómo se hace tu receta favorita.',
-  '¿Qué te gustaría decirle a alguien y todavía no le has dicho?',
+  '¿Qué te gustaría decirle a alguien y todavía no le has dicho?',  '¿Qué fue lo mejor de tu día, y lo peor?',
+  'Describe lo que ves ahora mismo por la ventana.',
+  '¿Qué compraste esta semana? ¿Lo necesitabas?',
+  'Cuenta cómo conociste a tu mejor amiga.',
+  '¿Qué hacías los domingos cuando eras pequeña?',
+  'Escribe tres cosas que quieres hacer antes del verano.',
+  '¿Qué consejo le darías a alguien que empieza a aprender español?',
+  'Describe un olor que te recuerda a casa.',
+  '¿Qué te costó trabajo hoy? ¿Cómo lo resolviste?',
+  'Cuenta el último sueño que recuerdas.',
+  '¿Con quién hablaste hoy, y de qué?',
+  'Describe tu ropa favorita y cuándo te la pones.',
+  '¿Qué harías si ganaras un viaje a cualquier país hispanohablante?',
+  'Escribe sobre un error que cometiste y que ahora te da risa.',
+  '¿Qué te gustaba hacer el verano pasado?',
+  'Cuenta qué vas a hacer este fin de semana.',
+  'Describe a tu familia en cinco frases.',
+  '¿Qué aprendiste hoy que no sabías ayer?',
+  'Escribe sobre un lugar al que nunca volverías, y por qué.',
+  '¿Qué te gustaría que fuera diferente mañana?',
+  'Explica tu trabajo o tus estudios a un niño de seis años.',
+  '¿Cuál fue la última vez que te sentiste orgullosa de ti misma?',
 ];
 const PROMPTS_OTHER = [
   'What did you do this morning, step by step?',
@@ -48,10 +69,20 @@ const PROMPTS_OTHER = [
   'What would you do with a whole free day tomorrow?',
 ];
 
-const dayIndex = () => Math.floor(Date.now() / 86_400_000);
-export const promptFor = (l, offset = 0) => {
-  const list = l.code === 'es' ? PROMPTS_ES : PROMPTS_OTHER;
-  return list[(dayIndex() + offset) % list.length];
+// The prompt changes at local midnight (not UTC), for any Spanish code ("es", "es-MX"), and some
+// days it is built from her own week: a word she's learning, the last thing she watched.
+const localDay = (t = Date.now()) => Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / 86_400_000);
+const isSpanish = (l) => /^es\b/i.test(l?.code || '') || /espa/i.test(l?.name || '');
+export const promptFor = (l, offset = 0, store = null) => {
+  const day = localDay() + offset;
+  if (store && l && isSpanish(l) && day % 3 === 0) {
+    const src = q.sources(store, l.id).filter((x) => x.touchedAt).sort((a, b) => b.touchedAt - a.touchedAt)[0];
+    const w = wordsToTry(store, l.id, 1)[0];
+    if (day % 2 === 0 && src) return `Escribe sobre «${src.title}»: ¿qué pasó, y qué te pareció?`;
+    if (w) return `Cuenta algo de tu día usando «${w.lemma}».`;
+  }
+  const list = isSpanish(l) ? PROMPTS_ES : PROMPTS_OTHER;
+  return list[((day % list.length) + list.length) % list.length];
 };
 
 /** Words to try today: ones she can recognize or recall but hasn't used yet, the newest first. */
@@ -63,49 +94,281 @@ function wordsToTry(store, id, n = 4) {
 const learning = (store, id) => new Set(q.words(store, id).filter((w) => !w.knownAt || w.usedAt).map((w) => w.lemma));
 
 /** Entry text with the words she's learning marked: writing them is what moves them to Use. */
-function highlighted(store, id, text) {
-  const lem = q.lemmatizer(store, id);
-  const known = learning(store, id);
+function highlighted(store, id, text, known = learning(store, id), lem = q.lemmatizer(store, id)) {
   const out = [];
   let pos = 0;
   for (const t of tokenize(text)) {
     if (t.start > pos) out.push(text.slice(pos, t.start));
-    out.push(known.has(lem(t.text)) ? h('span', { class: 'used', title: lem(t.text) }, t.text) : t.text);
+    out.push(known.has(lem(t.text)) ? h('mark', { class: 'used', title: lem(t.text) }, t.text) : t.text);
     pos = t.end;
   }
   out.push(text.slice(pos));
   return out;
 }
 
-export function diarioView(app, { lang: id }) {
+const wordCount = (text) => tokenize(text || '').length;
+const usedIn = (text, known, lem) => [...new Set(tokenize(text || '').map((t) => lem(t.text)).filter((x) => known.has(x)))];
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const wideScreen = () => matchMedia('(min-width: 1100px)').matches;
+const locale = (l) => (isSpanish(l) ? 'es' : undefined);
+const weekdayDay = (l, t) => cap1(new Date(t).toLocaleDateString(locale(l), { weekday: 'long', day: 'numeric' }).replace(',', ''));
+const longDate = (l, t) => new Date(t).toLocaleDateString(locale(l), { weekday: 'long', day: 'numeric', month: 'long' });
+const wordsWord = (l) => (isSpanish(l) ? 'palabras' : 'words');
+const freeTitle = (l) => (isSpanish(l) ? 'Escribe libremente' : 'Write freely');
+const HEADS_ES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+const HEADS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** Today's entry, if she has started one. */
+const todays = (store, id) => q.entries(store, id).find((e) => dayKey(e.createdAt) === dayKey(Date.now()));
+
+/** One past entry as a card: day, word count, two lines, the words she's learning that it used. */
+function entryCard(l, e, known, lem, href, on) {
+  const used = usedIn(e.text, known, lem).slice(0, 4);
+  return h('a', { class: `dentry${on ? ' on' : ''}`, href },
+    h('div', { class: 'row between' }, h('b', { class: 'small' }, weekdayDay(l, e.createdAt)), h('span', { class: 'tiny muted' }, `${wordCount(e.text)} ${wordsWord(l)}`)),
+    h('span', { class: 'dentry-text' }, e.text),
+    used.length > 0 && h('div', { class: 'chips' }, used.map((x) => h('span', { class: 'wchip' }, x))));
+}
+
+/** A month: days with entries filled, today in rose. */
+function monthCal(l, id, list, month, chosen, href) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // Monday first
+  const byDay = new Map();
+  for (const e of list) if (!byDay.has(dayKey(e.createdAt))) byDay.set(dayKey(e.createdAt), e);
+  const today = dayKey(Date.now());
+  const inMonth = list.filter((e) => monthKey(new Date(e.createdAt)) === monthKey(month));
+  const step = (n) => monthKey(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(h('span'));
+  for (let d = 1; d <= days; d++) {
+    const t = new Date(month.getFullYear(), month.getMonth(), d).getTime();
+    const k = dayKey(t);
+    const e = byDay.get(k);
+    const cls = `cday${e ? ' has' : ''}${k === today ? ' today' : ''}${chosen && k === dayKey(chosen) ? ' on' : ''}`;
+    cells.push(e || k === today ? h('a', { class: cls, href: href(e && k !== today ? e : null) }, d) : h('span', { class: cls }, d));
+  }
+  return h('section', { class: 'card pad stack s dcal' },
+    h('div', { class: 'row between' },
+      h('a', { class: 'round-s', href: `#/l/${id}/diario?m=${step(-1)}`, 'aria-label': 'Last month' }, '‹'),
+      h('b', null, cap1(month.toLocaleDateString(locale(l), { month: 'long', year: 'numeric' }))),
+      h('a', { class: 'round-s', href: `#/l/${id}/diario?m=${step(1)}`, 'aria-label': 'Next month' }, '›')),
+    h('div', { class: 'cgrid' }, (isSpanish(l) ? HEADS_ES : HEADS_EN).map((x) => h('span', { class: 'chead' }, x)), cells),
+    h('span', { class: 'small muted' }, h('b', { style: { color: 'var(--ink)' } }, plural(inMonth.length, 'entry', 'entries')), ' this month · ', inMonth.reduce((n, e) => n + wordCount(e.text), 0).toLocaleString(), ' words'));
+}
+
+/**
+ * The writer: the prompt, a text box that marks the words she's learning as she types, and it
+ * saves itself as she goes.
+ */
+function writer(app, l, { entry, use }) {
+  const { store } = app;
+  const id = l.id;
+  const lem = q.lemmatizer(store, id);
+  const known = learning(store, id);
+  const eid = entry?.id || newId();
+  let prompt = entry ? entry.prompt ?? null : promptFor(l, 0, store);
+  let offset = 0;
+  let savedAt = entry ? entry.updatedAt : 0;
+  let ms = entry?.writeMs || 0;
+  let since = Date.now();
+  const promptEl = h('h2', { class: 'dprompt' }, prompt || freeTitle(l));
+  const ta = h('textarea', { class: 'dtext', placeholder: isSpanish(l) ? 'Escribe aquí…' : 'Write here…', lang: l.code || null, spellcheck: 'false', 'aria-label': 'Your entry' });
+  ta.value = entry?.text || '';
+  const back = h('div', { class: 'dtext dback', 'aria-hidden': 'true' });
+  const drawMarks = () => fill(back, highlighted(store, id, ta.value + '​', known, lem));
+  const status = h('span');
+  const saved = h('span');
+  const drawStatus = () => {
+    fill(status, h('b', null, wordCount(ta.value)), ` ${wordsWord(l)} · `, h('b', null, Math.round((ms + (Date.now() - since)) / 60000)), ' min', savedAt ? ' · saved' : '');
+    saved.textContent = savedAt ? ' · saved' : '';
+  };
+  // The box grows with the text, so the marks behind it never scroll out of line.
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; };
+  const save = () => {
+    const text = ta.value.trim();
+    if (!text) return false;
+    const now = Date.now();
+    ms += now - since;
+    since = now;
+    const was = store.get(`entry:${eid}`);
+    store.put(`entry:${eid}`, { ...(was || {}), id: eid, lang: id, prompt, text, writeMs: ms, createdAt: was?.createdAt || entry?.createdAt || now, updatedAt: now });
+    savedAt = now;
+    drawStatus();
+    return true;
+  };
+  let t = 0;
+  const tried = () => new Set(tokenize(ta.value).map((x) => lem(x.text)));
+  ta.addEventListener('input', () => { grow(); drawMarks(); drawStatus(); clearTimeout(t); t = setTimeout(save, 900); });
+  ta.addEventListener('scroll', () => (back.scrollTop = ta.scrollTop));
+  drawMarks();
+  drawStatus();
+  requestAnimationFrame(grow);
+  const another = () => { offset++; prompt = promptFor(l, offset, store); promptEl.textContent = prompt; };
+  const free = () => { prompt = null; promptEl.textContent = freeTitle(l); ta.focus(); };
+  const done = () => {
+    clearTimeout(t);
+    if (!save()) { ta.focus(); return null; }
+    const used = (use || []).filter((w) => tried().has(w.lemma));
+    toast(used.length ? ['Saved. ', h('b', null, used.map((w) => w.lemma).join(', ')), ' moved to Use.'] : 'Saved.');
+    return eid;
+  };
+  const stop = () => { clearTimeout(t); if (ta.value.trim() && ta.value.trim() !== (store.get(`entry:${eid}`)?.text || '')) save(); };
+  return { ta, promptEl, status, saved, another, free, done, stop, tried, eid, field: h('div', { class: 'dfield' }, back, ta) };
+}
+
+/** Today's hints besides the words: a tense she drills, a past mistake to get right. */
+function hintParts(store, l) {
+  const ms = mistakesOf(store, l.id);
+  const tenses = store.get(`conjdrill:${l.id}`)?.tenses || [];
+  return { pastMistake: ms.length ? ms[localDay() % ms.length] : null, tense: tenses.length ? tenses[localDay() % tenses.length] : null };
+}
+const TENSE_PROMPT = { pres: ['present', 'what is true now'], pret: ['preterite', 'what happened, step by step'], impf: ['imperfect', 'how things used to be'], fut: ['future', 'what will happen'], cond: ['conditional', 'what you would do'], subj: ['present subjunctive', 'ojalá que…, quiero que…'] };
+
+function tryListFor(store, id, query) {
+  const asked = query.use ? q.words(store, id).find((w) => w.lemma === query.use) : null;
+  return [...(asked ? [asked] : []), ...wordsToTry(store, id).filter((w) => w.lemma !== asked?.lemma)];
+}
+
+export function diarioView(app, { lang: id }, query = {}) {
   const { store } = app;
   const l = q.lang(store, id);
   const list = q.entries(store, id);
   const lem = q.lemmatizer(store, id);
   const known = learning(store, id);
+  const nav = langNav(id, 'diario', () => addSheet(app, l));
+  const now = new Date();
+  const month = query.m ? new Date(Number(query.m.split('-')[0]), Number(query.m.split('-')[1]) - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  if (!wideScreen()) return phoneList(app, l, list, known, lem, month, query, nav);
+
+  // Desktop: calendar and past entries | the page | hints.
+  const chosen = query.e ? store.get(`entry:${query.e}`) : null;
+  const viewing = chosen && dayKey(chosen.createdAt) !== dayKey(Date.now()) && !edits.has(chosen.id) ? chosen : null;
+  const current = viewing ? null : chosen || todays(store, id);
+  const tryList = tryListFor(store, id, query);
+  const focus = localStorage.getItem('palabrista.diario.focus') === '1';
+  const past = list.filter((e) => dayKey(e.createdAt) !== dayKey(Date.now()));
+  const mq = query.m ? `&m=${query.m}` : '';
+
+  const left = h('div', { class: 'stack dleft' },
+    monthCal(l, id, list, month, (viewing || current)?.createdAt || Date.now(), (e) => (e ? `#/l/${id}/diario?e=${e.id}${mq}` : `#/l/${id}/diario${query.m ? `?m=${query.m}` : ''}`)),
+    h('section', { class: 'card pad stack s dpast' },
+      h('h3', null, 'Past entries'),
+      past.length ? h('div', { class: 'stack s dpast-list' }, past.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario?e=${e.id}${mq}`, viewing?.id === e.id)))
+        : h('span', { class: 'small muted' }, 'Your entries will be here. A few lines a day is plenty.')));
+
+  let center;
+  let right = null;
+  let stop = () => {};
+  if (viewing) {
+    center = h('section', { class: 'card dpage stack' },
+      h('div', { class: 'row between wrap', style: { gap: '8px' } }, h('span', { class: 'eyebrow' }, longDate(l, viewing.createdAt)),
+        h('div', { class: 'row', style: { gap: '8px' } },
+          h('button', { class: 'pill-btn', onclick: () => { edits.add(viewing.id); app.rerender(); } }, 'Edit'),
+          h('a', { class: 'pill-btn', href: `#/l/${id}/diario` }, 'Back to today'))),
+      h('h2', { class: 'dprompt' }, viewing.prompt || freeTitle(l)),
+      h('div', { class: 'dtext-view' }, highlighted(store, id, viewing.text, known, lem)),
+      h('div', { class: 'dfoot row between wrap' },
+        h('span', { class: 'small muted' }, h('b', null, wordCount(viewing.text)), ` ${wordsWord(l)}`, viewing.writeMs ? [' · ', h('b', null, Math.round(viewing.writeMs / 60000)), ' min'] : '', ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
+        h('div', { class: 'row', style: { gap: '8px' } },
+          h('button', { class: 'btn-link small', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => confirm('Delete this entry?') && (store.remove(`entry:${viewing.id}`), app.go(`#/l/${id}/diario`)) }, 'Delete'),
+          h('button', { class: 'btn-soft', onclick: () => correctSheet(app, l, viewing) }, 'Ask for corrections'))));
+  } else {
+    const w = writer(app, l, { entry: current, use: tryList });
+    stop = w.stop;
+    const { pastMistake, tense } = hintParts(store, l);
+    const checks = h('div', { class: 'stack s' });
+    const count = h('span', { class: 'tiny muted' });
+    const drawChecks = () => {
+      const t = w.tried();
+      fill(checks, tryList.map((x) => h('div', { class: `dtry${t.has(x.lemma) ? ' done' : ''}` }, h('span', { class: 'dcheck' }, t.has(x.lemma) ? '✓' : ''), defWord(store, id, x))));
+      fill(count, `${tryList.filter((x) => t.has(x.lemma)).length} of ${tryList.length} used`);
+    };
+    drawChecks();
+    w.ta.addEventListener('input', drawChecks);
+    center = h('section', { class: 'card dpage stack' },
+      h('div', { class: 'row between wrap', style: { gap: '8px' } },
+        h('span', { class: 'eyebrow' }, longDate(l, current?.createdAt || Date.now())),
+        h('div', { class: 'row', style: { gap: '8px' } }, h('button', { class: 'pill-btn', onclick: w.another }, '↻ Another prompt'), h('button', { class: 'pill-btn', onclick: w.free }, 'Write freely'))),
+      w.promptEl, w.field,
+      h('div', { class: 'dfoot row between wrap' },
+        h('span', { class: 'small muted' }, w.status, ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
+        h('button', { class: 'btn-soft strong', onclick: () => { const done = w.done(); if (done) { edits.delete(done); app.go(`#/l/${id}/diario?e=${done}`); } } }, 'Done for today')));
+    const hideBtn = h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.setItem('palabrista.diario.focus', '1'); app.rerender(); } }, 'Hide hints · focus mode');
+    right = focus
+      ? h('div', { class: 'stack dright' }, h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.removeItem('palabrista.diario.focus'); app.rerender(); } }, 'Show hints'))
+      : h('div', { class: 'stack dright' },
+        tryList.length > 0 && h('section', { class: 'hint-card stack s' }, h('div', { class: 'row between' }, h('h3', null, 'Try these words'), count), checks, h('span', { class: 'tiny muted' }, 'Hover a word to see where you met it.')),
+        tense && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Tense to try'), h('span', { class: 'small' }, 'The ', h('b', null, TENSE_PROMPT[tense][0]), ': ', TENSE_PROMPT[tense][1], '.')),
+        pastMistake && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Get this one right today'), h('span', null, h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right)), pastMistake.where && h('span', { class: 'tiny muted' }, `From your ${String(pastMistake.where).toLowerCase()}`)),
+        h('section', { class: 'hint-card stack s' }, h('h3', null, "When you're done"), h('span', { class: 'small muted' }, 'Get corrections from your AI assistant. Each fix goes into your mistake bank with a card.'),
+          h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start', fontWeight: 800, textDecoration: 'none' }, onclick: () => { const e = store.get(`entry:${w.eid}`); e ? correctSheet(app, l, e) : toast('Write a few lines first.'); } }, 'Ask for corrections →')),
+        hideBtn);
+  }
+  return {
+    el: screen({ wide: true, body: h('div', { class: `dgrid${focus && !viewing ? ' focus' : ''}${viewing ? ' viewing' : ''}` }, left, center, right), nav }),
+    // Saving as she types must not redraw the page under her cursor.
+    update: viewing ? undefined : () => {},
+    destroy: () => { stop(); if (current) edits.delete(current.id); },
+  };
+}
+
+/** Phones: a week strip, today's prompt, this week's entries, earlier months (or one month). */
+function phoneList(app, l, list, known, lem, month, query, nav) {
+  const { store } = app;
+  const id = l.id;
+  const now = new Date();
+  const today = dayKey(Date.now());
+  if (query.m) {
+    const inMonth = list.filter((e) => monthKey(new Date(e.createdAt)) === monthKey(month));
+    return { el: screen({ back: { href: `#/l/${id}/diario`, label: 'Diario' }, title: cap1(month.toLocaleDateString(locale(l), { month: 'long', year: 'numeric' })),
+      body: [monthCal(l, id, list, month, null, (e) => (e ? `#/l/${id}/diario/${e.id}` : `#/l/${id}/diario/new`)),
+        h('div', { class: 'stack s' }, inMonth.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`)))], nav }) };
+  }
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const strip = h('div', { class: 'wstrip glass' }, (isSpanish(l) ? HEADS_ES : HEADS_EN).map((x, i) => {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const k = dayKey(d.getTime());
+    const e = list.find((x2) => dayKey(x2.createdAt) === k);
+    const cls = `wday${k === today ? ' today' : ''}${e ? ' has' : ''}${d > now ? ' future' : ''}`;
+    const href = k === today ? `#/l/${id}/diario/new` : e ? `#/l/${id}/diario/${e.id}` : null;
+    return h(href ? 'a' : 'span', { class: cls, href }, h('span', null, x), h('b', null, d.getDate()));
+  }));
+  const tryNow = wordsToTry(store, id, 3);
+  const mine = todays(store, id);
+  const week = list.filter((e) => e.createdAt >= monday.getTime() && e !== mine);
+  const earlier = [];
+  for (const e of list.filter((x) => x.createdAt < monday.getTime())) {
+    const d = new Date(e.createdAt);
+    const last = earlier.at(-1);
+    if (last?.k === monthKey(d)) last.n++;
+    else earlier.push({ k: monthKey(d), d, n: 1 });
+  }
+  const thisMonth = list.filter((e) => monthKey(new Date(e.createdAt)) === monthKey(now)).length;
   return {
     el: screen({
-      back: { href: `#/l/${id}`, label: 'Today' }, tag: l.name, title: 'Diario',
-      body: [
-        h('a', { class: 'card pad stack s', href: `#/l/${id}/diario/new`, style: { textDecoration: 'none' } },
-          h('span', { class: 'small muted' }, "Today's prompt"),
-          h('span', { style: { fontSize: '20px', fontWeight: 700, lineHeight: 1.3 } }, promptFor(l))),
-        list.length ? h('div', { class: 'stack' }, list.map((e) => {
-          const usedHere = new Set(tokenize(e.text).map((t) => lem(t.text)).filter((x) => known.has(x)));
-          return h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/diario/${e.id}`, style: { textDecoration: 'none' } },
-            h('div', { class: 'row between' }, h('span', { class: 'tiny muted' }, ago(e.createdAt)), h('span', { class: 'tiny muted' }, usedHere.size ? plural(usedHere.size, 'word you are learning', 'words you are learning') : '')),
-            e.prompt && h('span', { class: 'small muted ellipsis' }, e.prompt),
-            h('span', { style: { display: '-webkit-box', WebkitLineClamp: '3', WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, e.text));
-        })) : h('div', { class: 'card pad empty-note muted' }, 'Your entries will be here. A few lines a day is plenty.'),
-      ],
-      foot: roseButton('Write today’s entry', { href: `#/l/${id}/diario/new` }),
-      nav: langNav(id, 'diario', () => addSheet(app, l)),
+      kicker: [h('b', null, plural(thisMonth, 'entry', 'entries')), ` in ${now.toLocaleDateString(undefined, { month: 'long' })}`], title: 'Diario',
+      body: [strip,
+        h('section', { class: 'card pad stack dtoday' },
+          h('span', { class: 'eyebrow' }, mine ? 'Today' : "Today's prompt"),
+          h('h2', { class: 'dprompt' }, mine ? mine.prompt || freeTitle(l) : promptFor(l, 0, store)),
+          mine ? h('span', { class: 'small muted' }, `${wordCount(mine.text)} ${wordsWord(l)} so far`) : tryNow.length > 0 && h('span', { class: 'small muted' }, 'Try: ', tryNow.map((w) => w.lemma).join(' · ')),
+          h('a', { class: 'btn-big', href: `#/l/${id}/diario/new` }, mine ? 'Keep writing' : 'Start writing')),
+        week.length > 0 && h('div', { class: 'row between sec-head' }, h('h2', null, 'This week'), h('a', { class: 'small', style: { fontWeight: 800, textDecoration: 'none' }, href: `#/l/${id}/diario?m=${monthKey(now)}` }, 'Calendar →')),
+        week.length > 0 && h('div', { class: 'stack s' }, week.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`))),
+        earlier.length > 0 && h('h2', { class: 'sec-head' }, 'Earlier'),
+        earlier.length > 0 && h('div', { class: 'stack s' }, earlier.map((m) => h('a', { class: 'dmonth', href: `#/l/${id}/diario?m=${m.k}` }, h('span', null, h('b', null, cap1(m.d.toLocaleDateString(locale(l), { month: 'long' }))), h('span', { class: 'small muted' }, ` · ${plural(m.n, 'entry', 'entries')}`)), '›'))),
+        !list.length && h('p', { class: 'small muted', style: { margin: '0 4px' } }, 'Your entries will be here. A few lines a day is plenty.')],
+      nav,
     }),
   };
 }
 
 /** A suggested word with its meaning (and where she met it) on hover, or on tap without leaving the text box. */
-function defWord(store, id, w, done) {
+function defWord(store, id, w) {
   const met = q.captures(store, id).filter((c) => c.lemma === w.lemma).sort((a, b) => b.createdAt - a.createdAt);
   const meaning = w.meaning || met.find((c) => c.meaning)?.meaning || '';
   const example = met.find((c) => c.sentence)?.sentence || '';
@@ -115,12 +378,11 @@ function defWord(store, id, w, done) {
     example && h('i', { class: 'small' }, `“${example}”`));
   const el = h('span', {
     class: 'def', tabindex: '0',
-    style: { textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--muted)' : 'var(--ink)' },
     onmouseenter: () => place(),
     onfocus: () => place(),
     // a tap opens it without taking the cursor out of the entry
     onpointerdown: (e) => { if (e.pointerType !== 'mouse') { e.preventDefault(); place(); el.classList.toggle('open'); } },
-  }, w.lemma, pop);
+  }, h('b', { class: 'def-w' }, w.lemma), meaning && h('span', { class: 'def-sub' }, meaning), pop);
   const place = () => el.classList.toggle('flip', el.getBoundingClientRect().left > window.innerWidth / 2);
   return el;
 }
@@ -129,73 +391,54 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
   const { store } = app;
   const l = q.lang(store, id);
   const isNew = eid === 'new';
-  const old = isNew ? null : store.get(`entry:${eid}`);
-  let offset = 0;
-  let prompt = old?.prompt ?? promptFor(l);
-  const promptEl = h('span', { style: { fontSize: '19px', fontWeight: 700, lineHeight: 1.3 } }, prompt);
-  const text = textarea({ value: old?.text || '', placeholder: 'Escribe aquí…', style: { minHeight: '260px', fontSize: '17px', background: '#fff', boxShadow: 'inset 0 0 0 1px var(--line)' }, lang: l.code || undefined, spellcheck: 'false' });
-  const live = h('div', { class: 'small muted' });
-  // "Write with it" on a word page puts that word first in the list to try.
-  const asked = query.use ? q.words(store, id).find((w) => w.lemma === query.use) : null;
-  const tryList = [...(asked ? [asked] : []), ...wordsToTry(store, id).filter((w) => w.lemma !== asked?.lemma)];
-  const lem = q.lemmatizer(store, id);
-  const tried = () => new Set(tokenize(text.value).map((t) => lem(t.text)));
-  const drawTry = () => {
-    const t = tried();
-    fill(live, tryList.length ? ['Try: ', ...tryList.flatMap((w, i) => [i ? ', ' : '', defWord(store, id, w, t.has(w.lemma))])] : '');
-  };
-  text.addEventListener('input', drawTry);
-  const clock = activeTimer(); // writing time logs itself
-  // One past mistake to get right this time (a different one most days).
-  const ms = isNew ? mistakesOf(store, id) : [];
-  const pastMistake = ms.length ? ms[Math.floor(Date.now() / 864e5) % ms.length] : null;
-  // A tense she's drilling, to try in writing.
-  const tenses = isNew ? (store.get(`conjdrill:${id}`)?.tenses || []) : [];
-  const tense = tenses.length ? tenses[Math.floor(Date.now() / 864e5) % tenses.length] : null;
-  const TENSE_PROMPT = { pres: 'the present', pret: 'the preterite (what happened)', impf: 'the imperfect (how things used to be)', fut: 'the future', cond: 'the conditional (what you would do)', subj: 'the subjunctive (ojalá que…, quiero que…)' };
-  const tenseHint = tense && h('div', { class: 'small', style: { background: 'var(--soft)', borderRadius: '12px', padding: '8px 12px' } }, h('b', null, 'Tense to try: '), TENSE_PROMPT[tense], '.');
-  const mistakeHint = pastMistake && h('div', { class: 'small', style: { background: 'var(--sky3)', borderRadius: '12px', padding: '8px 12px' } },
-    h('b', null, 'Get this one right today: '), h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right));
-  drawTry();
-  const id2 = old?.id || newId();
-
-  const save = () => {
-    if (!text.value.trim()) return text.focus();
-    const now = Date.now();
-    store.put(`entry:${id2}`, { id: id2, lang: id, prompt, text: text.value.trim(), createdAt: old?.createdAt || now, updatedAt: now });
-    const used = tryList.filter((w) => tried().has(w.lemma));
-    toast(used.length ? ['Saved. ', h('b', null, used.map((w) => w.lemma).join(', ')), ' moved to Use.'] : 'Saved.');
-    app.go(`#/l/${id}/diario/${id2}`);
-  };
-
-  const view = !isNew && old && h('section', { class: 'card pad stack' },
-    h('span', { class: 'tiny muted' }, new Date(old.createdAt).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
-    old.prompt && h('span', { class: 'small muted' }, old.prompt),
-    h('div', { class: 'entry-text' }, highlighted(store, id, old.text)),
-    h('span', { class: 'tiny muted' }, 'Dark: words you are learning. Writing them moves them to Use.'),
-    h('div', { class: 'row wrap' },
-      smallButton('Ask Claude to correct it', { onclick: () => correctSheet(app, l, old) }),
-      smallButton('Edit', { class: 'btn-small plain', onclick: () => editEntry(app, id, old.id) }),
-      h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => confirm('Delete this entry?') && (store.remove(`entry:${old.id}`), app.go(`#/l/${id}/diario`)) }, 'Delete')));
-
+  // Desktop shows entries in the Diario page itself.
+  if (wideScreen()) {
+    const e = isNew ? null : store.get(`entry:${eid}`);
+    setTimeout(() => app.go(`#/l/${id}/diario${e ? `?e=${e.id}` : query.use ? `?use=${encodeURIComponent(query.use)}` : ''}`), 0);
+    return { el: h('div') };
+  }
+  const old = isNew ? todays(store, id) || null : store.get(`entry:${eid}`);
   if (!isNew && !old) return { el: screen({ back: { href: `#/l/${id}/diario`, label: 'Diario' }, body: h('div', { class: 'card pad' }, 'That entry is gone.') }) };
-  if (!isNew && !edits.has(eid)) {
+
+  if (!isNew && !edits.has(eid) && dayKey(old.createdAt) !== dayKey(Date.now())) {
     return {
-      el: screen({ back: { href: `#/l/${id}/diario`, label: 'Diario' }, tag: l.name, title: 'Entry', body: view }),
+      el: screen({ back: { href: `#/l/${id}/diario`, label: 'Diario' }, title: weekdayDay(l, old.createdAt),
+        body: h('section', { class: 'card pad stack' },
+          h('h2', { class: 'dprompt' }, old.prompt || freeTitle(l)),
+          h('div', { class: 'dtext-view' }, highlighted(store, id, old.text)),
+          h('span', { class: 'tiny muted' }, `${wordCount(old.text)} ${wordsWord(l)} · `, h('mark', { class: 'used' }, 'marked'), ' = words you’re learning. Writing them moves them to Use.'),
+          h('div', { class: 'row wrap' },
+            smallButton('Ask for corrections', { onclick: () => correctSheet(app, l, old) }),
+            smallButton('Edit', { class: 'btn-small plain', onclick: () => editEntry(app, id, old.id) }),
+            h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => confirm('Delete this entry?') && (store.remove(`entry:${old.id}`), app.go(`#/l/${id}/diario`)) }, 'Delete'))) }),
     };
   }
+
+  // Phones: the writing page. Close, the day and "saved", Done; the page; a tray of hints.
+  const tryList = tryListFor(store, id, query);
+  const clock = activeTimer(); // writing time logs itself
+  const w = writer(app, l, { entry: old, use: tryList });
+  const { pastMistake, tense } = hintParts(store, l);
+  const chipsEl = h('div', { class: 'tray-chips' });
+  const drawChips = () => { const t = w.tried(); fill(chipsEl, tryList.map((x) => h('span', { class: `tchip${t.has(x.lemma) ? ' done' : ''}` }, t.has(x.lemma) ? '✓ ' : '', defWord(store, id, x)))); };
+  drawChips();
+  w.ta.addEventListener('input', drawChips);
+  const top = h('div', { class: 'row dwrite-top' },
+    h('a', { class: 'round glass', href: `#/l/${id}/diario`, 'aria-label': 'Close' }, icon('close', 18)),
+    h('span', { class: 'grow small dwrite-day' }, weekdayDay(l, old?.createdAt || Date.now()), w.saved),
+    h('button', { class: 'btn-done', onclick: () => { const done = w.done(); if (done) { edits.delete(done); app.go(`#/l/${id}/diario`); } } }, 'Done'));
+  const tray = (tryList.length > 0 || tense || pastMistake) && h('div', { class: 'dtray' }, tryList.length > 0 && chipsEl,
+    (tense || pastMistake) && h('span', { class: 'tiny' }, tense ? [h('b', null, 'Tense: '), TENSE_PROMPT[tense][0]] : '', tense && pastMistake ? ' · ' : '', pastMistake ? [h('b', null, 'Fix: '), h('s', { class: 'muted' }, pastMistake.wrong), ' → ', pastMistake.right] : ''));
   return {
-    el: screen({
-      back: { href: `#/l/${id}/diario`, label: 'Diario' }, tag: l.name,
-      body: [
-        h('section', { class: 'card pad stack' },
-          h('div', { class: 'row between', style: { alignItems: 'flex-start' } }, promptEl,
-            isNew && h('button', { class: 'x', 'aria-label': 'Another prompt', title: 'Another prompt', onclick: () => { offset++; prompt = promptFor(l, offset); promptEl.textContent = prompt; } }, '↻')),
-          text, live, tenseHint, mistakeHint),
-      ],
-      foot: roseButton('Save entry', { onclick: save }),
-    }),
+    el: h('div', { class: 'screen dwrite' }, h('main', { class: 'col' }, top,
+      h('section', { class: 'card dpage stack' },
+        h('div', { class: 'row between', style: { alignItems: 'flex-start', gap: '10px' } }, w.promptEl, h('button', { class: 'round-s', 'aria-label': 'Another prompt', title: 'Another prompt', onclick: w.another }, '↻')),
+        w.field,
+        h('span', { class: 'tiny muted' }, w.status)),
+      tray)),
+    update: () => {},
     destroy: () => {
+      w.stop();
       edits.delete(eid);
       q.logAutoTime(store, id, 'Writing', clock.stop());
     },
