@@ -299,3 +299,12 @@ test('priority: First jumps the new-card line, Later waits two months and then g
   q.setPriority(store, 'es', 'uno', 'normal', now);
   assert.equal(store.get('word:es:uno').priority, null);
 });
+
+test('ticking off every can-do of a level moves that skill up', async () => {
+  const { skillProgress, CAN_DO } = await import('../src/model/cefr.js');
+  const a1 = new Set(CAN_DO.A1.speaking.map((_, i) => `A1.speaking.${i}`));
+  const p = skillProgress('speaking', null, (k) => a1.has(k));
+  assert.equal(p.level, 'A1');
+  assert.equal(p.next, 'A2');
+  assert.equal(skillProgress('speaking', 'B1', () => false).next, 'B2');
+});

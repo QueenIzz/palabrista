@@ -1066,3 +1066,7 @@ textarea.dtext { overflow: hidden; height: auto; }
 .ev-dots { grid-area: dots; } .ev-head { grid-area: head; display: flex; flex-direction: column; gap: 10px; } .ev-side { grid-area: side; }
 .ev-head h2 { margin: 0; font-size: 24px; }
 @media (max-width: 1180px) { .ev-card { grid-template-areas: "head" "dots" "side"; grid-template-rows: auto; } }
+.lvl-pill { padding: 3px 8px; white-space: nowrap; }
+.lvl-pill.unset { background: #FCE2DA; }
+.lvl-row { grid-template-columns: 100px 64px minmax(0, 1fr) 90px; }
+.lvl-hint { margin: 0; padding: 10px 12px; border-radius: 14px; background: #FCE2DA; }

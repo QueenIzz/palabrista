@@ -155,16 +155,17 @@ export function goalsView(app, { lang: id }) {
   }));
   const open = cando.filter((g) => !g.done);
   const pick = [...Object.keys(SKILLS).flatMap((s) => open.filter((g) => g.skill === s).slice(0, 1)), ...cando.filter((g) => g.done).sort((a, b) => b.doneAt - a.doneAt).slice(0, 2)];
-  const levelSel = (skill) => h('label', { class: 'lvl-pill' },
-    h('span', null, levels[skill] || '?'),
+  const levelSel = (skill, shown) => h('label', { class: `lvl-pill${shown ? '' : ' unset'}`, title: 'Tap to set your level' },
+    h('span', null, shown || 'Set', ' ▾'),
     h('select', { 'aria-label': `Your ${SKILLS[skill].toLowerCase()} level`, onchange: (e) => setLevel(skill, e.target.value) },
       h('option', { value: '' }, 'Not sure'), LEVELS.map((lv) => h('option', { value: lv, selected: levels[skill] === lv || null }, `${lv} · ${LEVEL_INFO[lv].name}`))));
   const levelCard = h('section', { class: 'card pad stack g-level' },
-    h('div', { class: 'row between' }, h('h2', null, 'Your level'), h('span', { class: 'small muted' }, 'you set these')),
+    h('div', { class: 'row between' }, h('h2', null, 'Your level'), h('span', { class: 'small muted' }, 'tap a level to change it')),
+    prog.every((p) => !levels[p.skill]) && h('p', { class: 'small lvl-hint' }, 'Not set yet, so everything starts at A1. Tap ', h('b', null, 'Set'), ' beside each skill, or ', h('a', { href: `#/l/${id}/placement`, style: { fontWeight: 800 } }, 'find your level'), '.'),
     h('div', { class: 'lvl-rows' }, prog.map((p) => h('div', { class: 'lvl-row' },
-      h('b', null, SKILLS[p.skill]), levelSel(p.skill),
+      h('b', null, SKILLS[p.skill]), levelSel(p.skill, p.level),
       h('div', { class: 'progress' }, h('div', { style: { width: `${Math.round(p.share * 100)}%` } })),
-      h('span', { class: 'small muted' }, levels[p.skill] === 'C2' ? 'top of the scale' : `${p.ticked} of ${p.total} to ${p.next}`)))),
+      h('span', { class: 'small muted' }, p.level === 'C2' ? 'top of the scale' : `${p.ticked} of ${p.total} to ${p.next}`)))),
     h('div', { class: 'row between lvl-next' }, h('h3', null, nexts.length === 1 ? `Next up for ${nexts[0]}` : 'Next up'), h('span', { class: 'small muted' }, 'can-dos')),
     h('div', { class: 'cando' }, pick.map((g) => h('div', { class: `cando-row${g.done ? ' done' : ''}` }, check(g, false), h('span', { class: 'grow' }, g.text), h('span', { class: 'small muted' }, SKILLS[g.skill])))),
     !l.signed && h('a', { class: 'small', href: `#/l/${id}/diario`, style: { fontWeight: 800 } }, 'Try one in your diario →'));

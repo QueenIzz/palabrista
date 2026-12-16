@@ -63,11 +63,14 @@ export const canDoList = () => LEVELS.flatMap((lv) => Object.keys(SKILLS).flatMa
  * Returns { level, next, ticked, total, share } for the next level up.
  */
 export function skillProgress(skill, level, done) {
-  const at = level ? LEVELS.indexOf(level) : -1;
+  let at = level ? LEVELS.indexOf(level) : -1;
+  // Every can-do of the next level ticked off: she's at that level now, so the next one up is the goal.
+  while (at < LEVELS.length - 2 && CAN_DO[LEVELS[at + 1]][skill].every((_, i) => done(`${LEVELS[at + 1]}.${skill}.${i}`))) at++;
+  const reached = at >= 0 ? LEVELS[at] : null;
   const next = LEVELS[Math.min(at + 1, LEVELS.length - 1)];
   const items = CAN_DO[next][skill].map((_, i) => `${next}.${skill}.${i}`);
   const ticked = items.filter(done).length;
-  return { level, next, ticked, total: items.length, share: items.length ? ticked / items.length : 0 };
+  return { level: reached, next, ticked, total: items.length, share: items.length ? ticked / items.length : 0 };
 }
 
 /** A rough level from how many words she knows. */
