@@ -1,7 +1,7 @@
 // C: the Words tab (a map of the frequency list colored by stage, or her own words), the word page,
 // and adding a word by hand.
 
-import { h, fill, screen, langNav, roseButton, ghostButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
+import { h, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
@@ -81,7 +81,6 @@ export function wordsView(app, { lang: id }, query) {
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 300);
   const searchBox = input({ placeholder: `Search your ${unitName}`, value: search, type: 'search', onchange: (e) => app.go(`#/l/${id}/words?${new URLSearchParams({ ...(filter != null ? { stage: filter } : {}), q: e.target.value })}`) });
-  const due = q.dueQueue(store, id).length;
 
   return {
     el: screen({
@@ -99,7 +98,6 @@ export function wordsView(app, { lang: id }, query) {
             h('span', { class: 'small muted grow ellipsis' }, w.meaning),
             h('span', { class: 'tiny muted' }, STAGE[w.stage].name)))) : h('p', { class: 'muted small', style: { margin: 0 } }, 'Nothing matches.')),
       ],
-      foot: [ghostButton('+ Add', { href: `#/l/${id}/word-new`, style: { flex: 'none' } }), due ? roseButton(`Review ${due} →`, { href: `#/review?lang=${id}` }) : null],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
   };
