@@ -102,6 +102,27 @@ export function diarioView(app, { lang: id }) {
   };
 }
 
+/** A suggested word with its meaning (and where she met it) on hover, or on tap without leaving the text box. */
+function defWord(store, id, w, done) {
+  const met = q.captures(store, id).filter((c) => c.lemma === w.lemma).sort((a, b) => b.createdAt - a.createdAt);
+  const meaning = w.meaning || met.find((c) => c.meaning)?.meaning || '';
+  const example = met.find((c) => c.sentence)?.sentence || '';
+  const pop = h('span', { class: 'def-pop', role: 'tooltip' },
+    h('b', null, w.lemma),
+    h('span', null, meaning || 'No meaning saved yet.'),
+    example && h('i', { class: 'small' }, `“${example}”`));
+  const el = h('span', {
+    class: 'def', tabindex: '0',
+    style: { textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--muted)' : 'var(--ink)' },
+    onmouseenter: () => place(),
+    onfocus: () => place(),
+    // a tap opens it without taking the cursor out of the entry
+    onpointerdown: (e) => { if (e.pointerType !== 'mouse') { e.preventDefault(); place(); el.classList.toggle('open'); } },
+  }, w.lemma, pop);
+  const place = () => el.classList.toggle('flip', el.getBoundingClientRect().left > window.innerWidth / 2);
+  return el;
+}
+
 export function entryView(app, { lang: id, entry: eid }) {
   const { store } = app;
   const l = q.lang(store, id);
@@ -117,7 +138,7 @@ export function entryView(app, { lang: id, entry: eid }) {
   const tried = () => new Set(tokenize(text.value).map((t) => lem(t.text)));
   const drawTry = () => {
     const t = tried();
-    fill(live, tryList.length ? ['Try: ', ...tryList.flatMap((w, i) => [i ? ', ' : '', h('b', { style: { textDecoration: t.has(w.lemma) ? 'line-through' : 'none', color: t.has(w.lemma) ? 'var(--muted)' : 'var(--ink)' }, title: w.meaning }, w.lemma)])] : '');
+    fill(live, tryList.length ? ['Try: ', ...tryList.flatMap((w, i) => [i ? ', ' : '', defWord(store, id, w, t.has(w.lemma))])] : '');
   };
   text.addEventListener('input', drawTry);
   drawTry();
