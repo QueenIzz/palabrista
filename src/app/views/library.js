@@ -11,6 +11,7 @@ import { captureFromSegment } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { youtubePlayer } from '../youtube.js';
 import { addSheet } from './add.js';
+import { discoverFor } from '../../data/discover.js';
 
 export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
@@ -22,9 +23,6 @@ export const TYPES = {
   class: { label: 'Class / tutor', ic: 'Cl', bg: '#E4F3F7', verb: 'Go' },
   other: { label: 'Other', ic: '·', bg: '#F5F6F4', verb: 'Use' },
 };
-const STATUS = { using: 'Using', want: 'Want', done: 'Finished' };
-const FILTERS = [['using', 'Using'], ['want', 'Want'], ['done', 'Finished'], ['all', 'All'], ['t:watch', 'Watch'], ['t:read', 'Read'], ['t:listen', 'Listen']];
-const typeGroup = { watch: ['video', 'show', 'social'], read: ['book', 'article'], listen: ['audio'] };
 
 export function lookupUrl(l, word) {
   const w = encodeURIComponent(word);
@@ -40,54 +38,151 @@ export const rememberMake = (signed, m) => localStorage.setItem(MAKE_KEY + (sign
 
 /* ── Library list ─────────────────────────────────────────────────────────────────────────── */
 
+const STATUS = { using: 'Going', want: 'Want', done: 'Finished' };
+const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'article'], listen: ['audio'] };
+const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
+const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
+const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', book: 'Book', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
+
+/** How far along, as 0–1, when the progress note says "18:40 of 42:00", "p. 38 of 96" or "14 of 25 min". */
+export function progressPart(s) {
+  if (s.status === 'done') return 1;
+  const m = String(s.progress || '').match(/([\d:.]+)\s*(?:\/|of|de)\s*([\d:.]+)/i);
+  if (!m) return null;
+  const n = (x) => x.split(':').reduce((a, b) => a * 60 + Number(b), 0);
+  const a = n(m[1]);
+  const b = n(m[2]);
+  return b > 0 && a <= b ? a / b : null;
+}
+
 export function libraryView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
-  const filter = query.f || 'using';
+  const f = query.f || 'using';
+  const t = query.t || '';
+  const sort = query.sort || 'opened';
   const all = q.sources(store, id);
   const caps = q.captures(store, id);
+  const stages = q.stageMap(store, id);
   const bySource = new Map();
   for (const c of caps) if (c.sourceId) bySource.set(c.sourceId, [...(bySource.get(c.sourceId) || []), c]);
-  const shown = all.filter((s) => (filter === 'all' ? true : filter.startsWith('t:') ? typeGroup[filter.slice(2)].includes(s.type) : (s.status || 'using') === filter));
+  const savedOf = (s) => (bySource.get(s.id) || []).sort((a, b) => b.createdAt - a.createdAt);
+  // Lines with a word she's learning (Seen to Recall): the starred ones in the transcript.
+  const starsOf = (s) => new Set(savedOf(s).filter((c) => c.sentence && (stages.get(c.lemma) ?? 0) >= 1 && (stages.get(c.lemma) ?? 0) <= 3).map((c) => c.sentence)).size;
+  const opened = (s) => s.touchedAt || s.createdAt || 0;
+  const going = all.filter((s) => (s.status || 'using') === 'using');
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const thisMonth = caps.filter((c) => c.sourceId && c.createdAt >= monthStart).length;
+  const hero = [...going].sort((a, b) => opened(b) - opened(a))[0];
+  const href = (patch) => `#/l/${id}/library?${new URLSearchParams(Object.entries({ f, t, sort, ...patch }).filter(([, v]) => v))}`;
+  const shown = all.filter((s) => (f === 'all' || (s.status || 'using') === f) && (!t || typeGroup[t].includes(s.type)) && s !== hero)
+    .sort({ opened: (a, b) => opened(b) - opened(a), saved: (a, b) => savedOf(b).length - savedOf(a).length, az: (a, b) => a.title.localeCompare(b.title) }[sort]);
   const inbox = q.inbox(store, id);
+  const wide = matchMedia('(min-width: 900px)').matches;
 
-  const list = shown.map((s) => {
-    const mined = (bySource.get(s.id) || []).sort((a, b) => b.createdAt - a.createdAt);
-    const t = TYPES[s.type] || TYPES.other;
-    const hasTranscript = store.has(`transcript:${s.id}`);
-    return h('a', { class: 'src', href: `#/l/${id}/source/${s.id}` },
-      h('span', { class: 'src-ic', style: { background: t.bg } }, t.ic),
-      h('span', { class: 'grow stack', style: { gap: '2px' } },
-        h('span', { class: 'row between', style: { gap: '6px' } }, h('b', { class: 'ellipsis' }, s.title), h('span', { class: 'small', style: { flex: 'none' } }, h('b', null, mined.length), ' saved')),
-        h('span', { class: 'small muted' }, [t.label, s.progress, STATUS[s.status] && s.status !== 'using' ? STATUS[s.status].toLowerCase() : ''].filter(Boolean).join(' · ')),
-        mined[0]?.sentence && h('span', { class: 'small ellipsis', style: { fontStyle: 'italic' } }, `“${mined[0].sentence}”`),
-        h('span', { class: 'pill', style: { alignSelf: 'flex-start', marginTop: '2px' } }, hasTranscript ? 'Transcript · tap to save' : s.youtubeId ? 'Video · add a transcript' : 'Quick capture')));
-  });
+  const tile = (s, big) => h('div', { class: `lib-tile${big ? ' big' : ''}`, style: { background: TYPE_TINT[s.type] || TYPE_TINT.other } },
+    big ? h('span', { class: 'eyebrow', style: { color: 'var(--rose-ink)' } }, 'Continue') : icon(TYPE_ICON[s.type] || 'article', 22),
+    big ? h('span', { class: 'row', style: { gap: '10px' } }, h('span', { class: 'lib-play' }, icon('play', 16)), s.progress && h('b', { class: 'lib-at' }, String(s.progress).split(/\s+(?:of|de|\/)\s+/)[0]))
+      : h('span', { class: 'tiny', style: { fontWeight: 700, marginLeft: 'auto', alignSelf: 'flex-end' } }, SHORT[s.type] || ''));
+  const bar = (s) => { const p = progressPart(s); return p != null && h('div', { class: `lib-bar${s.status === 'done' ? ' done' : ''}` }, h('div', { style: { width: `${Math.round(p * 100)}%` } })); };
+  const savedLine = (s) => { const n = savedOf(s).length; const st = starsOf(s); return n ? h('span', { class: 'small' }, h('b', null, `${n} saved`), st ? [' · ', h('span', { class: 'star-n' }, `★ ${st}`)] : '') : h('b', { class: 'small' }, 'Nothing saved yet'); };
+  const sub = (s) => [s.type === 'video' ? (s.level || '') : SHORT[s.type], s.status === 'done' ? 'finished' : s.status === 'want' ? `Want to ${(TYPES[s.type] || TYPES.other).verb.toLowerCase()}` : s.progress].filter(Boolean).join(' · ');
 
+  const card = (s) => {
+    const last = savedOf(s).find((c) => c.sentence);
+    return h('a', { class: 'lib-card', href: `#/l/${id}/source/${s.id}` }, tile(s),
+      h('b', { class: 'lib-title' }, s.title), h('span', { class: 'small muted' }, sub(s) || ' '), bar(s), savedLine(s),
+      last ? h('span', { class: 'small muted lib-quote' }, `“${last.sentence}”`) : !savedOf(s).length && h('span', { class: 'small muted' }, s.youtubeId ? 'Add a transcript to tap words as you watch.' : 'Add its link to watch it here with a transcript.'));
+  };
+  const row = (s) => h('a', { class: 'lib-row', href: `#/l/${id}/source/${s.id}` },
+    h('span', { class: 'lib-ic', style: { background: TYPE_TINT[s.type] || TYPE_TINT.other } }, icon(TYPE_ICON[s.type] || 'article', 20)),
+    h('span', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } }, h('b', { class: 'ellipsis' }, s.title), h('span', { class: 'small muted ellipsis' }, sub(s)), savedLine(s), bar(s)));
+
+  const heroCard = hero && (() => {
+    const saved = savedOf(hero);
+    const words = [...new Set(saved.map((c) => c.lemma))];
+    const verb = (TYPES[hero.type] || TYPES.other).verb;
+    return h('a', { class: 'card lib-hero', href: `#/l/${id}/source/${hero.id}` }, tile(hero, true),
+      h('div', { class: 'stack', style: { gap: '8px', minWidth: 0, flex: 1 } },
+        h('span', { class: 'small muted' }, [SHORT[hero.type], hero.touchedAt ? `you left off ${ago(hero.touchedAt)}` : ''].filter(Boolean).join(' · ')),
+        h('b', { class: 'lib-hero-title' }, hero.title),
+        bar(hero),
+        h('span', { class: 'small' }, h('b', null, plural(words.length, 'word')), ' saved', starsOf(hero) ? [' · ', h('span', { class: 'star-n' }, `★ ${plural(starsOf(hero), 'line')}`), ' with words you’re learning'] : ''),
+        wide && words.length > 0 && h('div', { class: 'chips' }, words.slice(0, 3).map((w) => h('span', { class: 'chip-p' }, w)), words.length > 3 && h('span', { class: 'small muted' }, `+${words.length - 3}`))),
+      wide && h('b', { class: 'lib-go' }, `Keep ${verb.toLowerCase() === 'go' ? 'going' : `${verb.toLowerCase()}ing`.replace('watching', 'watching')} →`));
+  })();
+
+  const inboxCard = h('a', { class: 'lib-inbox', href: `#/l/${id}/inbox` },
+    h('span', { class: 'lib-ic', style: { background: 'var(--sky3)' } }, icon('inbox', 20)),
+    h('span', { class: 'grow stack', style: { gap: '2px' } },
+      inbox.length ? h('b', null, plural(inbox.length, 'capture'), ' to sort') : h('b', null, 'Inbox is empty'),
+      wide && h('span', { class: 'small muted' }, inbox.length ? ['From ', inboxFrom(store, inbox)] : 'Words from your phone and the browser extension land here.')),
+    h('b', null, inbox.length ? 'Sort →' : '→'));
+
+  const disc = discoverFor(l, all);
+  const picks = (disc.fits.length ? disc.fits : disc.all).slice(0, 3);
+  const addPick = (x) => {
+    const sid = newId();
+    store.put(`source:${sid}`, { id: sid, lang: id, title: x.title, type: x.type, url: x.url || '', status: 'want', notes: x.note, createdAt: Date.now() });
+    toast(['Added ', h('b', null, x.title), ' to Want.']);
+  };
+  const pickRow = (x) => h('div', { class: 'disc-row' },
+    h('span', { class: 'lib-ic s', style: { background: TYPE_TINT[x.type] } }, icon(TYPE_ICON[x.type], 18)),
+    h('span', { class: 'grow stack', style: { gap: '1px', minWidth: 0 } }, x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'disc-title' }, x.title) : h('b', { class: 'disc-title' }, x.title), h('span', { class: 'tiny muted' }, x.note, x.t ? ' · transcripts' : '')),
+    h('button', { class: 'round-s', 'aria-label': `Add ${x.title}`, title: 'Add to Want', onclick: () => addPick(x) }, icon('plus', 16)));
+  const findCard = picks.length > 0 && h('section', { class: 'card pad stack s' },
+    h('div', { class: 'row between' }, h('h2', null, 'Find something new'), h('span', { class: 'tiny muted' }, `for ${disc.level}+`)),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Picked for your level. The ones with transcripts let you tap any word to save it.'),
+    picks.map(pickRow),
+    h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start', fontWeight: 800, textDecoration: 'none' }, onclick: () => findSheet() }, 'More ideas, by level →'));
+  const findSheet = () => {
+    const s = sheet(h('div', { class: 'stack' },
+      h('div', { class: 'sheet-head' }, h('h2', null, 'Find something new'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+      disc.all.length ? ['A1', 'A2', 'B1', 'B2', 'C1'].map((lv) => { const xs = disc.all.filter((x) => x.from === lv); return xs.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, `From ${lv}`), xs.map(pickRow)); })
+        : h('p', { class: 'small muted' }, 'You have all of them already.')), { label: 'Find something new' });
+  };
+  const tip = !l.signed && h('section', { class: 'hint-card stack s' },
+    h('b', { class: 'small' }, 'Tip: transcripts for any YouTube video'),
+    h('span', { class: 'small muted' }, 'The ', h('a', { href: 'https://chromewebstore.google.com/detail/youtube-transcript/jgibaoklabopileepldnlkbbcibhbgmd', target: '_blank', rel: 'noopener', style: { fontWeight: 800 } }, 'YouTube Transcript'), ' extension copies the captions. Paste them on the video’s page and every word becomes tappable.'));
+
+  const chip = (label, on, to) => h('a', { class: `chip-p${on ? ' on' : ''}`, href: href(to) }, label);
+  const filters = h('div', { class: 'row lib-filters' },
+    h('div', { class: 'chips nowrap' },
+      ...(wide ? [chip('All', !t, { t: '' }), chip('Watch', t === 'watch', { t: 'watch' }), chip('Read', t === 'read', { t: 'read' }), chip('Listen', t === 'listen', { t: 'listen' }), h('span', { class: 'vsep' })] : []),
+      chip('Going', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }),
+      ...(wide ? [] : [chip('Watch', t === 'watch', { t: t === 'watch' ? '' : 'watch' }), chip('Read', t === 'read', { t: t === 'read' ? '' : 'read' }), chip('Listen', t === 'listen', { t: t === 'listen' ? '' : 'listen' })])),
+    wide && h('label', { class: 'mini-sel', style: { marginLeft: 'auto' } }, h('span', { class: 'muted' }, 'Sort: '),
+      h('select', { onchange: (e) => app.go(href({ sort: e.target.value })) }, [['opened', 'Last opened'], ['saved', 'Most saved'], ['az', 'A–Z']].map(([v, x]) => h('option', { value: v, selected: v === sort }, x)))));
+  const empty = h('div', { class: 'card pad empty-note muted' }, all.length ? 'Nothing here with this filter.' : 'Add what you watch, read and listen to. Paste a YouTube link to watch with its transcript and save words as you go.');
+
+  const kicker = [h('b', null, `${going.length} going`), ` · ${plural(thisMonth, 'word')} ${wide ? 'saved from here ' : ''}this month`];
+  if (wide) {
+    return {
+      el: screen({
+        wide: true,
+        body: [
+          h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')),
+            h('div', { class: 'row', style: { gap: '10px' } }, h('button', { class: 'btn-glass', onclick: findSheet }, icon('search', 16), ' Find something new'), h('a', { class: 'btn-white', href: `#/l/${id}/library/new` }, '+ Add to library'))),
+          h('div', { class: 'lib-grid' },
+            h('div', { class: 'stack' }, heroCard, filters, shown.length ? h('div', { class: 'lib-cards' }, shown.map(card)) : !hero && empty),
+            h('div', { class: 'stack' }, inboxCard, findCard, tip)),
+        ],
+        nav: langNav(id, 'library', () => addSheet(app, l)),
+      }),
+    };
+  }
   return {
     el: screen({
-      back: { href: `#/l/${id}`, label: 'Today' }, tag: l.name, title: 'Library',
-      body: [
-        h('div', { class: 'seg' }, FILTERS.map(([k, label]) => h('a', { href: `#/l/${id}/library?f=${k}`, class: `segl${filter === k ? ' on' : ''}` }, label))),
-        inbox.length > 0 && h('a', { class: 'inbox-band', href: `#/l/${id}/inbox` },
-          h('span', { style: { fontSize: '28px', lineHeight: '28px', fontWeight: 300 } }, inbox.length),
-          h('span', { class: 'grow small' }, inbox.length === 1 ? 'capture' : 'captures', ' in your ', h('b', null, 'inbox'), inboxFrom(store, inbox)),
-          h('b', null, 'Sort →')),
-        inbox.length === 0 && h('a', { class: 'inbox-band', href: `#/l/${id}/inbox`, style: { opacity: 0.85 } },
-          h('span', { class: 'grow small' }, h('b', null, 'Inbox'), ' is empty. Words you save from the browser extension, your phone or quick capture land here.'),
-          h('b', null, '→')),
-        list.length ? h('div', { class: 'stack' }, list) : h('div', { class: 'card pad empty-note muted' },
-          all.length ? 'Nothing here with this filter.' : ['Add what you watch, read and listen to. Paste a YouTube link to watch with its transcript and save words as you go.']),
-      ],
-      foot: roseButton('+ Add to library', { href: `#/l/${id}/library/new` }),
+      body: [h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')), h('button', { class: 'round glass', 'aria-label': 'Find something new', onclick: findSheet }, icon('search', 18))),
+        heroCard, inboxCard, filters, shown.length ? h('div', { class: 'stack s' }, shown.map(row)) : !hero && empty, findCard, tip],
       nav: langNav(id, 'library', () => addSheet(app, l)),
     }),
   };
 }
 
 function inboxFrom(store, inbox) {
-  const names = [...new Set(inbox.map((c) => (c.sourceId ? store.get(`source:${c.sourceId}`)?.title : null) || (c.via === 'phone' ? 'your phone' : c.via === 'extension' ? 'the browser' : 'quick capture')))].slice(0, 2);
-  return names.length ? [', from ', names.join(' and ')] : '';
+  const names = [...new Set(inbox.map((c) => (c.sourceId ? store.get(`source:${c.sourceId}`)?.title : null) || (c.via === 'phone' ? 'your phone' : c.via === 'extension' ? 'the browser extension' : 'quick capture')))].slice(0, 2);
+  return names.join(' and ');
 }
 
 /* ── Add / edit a source ──────────────────────────────────────────────────────────────────── */

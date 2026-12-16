@@ -753,3 +753,55 @@ textarea.dtext { position: relative; display: block; width: 100%; height: 100%; 
 }
 .dback mark.used { padding: 0; border-radius: 4px; box-shadow: 0 0 0 2px var(--rose-soft), inset 0 -1.5px 0 #E9A497; }
 textarea.dtext { overflow: hidden; height: auto; }
+
+/* ── Redesign: Library ────────────────────────────────────────────────────────────────────── */
+.btn-white { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 999px; background: #fff; font-weight: 800; text-decoration: none; color: var(--ink); box-shadow: var(--shadow-glass); white-space: nowrap; }
+.btn-white:hover { color: var(--ink); background: #FBFCFC; }
+.lib-head { align-items: flex-end; gap: 12px; }
+.lib-head .title { margin: 0; }
+.lib-head .kicker { margin: 0 0 2px; }
+.lib-grid { display: flex; flex-direction: column; gap: 16px; }
+.lib-hero { display: flex; gap: 22px; align-items: center; padding: 16px; text-decoration: none; color: var(--ink); }
+.lib-hero:hover { color: var(--ink); }
+.lib-tile { border-radius: 18px; padding: 14px 16px; display: flex; align-items: flex-end; gap: 10px; height: 84px; color: var(--ink); }
+.lib-tile.big { width: 280px; height: 158px; flex: none; flex-direction: column; align-items: flex-start; justify-content: space-between; background: #FCE2DA !important; }
+.lib-play { width: 44px; height: 44px; border-radius: 999px; background: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-chip); padding-left: 2px; }
+.lib-at { font-size: 17px; }
+.lib-hero-title { font-size: 28px; letter-spacing: -.02em; }
+.lib-go { flex: none; padding: 0 8px; }
+.lib-bar { height: 6px; border-radius: 999px; background: #E4E9EA; overflow: hidden; max-width: 420px; width: 100%; }
+.lib-bar > div { height: 100%; background: #5FAFBF; border-radius: 999px; }
+.lib-bar.done > div { background: #A9B4B8; }
+.star-n { color: #C0503F; }
+.lib-filters { gap: 10px; align-items: center; }
+.chips.nowrap { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.chips.nowrap::-webkit-scrollbar { display: none; }
+.lib-filters .chip-p { text-decoration: none; display: inline-flex; align-items: center; color: var(--ink); background: rgba(255, 255, 255, .55); }
+.lib-filters .chip-p.on { background: #fff; }
+.vsep { width: 1px; height: 22px; background: rgba(36, 50, 58, .18); align-self: center; margin: 0 4px; flex: none; }
+.lib-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.lib-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 26px; background: #fff; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); }
+.lib-card:hover { color: var(--ink); }
+.lib-card .lib-tile { margin-bottom: 4px; }
+.lib-title { font-size: 17px; }
+.lib-quote { font-style: italic; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-ic { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
+.lib-ic.s { width: 40px; height: 40px; border-radius: 12px; }
+.lib-row { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 20px; background: #fff; box-shadow: var(--shadow-s); text-decoration: none; color: var(--ink); }
+.lib-row .lib-bar { margin-top: 4px; }
+.lib-inbox { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 24px; background: #fff; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); }
+.lib-inbox:hover { color: var(--ink); }
+.disc-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--soft); }
+.disc-title { font-weight: 800; font-size: 15px; text-decoration: none; color: var(--ink); }
+@media (min-width: 900px) {
+  .lib-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+}
+@media (max-width: 899px) {
+  .lib-hero { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
+  .lib-tile.big { width: auto; height: 120px; flex-direction: row; align-items: flex-start; }
+  .lib-tile.big .row { align-self: flex-end; margin-left: auto; flex-direction: row-reverse; }
+  .lib-hero-title { font-size: 22px; }
+  .lib-inbox { padding: 12px 16px; background: rgba(255, 255, 255, .75); box-shadow: var(--shadow-glass); }
+  .lib-inbox .lib-ic { width: 32px; height: 32px; background: none !important; }
+  .lib-bar { max-width: none; }
+}

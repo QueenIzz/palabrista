@@ -170,7 +170,19 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   she's learning). Differences, on purpose: "Start writing" and "Done for today" are soft, not
   rose (her rule: rose only for small emphasis, never a whole button); the small phone "Done"
   stays rose. "All →" on Past entries is left out: the list scrolls and holds every entry.
-- [ ] Library
+- [x] **Library** (sw v32), checked against "Library, desktop" and "Library on a phone". Kicker
+  "n going · n words saved from here this month", Find something new (glass) and + Add to library
+  (white). A Continue card for the last one she opened (rose tile with play and where she left
+  off, progress bar from her progress note, "n words saved · ★ n lines with words you're
+  learning", word chips, Keep watching/reading/listening →). Type chips | status chips (Going,
+  Want, Finished; "Using" is now "Going") and Sort (Last opened, Most saved, A–Z). Cards in a
+  grid: tinted tile with icon and type, title, progress, bar, saved · ★, the last saved line.
+  Right: inbox (n captures to sort), Find something new (a hand-picked list per level in
+  src/data/discover.js, three that fit her level, + adds one to Want, "More ideas, by level"
+  opens them all), the YouTube Transcript tip. Phones: the same pieces stacked, rows instead of
+  cards, search button opens Find something new. Differences, on purpose: the inbox card shows
+  even when empty (it is the only way into the inbox from here); the phone has no "+ Add"
+  button, the + in the nav does it.
 - [ ] Settings, ? guide, Tips
 - [ ] Sign-in and first run
 - [ ] Word list (step 3), then Common words and Goals.
@@ -459,7 +471,7 @@ is step 3, the frequency-list source.
 - [x] Settings → "Save words from anywhere": one section explaining the browser extension (install
   steps, Alt+Shift+P) and the iPhone Share Shortcut, with its capture token. The ? tips page links
   both rows there.
-- [ ] Library → "Find something new" (her idea): a curated starter list of shows, YouTube
+- [x] Library → "Find something new" (her idea), built with the Library redesign: a curated starter list of shows, YouTube
   channels, podcasts and books per language, tagged by level and topic, filtered by her goals
   and level; one tap adds it to the Library. Optionally the AI assistant connector suggests more.
   Linked from the ? tips page. Fits step 6 (Library).
