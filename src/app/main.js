@@ -49,7 +49,8 @@ function draw() {
   const root = document.getElementById('app');
   current?.destroy?.();
   const { view, params, query } = match(location.hash || '#/');
-  if (params.lang) localStorage.setItem('palabrista.lastLang', params.lang);
+  const langNow = params.lang || query.lang;
+  if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
   drawing = true;
   try {
     current = needsSignIn(location.hash || '#/') ? signInView(app) : view(app, params, query);
@@ -130,10 +131,9 @@ addEventListener('keydown', (e) => {
   if (e.key === 'a' || e.key === 'A') return document.querySelector('.add-pill, .nav-add')?.click();
   if (e.key === 'g' || e.key === 'G') return (gPressed = Date.now());
   if (Date.now() - gPressed < 1500 && lang) {
-    const to = { t: '', w: '/words', d: '/diario', l: '/library' }[e.key.toLowerCase()];
+    const to = { t: '', w: '/words', s: '/study', d: '/diario', l: '/library' }[e.key.toLowerCase()];
     gPressed = 0;
-    if (e.key.toLowerCase() === 's') location.hash = `#/review?lang=${lang}`;
-    else if (to != null) location.hash = `#/l/${lang}${to}`;
+    if (to != null) location.hash = `#/l/${lang}${to}`;
   }
 });
 

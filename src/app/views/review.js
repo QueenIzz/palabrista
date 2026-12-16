@@ -39,7 +39,10 @@ export function reviewView(app, params, query) {
   const { store } = app;
   const langId = query.lang || null;
   const l = langId ? q.lang(store, langId) : null;
-  const total0 = q.dueQueue(store, langId).length;
+  // Practice (from Study): a fixed set of cards; grading doesn't move their schedule.
+  const practice = query.practice ? q.practiceCards(store, langId, { src: query.src, stage: query.stage, kind: query.kind, hardest: query.hardest === '1', recent: Number(query.recent) || 0, limit: Number(query.limit) || 20 }) : null;
+  const queueNow = () => (practice ? practice : q.dueQueue(store, langId));
+  const total0 = queueNow().length;
   let done = 0;
   let shown = false;
   let card = null;
@@ -53,7 +56,7 @@ export function reviewView(app, params, query) {
   const typing = () => !!q.settings(store).typeAnswers;
   const LEECH = 4; // forgotten this many times: it needs a new angle, not more of the same
   const root = h('div');
-  const back = langId ? `#/l/${langId}` : '#/';
+  const back = langId ? (query.practice ? `#/l/${langId}/study` : `#/l/${langId}`) : '#/';
 
   const next = () => {
     player?.destroy();
@@ -63,8 +66,7 @@ export function reviewView(app, params, query) {
     hint = false;
     typed = null;
     clipBox = h('div', { class: 'clip' });
-    const queue = q.dueQueue(store, langId);
-    card = queue[0] || null;
+    card = queueNow()[0] || null;
     draw();
   };
 
@@ -175,7 +177,10 @@ export function reviewView(app, params, query) {
     const grade = (g) => {
       undo = { card, reviewAt: Date.now() };
       results.push({ lemma: word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
-      q.recordReview(store, card, g, undo.reviewAt);
+      if (practice) {
+        practice.shift();
+        if (g === 1) practice.push(card); // missed ones come round again before the end
+      } else q.recordReview(store, card, g, undo.reviewAt);
       done++;
       next();
     };
@@ -195,7 +200,7 @@ export function reviewView(app, params, query) {
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
-    const remaining = q.dueQueue(store, langId).length;
+    const remaining = queueNow().length;
     const all = Math.max(total0, done + remaining);
     root.replaceChildren(h('div', { class: 'screen review-screen' },
       h('main', { class: 'col' },
@@ -205,6 +210,7 @@ export function reviewView(app, params, query) {
           h('b', null, `${done} / ${all}`)),
         h('div', { class: 'row wrap', style: { gap: '8px' } },
           h('span', { class: 'tag glass', style: { fontWeight: 500 } }, cl.name),
+          practice && h('span', { class: 'tag glass', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice'), ' · schedule untouched'),
           h('button', { class: 'tag glass', style: { fontWeight: 500, cursor: 'pointer' }, 'aria-pressed': String(typing()), title: 'Type your answers on Recall and Fill-in cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, typing() ? '⌨ Typing on' : '⌨ Type answers'),
           undo && h('button', { class: 'tag glass', style: { fontWeight: 500, marginLeft: 'auto' }, onclick: undoLast }, '↶ Undo')),
         face)));
@@ -213,8 +219,14 @@ export function reviewView(app, params, query) {
   function undoLast() {
     if (!undo) return;
     const { card: prev, reviewAt } = undo;
-    store.put(`card:${prev.id}`, prev);
-    store.remove(`review:${prev.id}:${reviewAt}`);
+    if (practice) {
+      const i = practice.lastIndexOf(prev);
+      if (i > 0 && results.at(-1)?.grade === 1) practice.splice(i, 1);
+      practice.unshift(prev);
+    } else {
+      store.put(`card:${prev.id}`, prev);
+      store.remove(`review:${prev.id}:${reviewAt}`);
+    }
     results.pop();
     done = Math.max(0, done - 1);
     undo = null;
@@ -243,14 +255,15 @@ export function reviewView(app, params, query) {
     const soonest = q.cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     return screen({
-      back: { href: back, label: l ? 'Today' : 'Languages' }, tag: l?.name,
-      title: done ? '¡Listo!' : 'Nothing due',
+      back: { href: back, label: l ? (practice ? 'Study' : 'Today') : 'Languages' }, tag: l?.name,
+      title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
       body: h('section', { class: 'card pad stack' },
-        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? ['You reviewed ', h('b', null, done), done === 1 ? ' card' : ' cards', ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'No cards are waiting right now.'),
+        practice && !done && h('p', { style: { margin: 0 } }, 'No cards match that. Try a wider filter on the Study page.'),
+        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), done === 1 ? ' card' : ' cards', ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'No cards are waiting right now.'),
         summary(),
-        later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
-      foot: roseButton(l ? (l.signed ? 'Save more signs →' : 'Back to your Library →') : 'Back to your languages', { href: l ? `#/l/${l.id}/library` : '#/' }),
+        !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
+      foot: l ? roseButton('Back to Study →', { href: `#/l/${l.id}/study` }) : roseButton('Back to your languages', { href: '#/languages' }),
     });
   }
 

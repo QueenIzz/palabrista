@@ -123,7 +123,7 @@ function appHeader(langId, active, onAdd) {
 const navItems = (langId, active) => [
   { key: 'today', label: 'Today', href: `#/l/${langId}` },
   { key: 'words', label: 'Words', href: `#/l/${langId}/words` },
-  { key: 'study', label: 'Study', href: `#/review?lang=${langId}` },
+  { key: 'study', label: 'Study', href: `#/l/${langId}/study` },
   { key: 'diario', label: 'Diario', href: `#/l/${langId}/diario` },
   { key: 'library', label: 'Library', href: `#/l/${langId}/library` },
 ].map((it) => ({ ...it, on: it.key === active }));
@@ -136,7 +136,7 @@ function headerFor() {
   const id = hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang');
   if (!id || !APP.store.get(`lang:${id}`)) return null;
   const rest = hash.replace(/^#\/l\/[^/?]+/, '');
-  const active = /^\/(words|word|cards|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : rest === '' ? 'today' : '';
+  const active = /^\/(words|word|cards|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : /^\/(study|mistakes)/.test(rest) ? 'study' : rest === '' ? 'today' : '';
   const onAdd = () => import('./views/add.js').then((m) => m.addSheet(APP, APP.store.get(`lang:${id}`)));
   return appHeader(id, active, onAdd);
 }

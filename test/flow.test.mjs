@@ -220,3 +220,20 @@ test('cards of a word marked known leave the review queue', () => {
   q.markKnown(store, 'es', 'casa', T0);
   assert.equal(q.dueQueue(store, 'es', T0).length, 0);
 });
+
+test('practice picks cards by source and never by known words; the week recap counts reviews', () => {
+  const store = setup();
+  store.put('capture:a', { id: 'a', lang: 'es', lemma: 'casa', text: 'casa', sourceId: 's1', createdAt: T0 });
+  q.addWordCards(store, 'es', 'casa', ['recognize'], T0);
+  q.addWordCards(store, 'es', 'perro', ['recognize'], T0);
+  assert.equal(q.practiceCards(store, 'es', {}, T0).length, 2);
+  assert.equal(q.practiceCards(store, 'es', { src: 's1' }, T0).length, 1);
+  q.markKnown(store, 'es', 'perro', T0);
+  assert.equal(q.practiceCards(store, 'es', {}, T0).length, 1);
+  const card = q.cards(store, 'es').find((c) => c.wordKey.endsWith(':casa'));
+  q.recordReview(store, card, 3, T0);
+  const r = q.weekRecap(store, 'es', T0 + 1000);
+  assert.equal(r.reviews, 1);
+  assert.equal(r.remembered, 1);
+  assert.equal(r.days, 1);
+});

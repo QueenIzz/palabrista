@@ -219,6 +219,55 @@ export function markKnown(store, langId, lemma, now = Date.now()) {
   store.update(key, (w) => ({ ...w, stageOverride: null, knownAt: now }));
 }
 
+/**
+ * Practice: cards picked by a filter, for a session that doesn't touch the schedule.
+ * `f`: { src (source id), stage (1-4), kind, hardest (true: most forgotten / hardest first),
+ * recent (days: words added in the last N days), limit }. Paused cards and known words stay out.
+ */
+export function practiceCards(store, langId, f = {}, now = Date.now()) {
+  const stage = stageMap(store, langId);
+  const known = new Set(words(store, langId).filter((w) => w.stage === 5).map((w) => w.key));
+  const fromSrc = f.src ? new Set(captures(store, langId).filter((c) => c.sourceId === f.src).map((c) => wordKey(langId, c.lemma))) : null;
+  const since = f.recent ? now - f.recent * 864e5 : null;
+  const wordsBy = new Map(words(store, langId).map((w) => [w.key, w]));
+  let list = cards(store, langId).filter((c) => {
+    if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
+    if (f.kind && c.kind !== f.kind) return false;
+    if (fromSrc && !fromSrc.has(c.wordKey)) return false;
+    const lemma = c.wordKey?.split(':').slice(2).join(':');
+    if (f.stage && (stage.get(lemma) ?? 1) !== Number(f.stage)) return false;
+    if (since && (wordsBy.get(c.wordKey)?.createdAt || 0) < since) return false;
+    if (f.hardest && c.fsrs.state === 'new') return false;
+    return true;
+  });
+  if (f.hardest) list.sort((a, b) => (b.fsrs.lapses || 0) - (a.fsrs.lapses || 0) || b.fsrs.difficulty - a.fsrs.difficulty);
+  else list = shuffle(list);
+  return list.slice(0, f.limit || 20);
+}
+
+const shuffle = (xs) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+/** The last 7 days: reviews, how many she remembered (Hard or better), new words, days studied. */
+export function weekRecap(store, langId, now = Date.now()) {
+  const from = now - 7 * 864e5;
+  const revs = store.list('review:').filter((r) => r.lang === langId && r.at >= from);
+  const days = new Set(revs.map((r) => new Date(r.at).toDateString()));
+  return {
+    reviews: revs.length,
+    remembered: revs.filter((r) => r.grade >= 2).length,
+    days: days.size,
+    newWords: words(store, langId).filter((w) => (w.createdAt || 0) >= from).length,
+    entries: entries(store, langId).filter((e) => (e.createdAt || 0) >= from).length,
+  };
+}
+
 /** Change several cards at once: `patch(card)` returns the fields to change. */
 export function patchCards(store, list, patch) {
   for (const c of list) store.update(`card:${c.id}`, (x) => x && { ...x, ...patch(x) });

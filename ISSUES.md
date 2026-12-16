@@ -85,7 +85,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    star, and a tap adds that line to "Where you met it".
 7. ~~**Desktop layout,**~~ Deployed 2026-12-16 (header on every screen, Today dashboard, Words in two panes; review layout C shipped in step 5), from her picks on the canvas: top nav, two-pane Words and Cards, dashboard Today,
    the review layout she chooses.
-8. **Study.** Study builder (any filter → a practice session that doesn't move the schedule),
+8. ~~**Study.**~~ Deployed 2026-12-16. Study builder (any filter → a practice session that doesn't move the schedule),
    ready-made sessions (an episode's words, hardest 20, past mistakes), the weekly recap.
 9. **Mistakes folded in.** Each mistake linked to its word; edited in place (word page, card
    browser, review); "Mistakes" as a study filter; the diario suggests one past mistake to use.
@@ -124,7 +124,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [ ] No way to test different conjugations of a word.
   Why: every form is filed under its base word; cards only ask about the base word or the one
   form she met.
-- [ ] (Claude) No way to study outside the due queue: no extra practice, no filter by source,
+- [x] (Claude) No way to study outside the due queue: no extra practice, no filter by source,
   stage, card kind, or "words from this episode".
 - [x] (Claude) Hard to find a card: there is no card list anywhere, only the cards section on
   each word page. Cards can be paused or deleted there, never edited.
