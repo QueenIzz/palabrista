@@ -59,6 +59,13 @@ test("YouTube's Show transcript panel, both copy shapes", () => {
   assert.deepEqual(parseTranscript(oneLine).segments.map((s) => [s.t, s.text]), [[14, 'mis tíos llegan'], [18, 'de madrugada']]);
 });
 
+test('transcript-extension export: "(00:24) text" stamps and a title header', () => {
+  const ext = '(39) Pupusa - YouTube\n\nTranscripts:\n(00:00) Me encuentro aquí.\n(00:24)  Bienvenidos.\n(1:02:05) Adiós.';
+  const { format, segments } = parseTranscript(ext);
+  assert.equal(format, 'youtube');
+  assert.deepEqual(segments.map((s) => [s.t, s.end, s.text]), [[0, 24, 'Me encuentro aquí.'], [24, 3725, 'Bienvenidos.'], [3725, null, 'Adiós.']]);
+});
+
 test('plain text becomes sentences with no times', () => {
   const { format, segments } = parseTranscript('Era una noche fría. Tita lloraba.\n\nLa cocina olía a canela.');
   assert.equal(format, 'text');

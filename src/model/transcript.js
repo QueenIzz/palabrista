@@ -6,8 +6,9 @@
 import { sentences } from './text.js';
 
 const CUE_TIME = /(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}/;
-const YT_STAMP = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
-const YT_STAMP_LINE = /^((?:\d{1,2}:)?\d{1,2}:\d{2})\s+(.+)$/;
+// Stamps may be bare ("0:14") or wrapped by transcript extensions ("(00:14)", "[00:14]").
+const YT_STAMP = /^[([]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?$/;
+const YT_STAMP_LINE = /^[([]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?\s+(.+)$/;
 
 /** "01:02:03,456", "02:03.4", "2:03" → seconds. */
 export function parseTime(s) {
@@ -65,10 +66,11 @@ function parseYouTube(raw) {
   const out = [];
   let cur = null;
   for (const line of lines) {
-    const one = line.match(YT_STAMP_LINE);
-    if (YT_STAMP.test(line) || one) {
+    const bare = line.match(YT_STAMP);
+    const one = bare ? null : line.match(YT_STAMP_LINE);
+    if (bare || one) {
       if (cur && cur.text) out.push(cur);
-      cur = { t: parseTime(one ? one[1] : line), end: null, text: one ? one[2].trim() : '' };
+      cur = { t: parseTime(bare ? bare[1] : one[1]), end: null, text: one ? one[2].trim() : '' };
     } else if (cur) {
       cur.text = (cur.text ? cur.text + ' ' : '') + line;
     }
