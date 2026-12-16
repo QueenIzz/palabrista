@@ -101,6 +101,194 @@ why it happens. Tick an item ([x]) when the fix is deployed.
     account. Needs a Supabase Storage bucket: one SQL paste for her.
 13. ~~**Time logs itself:**~~ Deployed 2026-12-16 (merged into one line per day and activity, marked "auto"). review sessions, watching in the app, diario writing.
 
+## Redesign: make the site match the canvas (started 2026-12-16)
+Order: foundations, then the everyday screens (Today, Words, Study and cards, Review C, Diario,
+Library, Settings, the ? guide and Tips, sign-in), then the word list (step 3), then Common
+words and Goals on real data. Fix the "added to today's new cards" pacing early.
+- [x] **Foundations** (sw v26):
+  - lighter shadow tokens (card .11, glass .10, chips 0 1px 4px .10) and a spacing scale;
+  - cumulus SVG clouds at fixed sizes, pinned to the bottom corners (smaller on phones);
+  - a Goals tab in the desktop header (phone: five tabs; Goals opens from Today), G then O;
+  - Add on desktop is a dropdown (the phone + keeps the sheet);
+  - phone nav and + both 62px;
+  - no coral mark on the bare sky on phones (glass ?, settings and language instead);
+  - the second row of chips is gone: tab pages have none, deep pages get a quiet breadcrumb
+    ("← Words"), and the language name isn't repeated;
+  - Cards counts as Study in the nav; a proper cog icon for Settings.
+- [ ] Today (and retire More), with the Goals progress line on phones.
+- [ ] Words · [ ] Study and All cards · [ ] Review C · [ ] Diario · [ ] Library ·
+  [ ] Settings, ? guide, Tips · [ ] Sign-in and first run.
+- [ ] Word list (step 3), then Common words and Goals.
+
+## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)
+From her canvas comments ("not what the page looks like in real life; old coral button; spacing
+is off; More feels disconnected"; "Words two-pane isn't implemented, is it planned?") and Claude's
+screenshots of the live app at 1440 px and 390 px. Plan only: mock up first, then build.
+
+What's wrong now (live app):
+- **More ⋯** is a lone chip in its own row above the greeting, on desktop and phone. It pushes
+  Today down ~60 px and says nothing about what's inside. Inside: Goals, Time, Time capsule,
+  Notebook, Mistakes, Import, Find my level, and edit/remove the language.
+- **A second row of navigation under the header.** Words shows "← Today" and "Español · Words"
+  chips although the header already has the tabs and the language picker. Same on other screens.
+- **Today on desktop uses half the page.** It's the plan card plus three small tiles, with
+  mismatched heights (Words is tall; Mistake bank and Goals are short, text-only) and empty space
+  below. The canvas board (Today B) shows more than the app has: stage tiles, level, week recap,
+  due chart, quick study.
+- **The canvas board is out of date too.** It still uses the coral "Write in your diario" button
+  from before glass became the default.
+- **Spacing has no system.** Gaps are 12, 14, 18, 22 px depending on the screen; card padding and
+  title spacing vary too.
+- **Words isn't the two-pane design.** The live page is coverage map | list, and a word opens on its
+  own page. The design is list | the selected word (stage track, next step, forms, where you met
+  it, cards).
+
+The plan:
+1. **Retire More.** Each item moves to where you'd look for it:
+   - Goals, Time and Time capsule → one "Goals and progress" page (level, own goals, time chart,
+     monthly capsule). Reached from the Today tile and from the avatar menu.
+   - Mistakes → Study, where they already are as Fix cards; also on each word.
+   - Notebook → the Diario tab, as "Entries | Notebook". Both are her own writing.
+   - Import words → the + Add menu. Find my level → the Goals page.
+   - Edit or remove a language → the "Español ▾" picker menu, next to "Add a language".
+   - The capsule also becomes a Today plan row once a month, so it no longer depends on More.
+2. **No second navigation row when the header is there.** Drop the back chip and language tag on
+   top-level pages. Deep pages (a word, an entry, a source) get a small breadcrumb by the title
+   ("Words › aprovechar") instead of chips.
+3. **A spacing scale**: 4 / 8 / 12 / 16 / 24 / 32 as CSS variables in app.css, with one value per
+   kind of gap: page gutter 24 (phone 16), between cards 16, card padding 20 (phone 16), between
+   title and content 16, rows inside a card 12. Then audit every screen against it.
+4. **Today, desktop**: re-mock Today B in the current system first (glass buttons, rose only as an
+   accent: a check, a badge, the streak dot). Then build it:
+   - left, a vertical plan checklist that can grow past 4 items;
+   - right, a grid: Words with stage tiles, level and goals, week recap, due in the next 7 days,
+     quick study.
+   - Phone: the same order in one column.
+5. **Words, master-detail on desktop**:
+   - left, the list (search, stage chips, sort, source);
+   - right, the selected word, using the parts the word page already has;
+   - the coverage map becomes a collapsible "How much of everyday Spanish" card above the list, or
+     moves to Goals (her call).
+   - Phone: unchanged, list → word page.
+6. **Deploy order**: spacing scale + no second nav row → More retired → Today → Words. One deploy
+   each, with desktop and phone screenshots before each push.
+
+Her answers (2026-12-16):
+- **Notebook**: drop it for now. Hide the screen and its links, keep the data.
+- **Coverage map**: moves to Goals.
+- **"Find something new"** in the Library: a hand-picked list per level.
+- Iterate on the canvas before any rebuild.
+
+Frequency list (her ask): she should be able to go through as many common words as she likes, in
+a better-designed flow than the 10,000-square grid and the "holes, 10 at a time" sheet. Canvas
+row "The common words, sorted":
+- the Goals card "Everyday Spanish": bands of the list, with a stage mix and % for each;
+- a full page with a band list to jump to, and an endless list by rank (I know it / Learn / Skip,
+  keys K / L / Space, peek P, undo Z);
+- a "To learn" tray that makes the cards, and a tally for the session;
+- on a phone, swipe or two buttons.
+
+From her second round of canvas comments (2026-12-16; boards added: Goals and progress for
+desktop and phone, Study on a phone, "Later" in the common words):
+- **Clouds**: give them fixed sizes, pinned to the corners. They're sized from the window now and
+  look stretched on wide or short windows.
+- **Glass has two levels.** Floating bars (header, nav, sheets) keep the deep shadow. Small
+  chips and pills get a thin outline and only a hint of shadow (both the canvas and the site are
+  too heavy now).
+- **Phone header**: no coral logo on the teal sky.
+- **Diario**: build it exactly as the board shows ("I love this!!").
+- **Review on a phone**: drop the card-type pill; the stage track plus one instruction line is
+  enough (board updated).
+- **Leech** (keep the word): explain it on the badge (hover or tap), in the review note after
+  the 4th miss, and on the Tips page.
+- **New cards**: the toast "added to today's new cards" is wrong (15 a day is the cap). Show when
+  they'll arrive, and link to the pace setting.
+- **"Later"**: hides a word for 2 months (in the common words list, and on a word's page).
+- **Study on a phone**: chip-based "Build your own" with a live match count, and saved sessions.
+- **Library tip and Settings › Save words from anywhere**: link the YouTube Transcript
+  extension, https://chromewebstore.google.com/detail/youtube-transcript/jgibaoklabopileepldnlkbbcibhbgmd
+- **Spotify** (yes, planned). Sign in with PKCE and a public client id (works on Pages; no
+  secret). Import playlists, liked songs and what's playing as Library items. There are no lyrics
+  in the API, so she pastes them.
+  - It must work for two people, each with their own Palabrista and Spotify accounts.
+  - The Spotify token stays on the device, keyed by Palabrista user id. It's never synced and
+    never in records, and it's cleared on sign-out.
+  - Songs are normal records of that user.
+  - The Spotify app is in development mode, so she adds both Spotify emails in its dashboard.
+    She registers the app herself; only the client id goes in config.
+
+Third round (2026-12-16):
+- **No target dates.** Goals never says "aiming for B1 by August": progress happens when it
+  happens.
+- **Goals desktop** has two columns that stack on their own (Everyday Spanish and level on the
+  left; goals, time and capsule on the right), so list length never leaves gaps. The capsule
+  shows "next in N days".
+- **"Later" = low priority.** It waits behind every other new card and never comes before 2
+  months. A clock tag "Low priority" shows in the list, on the card and on the word page
+  (Priority: First / Normal / Later).
+- **New-card note** counts what's already waiting ("18 already waiting… these start
+  Thursday"), with "Put these first" and "Change the pace". New cards are first in, first out.
+- **Common words on a phone**: one word at a time (big card, swipe or 3 big buttons) plus a
+  plain "Up next" list.
+- **Study on a phone**: "Save this mix". Saved mixes appear as cards in the Practice row (no
+  "Saved sessions" row).
+- **Shadows**:
+  - glass `0 4px 14px rgba(30,80,96,.10)`;
+  - cards `0 10px 28px rgba(30,80,96,.11)`;
+  - selected chips `0 1px 4px rgba(30,80,96,.10)`.
+
+  Update the design system too.
+- **Phone nav**: the bar and the + are both 62px, with a drawn + icon.
+- **Sign-in page** (new boards): the first screen when signed out, with "Try it on this device
+  first". Today sign-in only lives in Settings.
+  - The canvas now has every state:
+    - create account, check your email, forgot password, new password;
+    - wrong password, offline, signing in;
+    - "12 words on this device: add them to your account?";
+    - first run (pick a language).
+  - Build: a `welcome.js` view and a `#/welcome` route. A device-only flag lives in local meta.
+    It reuses the cloud.js sign-in functions with no backend change. Settings keeps a short
+    account section.
+
+Fourth round (2026-12-16):
+- **Clouds**: one cumulus SVG outline (uneven puffs, flat base, a soft blue underside, a faint
+  back puff), never stacked circles.
+  - Fixed px sizes, pinned to the bottom corners and partly off the edge, so they never stretch.
+  - The small top cloud only shows at 1100px and wider; a phone gets one cloud. See the "Clouds
+    at any width" board.
+- **Coral never touches bare sky.** The mark and wordmark sit on a white cloud (sign-in) or a
+  glass pill (header, first run).
+- **Goals**: a 6th desktop tab. On a phone it opens from a progress line on Today (the phone
+  nav is full).
+- **Auth emails** say they come from Supabase Auth. Templates are shared with Executive
+  Function, so they're left unbranded.
+- **Older boards redrawn** (Today desk and phone, Words, Study › All cards, Settings, Review C
+  x3) in the new style: cumulus clouds, lighter shadows, Goals tab. Today = A's checklist
+  (circles, a "Next" ring, done struck through) in B's grid, plus a Goals card. The phone shows
+  no wordmark at the top; under the greeting, a glass line ("58% of everyday Spanish · Goals ›")
+  opens Goals. The editor's Save button is a regular button (rose is never a whole button).
+  Whether Goals stays off the phone nav is still her call.
+
+**Our own word list with meanings** (her call, 2026-12-16; replaces "bundle Wiktionary"). This
+is step 3, the frequency-list source.
+1. Combine a few frequency sources so no single corpus skews the list:
+   - OpenSubtitles (what we use now);
+   - a written or web corpus;
+   - maybe SUBTLEX-ESP.
+
+   Check each source's license, and credit them in data/README.md.
+2. Reduce every form to its base word with the form table plus the lemma code. Merge the counts
+   and rank by a blend.
+3. Drop the junk:
+   - names and English words;
+   - subtitle artefacts, interjections and onomatopoeia;
+   - words that are only common in one corpus (e.g. TV-only slang, or "capítulo" from episode
+     titles).
+
+   Then read the top ~3,000 by eye.
+4. Claude writes a short English meaning (and part of speech) for each, in batches, checking
+   against the form table. Her own meaning always wins in the app.
+
 ## Today
 - [x] The review checkmark goes back and forth, with no explanation.
   Why: "done" = nothing due right now AND reviewed today. New cards come back after minutes

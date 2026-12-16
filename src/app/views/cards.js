@@ -93,7 +93,7 @@ export function cardsView(app, { lang: id }, query) {
         shown.length ? rows : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
         f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
         list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) })),
-      nav: langNav(id, 'words', () => addSheet(app, l)),
+      nav: langNav(id, 'study', () => addSheet(app, l)),
     }),
   };
 }

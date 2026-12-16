@@ -1,7 +1,7 @@
 // The full-screen sign-in: the first thing on a new device, so her words are in her account from
 // the start. Sign in, create an account, or get a reset link.
 
-import { h, input, MARK } from '../ui.js';
+import { h, input, MARK, clouds } from '../ui.js';
 
 export function signInView(app) {
   const { cloud } = app;
@@ -55,7 +55,7 @@ export function signInView(app) {
 
   return {
     el: h('div', { class: 'screen signin' },
-      ...['a', 'b', 'c'].map((k) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'))),
+      clouds(),
       h('main', { class: 'signin-col' },
         h('div', { class: 'signin-brand' }, h('span', { class: 'ic', html: MARK.replace('width="30" height="25"', 'width="58" height="48"') }), h('span', null, 'palabrista')),
         h('p', { class: 'signin-sub' }, 'Your languages, learned from things you love.'),

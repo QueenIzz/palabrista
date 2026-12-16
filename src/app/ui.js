@@ -53,7 +53,7 @@ const ICONS = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
   cam: '<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/>',
   replay: '<path d="M4 12a8 8 0 108-8H8M8 1L5 4l3 3"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -82,10 +82,10 @@ let APP = null;
 export const bindApp = (app) => (APP = app);
 
 /** A small menu under a button; closes on a pick, a click outside or Escape. */
-export function popMenu(anchor, items) {
+export function popMenu(anchor, items, { rich = false, align = 'left' } = {}) {
   document.querySelector('.pop')?.remove();
   const r = anchor.getBoundingClientRect();
-  const menu = h('div', { class: 'pop', role: 'menu', style: { top: `${r.bottom + 8}px`, left: `${Math.max(12, Math.min(r.left, innerWidth - 260))}px` } },
+  const menu = h('div', { class: `pop${rich ? ' rich' : ''}`, role: 'menu', style: { top: `${r.bottom + 8}px`, left: '0px' } },
     items.map((it) => h(it.href ? 'a' : 'button', { class: `pop-i${it.on ? ' on' : ''}`, role: 'menuitem', href: it.href, onclick: () => { close(); it.onclick?.(); } }, it.icon && icon(it.icon, 18), it.label)));
   const away = (e) => !menu.contains(e.target) && e.target !== anchor && close();
   const key = (e) => e.key === 'Escape' && close();
@@ -97,6 +97,9 @@ export function popMenu(anchor, items) {
   setTimeout(() => document.addEventListener('pointerdown', away));
   document.addEventListener('keydown', key);
   document.body.append(menu);
+  const w = menu.offsetWidth;
+  const want = align === 'right' ? r.right - w : r.left;
+  menu.style.left = `${Math.max(12, Math.min(want, innerWidth - w - 12))}px`;
   menu.querySelector('a, button')?.focus();
   return close;
 }
@@ -115,9 +118,16 @@ function appHeader(langId, active, onAdd) {
     brand(`#/l/${langId}`),
     sw,
     h('nav', { class: 'apphead-nav', 'aria-label': 'Main' }, navItems(langId, active).map((it) => h('a', { class: `hn${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, it.label))),
-    h('button', { class: 'add-pill', 'aria-haspopup': 'dialog', onclick: onAdd }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), 'Add'),
+    h('button', { class: 'add-pill', 'aria-haspopup': 'menu', onclick: (e) => openAdd(e.currentTarget, langId, onAdd) }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), 'Add', h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
     h('button', { class: 'round-w', 'aria-label': 'How Palabrista works', title: 'How Palabrista works (?)', onclick: openHelp }, icon('help', 20)),
     h('a', { class: 'round-w', href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear', 20)));
+}
+
+/** Desktop: a dropdown under Add. Without a mouse-sized window, the sheet. */
+function openAdd(anchor, langId, onAdd) {
+  const l = APP?.store.get(`lang:${langId}`);
+  if (!l || !matchMedia('(min-width: 900px)').matches) return onAdd?.();
+  import('./views/add.js').then((m) => m.addMenu(anchor, APP, l));
 }
 
 const navItems = (langId, active) => [
@@ -126,6 +136,7 @@ const navItems = (langId, active) => [
   { key: 'study', label: 'Study', href: `#/l/${langId}/study` },
   { key: 'diario', label: 'Diario', href: `#/l/${langId}/diario` },
   { key: 'library', label: 'Library', href: `#/l/${langId}/library` },
+  { key: 'goals', label: 'Goals', href: `#/l/${langId}/goals` },
 ].map((it) => ({ ...it, on: it.key === active }));
 
 /** Screens without their own nav (a word, a source, Settings…) still get the header: the language
@@ -136,22 +147,35 @@ function headerFor() {
   const id = hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang');
   if (!id || !APP.store.get(`lang:${id}`)) return null;
   const rest = hash.replace(/^#\/l\/[^/?]+/, '');
-  const active = /^\/(words|word|cards|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : /^\/(study|mistakes)/.test(rest) ? 'study' : rest === '' ? 'today' : '';
+  const active = /^\/(words|word|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : /^\/(study|mistakes|cards)/.test(rest) ? 'study' : /^\/(goals|time|capsule|placement)/.test(rest) ? 'goals' : rest === '' ? 'today' : '';
   const onAdd = () => import('./views/add.js').then((m) => m.addSheet(APP, APP.store.get(`lang:${id}`)));
   return appHeader(id, active, onAdd);
 }
 
 /** The screen frame: sky, a top row (back chip, a title tag, an optional right button), content. */
 export function screen({ back, tag, right, title, kicker, body, foot, nav, wide }) {
+  const header = nav ? nav._header : headerFor();
+  // The header already names the language, and a tab page needs no way back: deep pages get a
+  // quiet breadcrumb ("← Words › Valeria") instead of a second row of chips.
+  const langName = header && APP?.store.get(`lang:${location.hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang')}`)?.name;
+  const crumbBack = !nav && back;
+  const crumbTag = !nav && tag && tag !== langName && tag;
+  const oldRow = !header && (back || tag);
   return h('div', { class: `screen${nav ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
-    ...['a', 'b', 'c'].map((k) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'))),
-    nav ? nav._header : headerFor(),
+    clouds(),
+    header,
     h('main', { class: 'col' },
-      (back || tag || right) && h('div', { class: 'toprow' },
+      oldRow ? h('div', { class: 'toprow' },
         h('div', { class: 'toprow-l' },
           back && h('a', { class: 'chip glass', href: back.href }, '← ', back.label),
           tag && h('span', { class: 'tag glass' }, tag)),
-        right),
+        right)
+        : (crumbBack || crumbTag || right) && h('div', { class: 'toprow' },
+          h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' },
+            crumbBack && h('a', { href: back.href }, '← ', back.label),
+            crumbBack && crumbTag && h('span', { 'aria-hidden': 'true' }, '›'),
+            crumbTag && h('span', { class: 'crumb-here ellipsis' }, crumbTag)),
+          right),
       kicker && h('p', { class: 'kicker' }, kicker),
       title && h('h1', { class: 'title' }, title),
       body),
@@ -159,12 +183,21 @@ export function screen({ back, tag, right, title, kicker, body, foot, nav, wide 
     nav);
 }
 
-/** The bottom bar inside a language: Today · Words · + · Diario · Library. */
+/** Soft cumulus clouds pinned to the bottom corners (and one small one up top on wide screens).
+ * Fixed sizes, so they look the same at every window width; the gradient lives in index.html. */
+const CLOUD = [
+  'M18 104 A18 18 0 0 1 30 76 A26 26 0 0 1 72 56 A38 38 0 0 1 134 36 A28 28 0 0 1 182 52 A26 26 0 0 1 222 84 A12 12 0 0 1 222 104 Q120 110 18 104 Z',
+  'M26 104 A20 20 0 0 1 34 70 A30 30 0 0 1 86 46 A44 44 0 0 1 166 44 A30 30 0 0 1 212 74 A18 18 0 0 1 214 104 Q120 110 26 104 Z',
+];
+const CLOUD_BACK = 'M60 100 A26 26 0 0 1 84 58 A36 36 0 0 1 150 40 A32 32 0 0 1 196 70 A16 16 0 0 1 200 100 Z';
+const cloudSvg = (shape, flip) => `<svg viewBox="0 0 240 120" aria-hidden="true"><g${flip ? ' transform="translate(240 0) scale(-1 1)"' : ''}><path d="${CLOUD_BACK}" fill="#fff" opacity=".55" transform="translate(-14 -10)"/><path d="${CLOUD[shape]}" fill="url(#pcloud)"/></g></svg>`;
+export const clouds = () => [['a', 0, false], ['b', 1, true], ['c', 1, false]].map(([k, shape, flip]) => h('div', { class: `cloud ${k}`, 'aria-hidden': 'true', html: cloudSvg(shape, flip) }));
+
 /** The phone's bottom bar (five equal tabs and a separate round +), plus the header for every size. */
 export function langNav(langId, active, onAdd) {
   const bar = h('div', { class: 'navbar' },
     h('nav', { class: 'nav glass', 'aria-label': 'Main' },
-      navItems(langId, active).map((it) => h('a', { class: `nav-i${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, icon(it.key, 20), h('span', null, it.label)))),
+      navItems(langId, active).filter((it) => it.key !== 'goals').map((it) => h('a', { class: `nav-i${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, icon(it.key, 20), h('span', null, it.label)))),
     h('button', { class: 'nav-add', 'aria-label': 'Add', onclick: onAdd }, icon('plus', 24)));
   bar._header = appHeader(langId, active, onAdd);
   return bar;

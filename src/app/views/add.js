@@ -1,24 +1,33 @@
-// The + button: every way to put something in, in one sheet.
+// Add: every way to put something in. A dropdown under the header's Add on desktop, a sheet from
+// the phone's + button. Both list the same options.
 
-import { h, sheet, icon } from '../ui.js';
+import { h, sheet, icon, popMenu } from '../ui.js';
 import { mistakeSheet } from './mistakes.js';
 
-export function addSheet(app, l) {
-  const go = (hash) => {
-    s.close();
-    app.go(hash);
-  };
-  const opt = (title, sub, hash) => h('button', { class: 'card s', style: { padding: '13px 16px', textAlign: 'left', border: 'none', boxShadow: 'none', background: 'var(--soft)' }, onclick: () => (typeof hash === 'function' ? (s.close(), hash()) : go(hash)) },
-    h('b', null, title), h('div', { class: 'small muted' }, sub));
+function addOptions(app, l) {
   const id = l.id;
+  return [
+    ['Something to watch, read or listen to', 'YouTube, podcast, book, show, article', `#/l/${id}/library/new`],
+    !l.signed && ['Quick capture', 'Heard a word? Save it now, sort it later', `#/l/${id}/quick`],
+    l.signed && ['Save a sign', 'Mark the moment in a video, add the gloss', `#/l/${id}/sign`],
+    [l.signed ? 'A sign by hand' : 'A word or phrase', 'Type it in with its meaning', `#/l/${id}/word-new`],
+    ['Import a list', 'Anki, spreadsheet, a messy paste', `#/l/${id}/import`],
+    !l.signed && ['Diario entry', 'A few lines with words you are learning', `#/l/${id}/diario/new`],
+    ['A mistake', 'What you said, and the fix', () => mistakeSheet(app, l)],
+    ['Log time away from the app', 'Class, a conversation, TV', `#/l/${id}/time?new=1`],
+  ].filter(Boolean).map(([title, sub, to]) => ({ title, sub, run: () => (typeof to === 'function' ? to() : app.go(to)) }));
+}
+
+/** The desktop dropdown under the header's Add. */
+export function addMenu(anchor, app, l) {
+  return popMenu(anchor, addOptions(app, l).map((o) => ({ label: [h('b', null, o.title), h('span', { class: 'pop-sub' }, o.sub)], onclick: o.run })), { rich: true, align: 'right' });
+}
+
+/** The phone's + sheet. */
+export function addSheet(app, l) {
+  const opt = (o) => h('button', { class: 'add-opt', onclick: () => (s.close(), o.run()) }, h('b', null, o.title), h('span', { class: 'small muted' }, o.sub));
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, `Add to ${l.name}`), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    opt('Something to watch, read or listen to', 'A YouTube link, podcast, book, show, article or post', `#/l/${id}/library/new`),
-    !l.signed && opt('Quick capture', "Heard a word on TV or in class? Save it now, sort it later", `#/l/${id}/quick`),
-    l.signed && opt('Save a sign', 'Mark the moment in a video, add the gloss, record yourself', `#/l/${id}/sign`),
-    opt(l.signed ? 'A sign by hand' : 'A word or phrase by hand', 'Type it in with its meaning and pick the cards', `#/l/${id}/word-new`),
-    opt('Import a list', 'Anki, spreadsheet, markdown or a messy paste', `#/l/${id}/import`),
-    !l.signed && opt('Diario entry', 'Write a few lines with the words you are learning', `#/l/${id}/diario/new`),
-    opt('A mistake', 'What you said, and what it should be', () => mistakeSheet(app, l)),
-    opt('Log time', 'Class, a show, a conversation', `#/l/${id}/time?new=1`)), { label: 'Add' });
+    addOptions(app, l).map(opt)), { label: 'Add' });
+  return s;
 }

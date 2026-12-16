@@ -33,7 +33,7 @@ const KEYS = [
   ['Again · Hard · Good · Easy', ['1', '2', '3', '4']],
   ['Pressed the wrong grade? Take it back', ['Z']],
   ['Add something', ['A']],
-  ['Go to Today · Words · Study · Diario · Library', ['G', 'then', 'T', 'W', 'S', 'D', 'L']],
+  ['Go to Today · Words · Study · Diario · Library · Goals', ['G', 'then', 'T', 'W', 'S', 'D', 'L', 'O']],
   ['This help', ['?']],
 ];
 

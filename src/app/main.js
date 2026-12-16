@@ -122,7 +122,7 @@ const firstHelp = () => {
   if (!helpSeen() && !needsSignIn(location.hash || '#/') && langs(store).length && !document.querySelector('.sheet-wrap')) openHelp();
 };
 
-// Keyboard: ? help, A add, G then T/W/S/D/L to go somewhere. Never while typing or in a sheet.
+// Keyboard: ? help, A add, G then T/W/S/D/L/O (gOals) to go somewhere. Never while typing or in a sheet.
 let gPressed = 0;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || typing() || document.querySelector('.sheet-wrap')) return;
@@ -131,7 +131,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'a' || e.key === 'A') return document.querySelector('.add-pill, .nav-add')?.click();
   if (e.key === 'g' || e.key === 'G') return (gPressed = Date.now());
   if (Date.now() - gPressed < 1500 && lang) {
-    const to = { t: '', w: '/words', s: '/study', d: '/diario', l: '/library' }[e.key.toLowerCase()];
+    const to = { t: '', w: '/words', s: '/study', d: '/diario', l: '/library', o: '/goals' }[e.key.toLowerCase()];
     gPressed = 0;
     if (to != null) location.hash = `#/l/${lang}${to}`;
   }

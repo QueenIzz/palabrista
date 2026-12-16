@@ -79,7 +79,7 @@ export function goalsView(app, { lang: id }) {
             h('p', { style: { margin: 0 } }, h('b', null, known.toLocaleString()), ` ${l.signed ? 'signs' : 'words'} you know.`, vl ? [' That’s about what ', h('b', null, vl), ' learners know.'] : ''),
             h('span', { class: 'small muted' }, `A rough guide: ${LEVELS.map((lv) => `${lv} ${VOCAB[lv].toLocaleString()}`).join(' · ')}.`)),
           cefrExplainer())),
-      nav: langNav(id, '', () => addSheet(app, l)),
+      nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
   };
 }
