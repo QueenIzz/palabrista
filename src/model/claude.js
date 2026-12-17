@@ -50,9 +50,13 @@ export function parseMeanings(text, count) {
   return out;
 }
 
+const SKILL_KEYS = ['listening', 'reading', 'speaking', 'writing'];
+const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
 /**
  * The placement prompt: Claude interviews her and tests her level, then replies with a JSON block
- * Palabrista can import (level, can-do goals, words she already knows).
+ * Palabrista can import: a CEFR level per skill (the four the Goals page tracks), a summary, the
+ * next things to work on, and the words she already knows or should learn next.
  */
 export function placementPrompt(langName, signed) {
   return [
@@ -61,34 +65,51 @@ export function placementPrompt(langName, signed) {
     '1. Ask me a few questions about my background: how long, how (class, apps, media, family), and what I want to be able to do.',
     signed
       ? '2. Since this is a signed language, ask me to describe which signs, handshapes and grammar features (classifiers, non-manual markers, fingerspelling speed) I am comfortable with, and quiz me with English sentences I should gloss.'
-      : `2. Test me in short rounds that get harder: words I recognize from a list ordered by frequency, a short text to understand, then a few sentences for me to write in ${langName}. One round at a time; wait for my answers.`,
-    '3. Then tell me my level in plain terms (and the CEFR level, or ACTFL for a signed language), what I can already do, and the next three things to work on.',
+      : `2. Test me in short rounds that get harder: words I recognize from a list ordered by frequency, a short text to read, something to listen to (describe it or give me a link), then a few sentences for me to write in ${langName}. One round at a time; wait for my answers.`,
+    `3. Then tell me in plain terms where I am, with a CEFR level (A1 to C2) for each of the four skills${signed ? ' (for a signed language, "listening" means understanding signing and "speaking" means signing)' : ''}: they are often different. Say what I can already do, and the next three things to work on.`,
     '',
     'When we are done, finish with one JSON code block in exactly this shape, so I can paste it into my app:',
     '```json',
     JSON.stringify({
-      level: 'A2',
+      levels: { listening: 'A2', reading: 'B1', speaking: 'A2', writing: 'A1' },
       summary: 'one or two sentences',
-      can_do: ['I can …', 'I can …'],
       next: ['…', '…', '…'],
       known_words: ['word', 'word'],
       learning_words: [{ word: 'word', meaning: 'meaning' }],
     }, null, 1),
     '```',
-    `"known_words": up to 300 common words I clearly know already (base forms). "learning_words": up to 30 words I almost know or need next, with meanings.`,
+    `Each level is exactly one of A1, A2, B1, B2, C1, C2. "known_words": up to 300 common words I clearly know already (base forms). "learning_words": up to 30 words I almost know or need next, with meanings.`,
   ].join('\n');
 }
 
-/** Claude's placement reply → { level, summary, canDo, next, known, learning } or null. */
+/** "b1+", "B1 (intermediate)" → "B1"; anything else → null. */
+const cefrOf = (v) => {
+  const m = String(v || '').toUpperCase().match(/\b([ABC][12])/);
+  return m && CEFR.includes(m[1]) ? m[1] : null;
+};
+
+/**
+ * Claude's placement reply → { levels, level, summary, next, known, learning } or null.
+ * `levels` has a CEFR level per skill (missing ones left out); an older reply with one "level"
+ * fills every skill with it. `level` is the overall one: the lowest of the skills.
+ */
 export function parsePlacement(text) {
   const d = extractJson(text);
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
   const list = (v) => (Array.isArray(v) ? v : []);
+  const given = d.levels && typeof d.levels === 'object' ? d.levels : {};
+  const overall = cefrOf(d.level);
+  const levels = {};
+  for (const k of SKILL_KEYS) {
+    const lv = cefrOf(given[k]) || overall;
+    if (lv) levels[k] = lv;
+  }
+  const found = Object.values(levels);
   return {
-    level: String(d.level || '').trim(),
+    levels,
+    level: overall || (found.length ? CEFR[Math.min(...found.map((x) => CEFR.indexOf(x)))] : ''),
     summary: String(d.summary || '').trim(),
-    canDo: list(d.can_do).map(String).filter(Boolean),
-    next: list(d.next).map(String).filter(Boolean),
+    next: list(d.next).map(String).map((x) => x.trim()).filter(Boolean),
     known: list(d.known_words).map((w) => String(w).trim()).filter(Boolean),
     learning: list(d.learning_words).map((w) => (typeof w === 'string' ? { word: w, meaning: '' } : { word: String(w.word || '').trim(), meaning: String(w.meaning || '').trim() })).filter((w) => w.word),
   };

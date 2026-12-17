@@ -10,6 +10,7 @@ import { parseMediaUrl, sourceIdForUrl } from '../src/model/media.js';
 import { parseImport } from '../src/model/importer.js';
 import { snapToWords } from '../src/model/arrival.js';
 import { meaningsPrompt, parseMeanings, parsePlacement, placementPrompt } from '../src/model/claude.js';
+import { skillLevels } from '../src/model/cefr.js';
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 16, 15);
@@ -150,8 +151,21 @@ test('Claude round trip: prompt carries the sentences, replies parse in JSON or 
   assert.match(placementPrompt('Spanish', false), /known_words/);
   const pl = parsePlacement('```json\n{"level":"A2","can_do":["I can order food"],"known_words":["casa","comer"],"learning_words":[{"word":"lograr","meaning":"to achieve"}]}\n```');
   assert.equal(pl.level, 'A2');
+  assert.deepEqual(pl.levels, { listening: 'A2', reading: 'A2', speaking: 'A2', writing: 'A2' }, 'an older one-level reply fills every skill');
   assert.deepEqual(pl.known, ['casa', 'comer']);
   assert.equal(pl.learning[0].meaning, 'to achieve');
+});
+
+test('placement: a level per skill, the overall one the lowest, odd spellings forgiven', () => {
+  assert.match(placementPrompt('Spanish', false), /"listening"/);
+  const pl = parsePlacement('Done!\n```json\n{"levels":{"listening":"B1+","reading":"b2","speaking":"A2 (elementary)","writing":"Z9"},"summary":"Good ear.","next":["Speak more"]}\n```');
+  assert.deepEqual(pl.levels, { listening: 'B1', reading: 'B2', speaking: 'A2' });
+  assert.equal(pl.level, 'A2');
+  assert.deepEqual(pl.next, ['Speak more']);
+  assert.equal(parsePlacement('no json here'), null);
+  assert.deepEqual(skillLevels({ level: 'B1' }), { listening: 'B1', reading: 'B1', speaking: 'B1', writing: 'B1' });
+  assert.deepEqual(skillLevels({ level: 'B1', levels: { reading: 'C1' } }), { reading: 'C1' });
+  assert.deepEqual(skillLevels({}), {});
 });
 
 test("the extension's copy of the sync config matches the app's", async () => {

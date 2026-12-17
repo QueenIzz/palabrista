@@ -73,6 +73,13 @@ export function skillProgress(skill, level, done) {
   return { level: reached, next, ticked, total: items.length, share: items.length ? ticked / items.length : 0 };
 }
 
+/** Her level per skill (a language record's): `levels`, or an older single `level` for every skill. */
+export function skillLevels(l) {
+  if (l.levels && Object.values(l.levels).some(Boolean)) return l.levels;
+  const one = /^[ABC][12]/.test(String(l.level || '')) ? String(l.level).slice(0, 2) : null;
+  return one ? Object.fromEntries(Object.keys(SKILLS).map((k) => [k, one])) : {};
+}
+
 /** A rough level from how many words she knows. */
 export function vocabLevel(known) {
   let lv = null;

@@ -1,12 +1,13 @@
 // The tools around the core: import, placement with Claude, the mistake bank, time & goals,
 // the notebook and the monthly time capsule.
 
-import { h, fill, screen, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago } from '../ui.js';
+import { h, fill, screen, langNav, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold, tokenize } from '../../model/text.js';
 import { parseImport } from '../../model/importer.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
+import { SKILLS, skillLevels } from '../../model/cefr.js';
 import { recorderWidget, getBlob } from '../recorder.js';
 
 function playback(kind, blobId) {
@@ -107,50 +108,88 @@ export function importView(app, { lang: id }) {
   };
 }
 
-/* ── Placement with Claude ────────────────────────────────────────────────────────────────── */
+/* ── Find my level, with Claude ───────────────────────────────────────────────────────────── */
 
 export function placementView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
+  const now0 = skillLevels(l);
   const prompt = placementPrompt(l.code === 'es' ? 'Spanish' : l.name, l.signed);
-  const reply = textarea({ placeholder: "When you're done with Claude, paste its last reply (with the JSON block) here.", style: { minHeight: '160px' } });
-  const out = h('p', { class: 'small', style: { margin: 0 } });
-  const apply = () => {
-    const p = parsePlacement(reply.value);
-    if (!p) return (out.textContent = "Couldn't find the JSON block. Paste Claude's whole last reply.");
+  const reply = textarea({ class: 'inp pl-reply', placeholder: 'When you’re done with Claude, paste its last reply here (the one with the JSON block).' });
+  const preview = h('div', { class: 'stack s' });
+  const go = h('button', { class: 'btn-rose', disabled: true }, 'Set my levels');
+  let parsed = null;
+
+  const pill = (lv, unset) => h('span', { class: `lvl-pill${unset ? ' unset' : ''}` }, lv || 'Not set');
+  const draw = () => {
+    parsed = reply.value.trim() ? parsePlacement(reply.value) : null;
+    const has = parsed && Object.keys(parsed.levels).length > 0;
+    go.disabled = !has;
+    if (reply.value.trim() && !has) {
+      return fill(preview, h('p', { class: 'small lvl-hint' }, 'No levels found yet. Paste Claude’s whole last reply, with the ```json block at the end.'));
+    }
+    fill(preview,
+      h('div', { class: 'row between' }, h('h3', null, has ? 'What comes in' : 'Your levels now'), h('span', { class: 'small muted' }, has ? 'replaces what’s on Goals' : 'as on Goals')),
+      h('div', { class: 'lvl-rows' }, Object.keys(SKILLS).map((k) => h('div', { class: 'pl-row' },
+        h('b', null, SKILLS[k]),
+        has && now0[k] && parsed.levels[k] && parsed.levels[k] !== now0[k] ? h('span', { class: 'small muted' }, now0[k], ' →') : h('span'),
+        pill(has ? parsed.levels[k] || now0[k] : now0[k], !(has ? parsed.levels[k] || now0[k] : now0[k]))))),
+      has && parsed.summary && h('p', { class: 'small', style: { margin: 0 } }, `“${parsed.summary}”`),
+      has && (parsed.known.length > 0 || parsed.learning.length > 0) && h('p', { class: 'small muted', style: { margin: 0 } },
+        parsed.known.length > 0 && [h('b', { style: { color: 'var(--ink)' } }, parsed.known.length), ` ${parsed.known.length === 1 ? 'word' : 'words'} marked as known`],
+        parsed.known.length > 0 && parsed.learning.length > 0 && ' · ',
+        parsed.learning.length > 0 && [h('b', { style: { color: 'var(--ink)' } }, parsed.learning.length), ` to learn, as cards`]));
+  };
+  reply.addEventListener('input', draw);
+  draw();
+
+  go.onclick = () => {
+    if (!parsed) return;
     const now = Date.now();
-    store.put(`lang:${id}`, { ...l, level: p.level, levelSummary: p.summary, placedAt: now, goal: l.goal || (p.level ? `${p.level} now` : '') });
-    for (const text of p.canDo) {
-      const gid = newId(now);
-      store.put(`goal:${gid}`, { id: gid, lang: id, kind: 'can-do', text, done: true, doneAt: now, createdAt: now });
-    }
-    for (const text of p.next) {
-      const gid = newId(now);
-      store.put(`goal:${gid}`, { id: gid, lang: id, kind: 'can-do', text, done: false, createdAt: now });
-    }
-    for (const w of p.known) q.markKnown(store, id, w, now);
-    for (const w of p.learning) {
+    store.update(`lang:${id}`, (x) => ({
+      ...x,
+      levels: { ...(x.levels || {}), ...parsed.levels },
+      level: parsed.level || x.level,
+      placement: { summary: parsed.summary, next: parsed.next, at: now },
+    }));
+    for (const w of parsed.known) q.markKnown(store, id, w, now);
+    for (const w of parsed.learning) {
       q.ensureWord(store, id, w.word, { meaning: w.meaning, now });
       q.addWordCards(store, id, w.word, l.signed ? ['sign-recognize'] : w.meaning ? ['recognize', 'produce'] : ['recognize'], now);
     }
-    toast(`Level ${p.level || 'saved'}: ${plural(p.known.length, 'known word')}, ${plural(p.learning.length, 'word')} to learn.`);
-    app.go(`#/l/${id}`);
+    toast(`Levels set${parsed.learning.length ? `, ${plural(parsed.learning.length, 'word')} to learn` : ''}.`);
+    app.go(`#/l/${id}/goals`);
   };
+
+  const step = (n, title, text) => h('div', { class: 'pl-step' }, h('span', { class: 'pl-n' }, n), h('div', { class: 'stack', style: { gap: '2px' } }, h('b', null, title), h('span', { class: 'small muted' }, text)));
+  const last = l.placement;
+  const talk = h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between' }, h('h2', null, 'Talk it through with Claude'), h('span', { class: 'small muted' }, 'about 15 minutes')),
+    h('div', { class: 'pl-steps' },
+      step(1, 'Copy the prompt', 'Paste it into a new chat with Claude.'),
+      step(2, 'Answer and take the tests', 'A few questions, then short rounds that get harder. One at a time.'),
+      step(3, 'Paste its last reply here', 'Each skill gets its own level on Goals, and the next can-dos follow from it.')),
+    h('div', { class: 'row wrap', style: { gap: '10px' } },
+      h('button', { class: 'btn-ghost ev-go', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into Claude.' : 'Copy failed.') }, 'Copy the prompt'),
+      h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗')),
+    h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny' }, prompt)));
+  const lastCard = last && h('section', { class: 'card pad stack s' },
+    h('div', { class: 'row between' }, h('h2', null, 'Last time'), h('span', { class: 'small muted' }, ago(last.at))),
+    last.summary && h('p', { style: { margin: 0 } }, last.summary),
+    last.next?.length > 0 && h('div', { class: 'cando' }, last.next.map((t) => h('div', { class: 'cando-row' }, h('span', { class: 'grow' }, t)))));
+  const bring = h('section', { class: 'card pad stack' }, h('h2', null, 'Bring it in'), reply, preview, go,
+    h('span', { class: 'tiny muted' }, 'You can still change any level on Goals afterwards.'));
+
   return {
     el: screen({
-      back: back(id), tag: l.name, title: 'Find my level',
-      body: [
-        l.level && h('section', { class: 'card pad stack s' }, h('span', { class: 'small muted' }, `Last placed ${ago(l.placedAt)}`), h('h2', null, l.level), l.levelSummary && h('p', { style: { margin: 0 } }, l.levelSummary)),
-        h('section', { class: 'card pad stack' },
-          h('p', { style: { margin: 0 } }, '1. Copy the prompt and paste it into a new chat with Claude.'),
-          h('p', { style: { margin: 0 } }, '2. Answer its questions and its rounds of testing.'),
-          h('p', { style: { margin: 0 } }, '3. Paste its last reply here. Your level, what you can do, the words you know and the ones to learn next all come in.'),
-          smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into Claude.' : 'Copy failed.') }),
-          h('details', null, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny', style: { whiteSpace: 'pre-wrap' } }, prompt))),
-        h('section', { class: 'card pad stack' }, reply, out),
-      ],
-      foot: roseButton('Bring it in', { onclick: apply }),
+      back: { href: `#/l/${id}/goals`, label: 'Goals' }, wide: true,
+      body: [h('div', { class: 'page-top' },
+        h('div', null, h('p', { class: 'kicker' }, l.name, ' · a level for each skill, from a chat with Claude'), h('h1', { class: 'title' }, 'Find my level'))),
+      h('div', { class: 'goals-grid' }, h('div', { class: 'g-main' }, talk, lastCard), h('div', { class: 'g-side' }, bring))],
+      nav: langNav(id, 'goals'),
     }),
+    // Typing in the reply box mustn't be redrawn away by a sync.
+    update: () => {},
   };
 }
 

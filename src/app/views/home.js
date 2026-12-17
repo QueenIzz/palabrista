@@ -1,7 +1,7 @@
 // B: your languages, and A: a language's Today.
 
 import { h, screen, langNav, roseButton, ghostButton, stageBar, sheet, field, input, icon, plural, toast, STAGE } from '../ui.js';
-import { LEVELS, SKILLS, CAN_DO, skillProgress } from '../../model/cefr.js';
+import { LEVELS, SKILLS, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
 import { coverage } from './words.js';
 import { goalsView } from './goals.js';
 import * as q from '../../data/queries.js';
@@ -151,7 +151,7 @@ export function nextCanDo(store, l) {
   const own = goals.filter((g) => !g.builtin && !g.done).sort((a, b) => a.createdAt - b.createdAt)[0];
   if (own) return { text: own.text, sub: 'Your goal' };
   const done = new Set(goals.filter((g) => g.done && g.builtin).map((g) => g.builtin));
-  const levels = l.levels || {};
+  const levels = skillLevels(l);
   const order = Object.keys(SKILLS).sort((a, b) => LEVELS.indexOf(levels[a] || 'A0') - LEVELS.indexOf(levels[b] || 'A0'));
   for (const sk of order) {
     const p = skillProgress(sk, levels[sk] || null, (k) => done.has(k));
