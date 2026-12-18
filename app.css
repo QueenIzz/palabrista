@@ -515,7 +515,10 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .wrow { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; text-decoration: none; }
 .wrow:hover { background: var(--soft); }
 .wrow.on { background: var(--sky3); }
-.wrow-w { width: 130px; flex: none; font-size: 16px; }
+.wrow-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wrow-w { font-size: 16px; display: block; }
+.wrow-m { display: block; }
+.wrow-r { flex: none; }
 .word-pane { gap: 18px; }
 .wp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .wp-title { margin: 0; font-family: var(--title); font-size: 46px; line-height: 1.05; font-weight: 750; letter-spacing: -.035em; }
@@ -532,7 +535,6 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 @media (max-width: 899px) {
   .stage-tiles { grid-template-columns: 1fr 1fr; }
   .wp-title { font-size: 38px; }
-  .wrow-w { width: 110px; }
 }
 @media (min-width: 900px) {
   .words-split { display: grid; grid-template-columns: minmax(340px, 500px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -549,7 +551,7 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .conj-more > summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 700; list-style: none; }
 .conj-more > summary::-webkit-details-marker { display: none; }
 .conj-more[open] > summary { margin-bottom: 10px; }
-@media (max-width: 899px) { .wrow-w { width: 96px; font-size: 15px; } .wrow { gap: 10px; padding: 9px 8px; } .word-pane .conj th, .word-pane .conj td { padding: 5px 5px; } }
+@media (max-width: 899px) { .wrow { gap: 10px; padding: 9px 8px; } .word-pane .conj th, .word-pane .conj td { padding: 5px 5px; } }
 
 /* ── Redesign: Study and All cards ────────────────────────────────────────────────────────── */
 .subtabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
@@ -1138,3 +1140,25 @@ textarea.dtext { overflow: hidden; height: auto; }
 
 /* Big words that shrink to fit (fitText in ui.js): they may never be wider than their box. */
 .fit { min-width: 0; max-width: 100%; flex: 0 1 auto; overflow-wrap: normal; }
+
+/* All cards: ⚑ / ⏸ marks before the front, with a legend; phones get rows instead of the table. */
+.cfront-in { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cfront-in .ellipsis { min-width: 0; }
+.cmark { flex: none; font-size: 13px; color: var(--muted); font-weight: 700; }
+.cmark.slip { color: var(--rose-ink); }
+.clegend { display: inline-flex; gap: 4px; align-items: center; }
+.crows { display: flex; flex-direction: column; margin: 0 -6px; }
+.crow-m { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 0; border-top: 1px solid var(--line); border-radius: 0; }
+.crow-m:first-child { border-top: none; }
+.tick-hit { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; }
+.tick-hit .tick { width: 22px; height: 22px; }
+.crow-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; }
+.crow-f { font-size: 16px; min-width: 0; }
+.study-these { display: none; }
+@media (max-width: 899px) {
+  .cfilters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -22px; padding: 0 22px; mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent); }
+  .cfilters::-webkit-scrollbar { display: none; }
+  .cfilters > * { flex: none; }
+  .cards-list { padding-bottom: 76px; }
+  .study-these { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 999px; background: rgba(255, 255, 255, .92); box-shadow: var(--shadow-glass); text-decoration: none; color: var(--ink); max-width: 536px; margin: 0 auto; }
+}

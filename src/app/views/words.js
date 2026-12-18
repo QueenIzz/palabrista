@@ -1,7 +1,7 @@
 // C: the Words tab (a map of the frequency list colored by stage, or her own words), the word page,
 // and adding a word by hand.
 
-import { h, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
+import { h, fitText, liveSearch, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
@@ -68,7 +68,7 @@ export function wordsView(app, { lang: id }, query) {
   const chosen = wide ? (list.find((w) => w.lemma === query.w) || ws.find((w) => w.lemma === query.w) || list[0]) : null;
   const wordHref = (w) => (wide ? `#/l/${id}/words?${params({ w: w.lemma })}` : `#/l/${id}/word/${encodeURIComponent(w.lemma)}`);
 
-  const searchBox = input({ class: 'inp search', placeholder: `Search ${unitName} or meanings`, value: search, type: 'search', onchange: (e) => goList({ q: e.target.value }) });
+  const searchBox = liveSearch(input({ class: 'inp search', placeholder: `Search ${unitName} or meanings`, value: search, type: 'search' }), 'words', (v) => { history.replaceState(null, '', `#/l/${id}/words?${params({ w: '', q: v })}`); app.rerender(); });
   const sel = (opts, value, key, label) => h('label', { class: 'mini-sel' }, h('span', null, label, ' '),
     h('select', { 'aria-label': label, onchange: (e) => goList({ [key]: e.target.value }) }, opts.map(([v, t]) => h('option', { value: v, selected: v === value }, t))));
   const sources = q.sources(store, id);
@@ -76,9 +76,10 @@ export function wordsView(app, { lang: id }, query) {
 
   const rows = list.map((w) => h('a', { class: `wrow${chosen && w.lemma === chosen.lemma ? ' on' : ''}`, href: wordHref(w), 'data-lemma': w.lemma },
     h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
-    h('b', { class: 'wrow-w ellipsis' }, l.signed ? w.lemma.toUpperCase() : w.lemma),
-    h('span', { class: 'small muted grow ellipsis' }, w.meaning),
-    h('span', { class: 'tiny muted' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : '—')));
+    h('span', { class: 'wrow-txt' },
+      h('b', { class: 'wrow-w ellipsis' }, l.signed ? w.lemma.toUpperCase() : w.lemma),
+      h('span', { class: 'wrow-m small muted ellipsis' }, w.meaning || '—')),
+    h('span', { class: 'tiny muted wrow-r' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : /\s/.test(w.lemma) ? 'phrase' : '—')));
 
   const listPane = h('section', { class: 'card pad stack words-list' },
     searchBox,

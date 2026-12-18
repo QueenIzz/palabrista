@@ -389,6 +389,28 @@ export function fitText(el, { min = 0.5, lang = null } = {}) {
   return el;
 }
 
+/**
+ * Search as you type: after a short pause, onSearch(value) runs (it redraws the screen). The new
+ * screen's box with the same key gets the focus and the caret back. Enter searches at once.
+ */
+let refocus = null;
+export function liveSearch(el, key, onSearch, ms = 150) {
+  let t;
+  const run = () => {
+    clearTimeout(t);
+    refocus = { key, start: el.selectionStart, end: el.selectionEnd };
+    onSearch(el.value.trim());
+  };
+  el.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, ms); });
+  el.addEventListener('keydown', (e) => e.key === 'Enter' && run());
+  if (refocus?.key === key) {
+    const r = refocus;
+    refocus = null;
+    requestAnimationFrame(() => { el.focus({ preventScroll: true }); try { el.setSelectionRange(r.start, r.end); } catch {} });
+  }
+  return el;
+}
+
 /** A language's name in English ("Español" → "Spanish"), for labels like "Spanish → English". */
 export function langEn(l) {
   if (!l) return '';

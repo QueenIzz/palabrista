@@ -1,7 +1,7 @@
 // Cards: every card in a language in one list. Search, filter, sort, tick several and pause,
 // reset or delete them; tap one to edit what it shows (front, back, which sentence).
 
-import { h, fill, screen, langNav, smallButton, sheet, field, input, icon, toast, plural, marked } from '../ui.js';
+import { h, fill, liveSearch, screen, langNav, smallButton, sheet, field, input, icon, toast, plural, marked } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { addSheet } from './add.js';
@@ -79,7 +79,7 @@ export function cardsView(app, { lang: id }, query) {
   const kinds = [['', 'any'], ...Object.entries(KIND_NAME).filter(([k]) => all.some((c) => c.kind === k))];
   const sources = q.sources(store, id);
   const toggle = (label, on, patch) => h('button', { class: `chip-s${on ? ' on' : ''}`, onclick: () => go(on ? Object.fromEntries(Object.keys(patch).map((k) => [k, ''])) : patch) }, label);
-  const search = input({ class: 'inp search', type: 'search', placeholder: 'Search cards', value: f.q, onchange: (e) => go({ q: e.target.value }) });
+  const search = liveSearch(input({ class: 'inp search', type: 'search', placeholder: 'Search cards', value: f.q }), 'cards', (v) => { history.replaceState(null, '', `#/l/${id}/cards?${params({ c: '', q: v })}`); app.rerender(); });
   const canStudy = !f.state && !f.q && list.length > 0;
   const studyHref = `#/review?${new URLSearchParams(Object.entries({ lang: id, practice: '1', from: 'study', kind: f.kind, src: f.src, limit: String(list.length) }).filter(([, v]) => v))}`;
 
@@ -99,23 +99,34 @@ export function cardsView(app, { lang: id }, query) {
   const open = (c) => (wide ? (history.replaceState(null, '', `#/l/${id}/cards?${params({ c: c.id })}`), app.rerender()) : editCard(app, c));
   const dueText = (c) => (c.suspended ? 'Paused' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
 
-  const table = h('table', { class: 'ctable' },
-    h('thead', null, h('tr', null, h('th', { class: 'tcol' }), h('th', null, 'Front'), h('th', null, 'Kind'), h('th', null, 'Due'), h('th', { class: 'num' }, 'Lapses'), wide && h('th', null, 'Word'))),
+  // Marks before the front instead of words: ⚑ forgotten 4+ times, ⏸ paused. A legend explains them.
+  const slipping = (c) => (c.fsrs.lapses || 0) >= 4;
+  const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), c.suspended && h('b', { class: 'cmark', title: 'Paused' }, '⏸')].filter(Boolean);
+  const legend = shown.some((c) => slipping(c) || c.suspended) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, '⏸'), ' paused');
+  const frontCell = (c) => h('span', { class: 'cfront-in' }, ...marks(c), h('span', { class: 'ellipsis' }, frontText(store, c, caps, words)));
+
+  const table = wide ? h('table', { class: 'ctable' },
+    h('thead', null, h('tr', null, h('th', { class: 'tcol' }), h('th', null, 'Front'), h('th', null, 'Kind'), h('th', null, 'Due'), h('th', { class: 'num' }, 'Forgot'), h('th', null, 'Word'))),
     h('tbody', null, shown.map((c) => {
       const lemma = lemmaOf(c);
-      const slipping = (c.fsrs.lapses || 0) >= 4;
       return h('tr', { class: `crow${chosen && c.id === chosen.id ? ' on' : ''}`, tabindex: '0', onclick: () => open(c), onkeydown: (e) => e.key === 'Enter' && open(c) },
         h('td', { class: 'tcol' }, tick(c)),
-        h('td', { class: 'cfront' }, h('span', { class: 'ellipsis' }, frontText(store, c, caps, words))),
+        h('td', { class: 'cfront' }, frontCell(c)),
         h('td', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
         h('td', { class: 'small' }, dueText(c)),
-        h('td', { class: 'small num' }, slipping ? h('b', { class: 'leech-mark', title: 'Forgotten 4 or more times: it keeps slipping, so try a new hint (a picture, a mnemonic, your own sentence)' }, `${c.fsrs.lapses} · keeps slipping`) : c.fsrs.lapses || 0),
-        wide && h('td', { class: 'small' }, c.kind === 'fix' ? '' : l.signed ? lemma.toUpperCase() : lemma));
-    })));
+        h('td', { class: 'small num' }, c.fsrs.lapses || 0),
+        h('td', { class: 'small' }, c.kind === 'fix' ? '' : l.signed ? lemma.toUpperCase() : lemma));
+    })))
+    // Phones: rows. Line 1 the front, line 2 "kind · due"; the tick box has a 44 px target.
+    : h('div', { class: 'crows' }, shown.map((c) => h('div', { class: 'crow crow-m', tabindex: '0', onclick: () => open(c), onkeydown: (e) => e.key === 'Enter' && open(c) },
+      h('label', { class: 'tick-hit', onclick: (e) => e.stopPropagation() }, tick(c)),
+      h('div', { class: 'crow-txt' },
+        h('span', { class: 'crow-f' }, frontCell(c)),
+        h('span', { class: 'tiny muted ellipsis' }, `${KIND_NAME[c.kind] || c.kind} · ${dueText(c)}`)))));
 
   const listPane = h('section', { class: 'card pad stack cards-list' },
-    h('div', { class: 'row', style: { gap: '10px' } }, h('div', { class: 'grow' }, search), canStudy && h('a', { class: 'btn-outline', href: studyHref }, `Study these ${list.length.toLocaleString()} →`)),
-    h('div', { class: 'chips' },
+    wide ? h('div', { class: 'row', style: { gap: '10px' } }, h('div', { class: 'grow' }, search), canStudy && h('a', { class: 'btn-outline', href: studyHref }, `Study these ${list.length.toLocaleString()} →`)) : search,
+    h('div', { class: 'chips cfilters' },
       sel(kinds, f.kind, 'kind', 'Kind:'),
       sel([['', 'any'], ['due', 'due now'], ['new', 'new'], ['learning', 'learning'], ['review', 'in review']], ['due', 'new', 'learning', 'review'].includes(f.state) ? f.state : '', 'state', 'Due:'),
       sources.length > 0 && sel([['', 'anywhere'], ...sources.map((x) => [x.id, x.title])], f.src, 'src', 'From:'),
@@ -123,11 +134,13 @@ export function cardsView(app, { lang: id }, query) {
       toggle('Keep slipping', f.state === 'slipping', { state: 'slipping' }),
       toggle('Paused', f.state === 'paused', { state: 'paused' }),
       toggle('Mistakes', f.kind === 'fix', { kind: 'fix' })),
-    h('div', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', 'aria-label': 'Pick all shown', onchange: (e) => { shown.forEach((c) => (e.target.checked ? selected.add(c.id) : selected.delete(c.id))); table.querySelectorAll('tbody .tick').forEach((t) => (t.checked = e.target.checked)); drawBar(); } }), bar),
-    shown.length ? h('div', { class: 'ctable-wrap' }, table) : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
+    h('div', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', 'aria-label': 'Pick all shown', onchange: (e) => { shown.forEach((c) => (e.target.checked ? selected.add(c.id) : selected.delete(c.id))); table.querySelectorAll('.tick').forEach((t) => (t.checked = e.target.checked)); drawBar(); } }), bar),
+    legend,
+    shown.length ? (wide ? h('div', { class: 'ctable-wrap' }, table) : table) : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
     f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
     list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) }),
-    h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'));
+    h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'),
+    !wide && canStudy && h('a', { class: 'study-these glass', href: studyHref }, h('span', null, h('b', null, plural(list.length, 'card')), ' match'), h('b', null, 'Study these →')));
 
   return {
     el: screen({

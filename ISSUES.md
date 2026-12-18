@@ -897,7 +897,7 @@ review): nothing wider than its box.
   long phrase at 390, 1000 and 1440 px; no box may scroll sideways (`scrollWidth <= clientWidth`
   asserted in the check script).
 
-**C. Lists: words on two lines, cards as rows**
+**C. Lists: words on two lines, cards as rows** **Deployed 2026-12-18, sw v47.**
 - Word list (`words.js`), phone and desktop pane: each row is a stage dot, then the word on line 1
   and its meaning on line 2, each `white-space: nowrap; overflow: hidden; text-overflow:
   ellipsis`, with the rank (or "phrase") on the right. The fixed 96 / 130 px word column goes.
