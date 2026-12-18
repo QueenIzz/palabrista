@@ -1,7 +1,7 @@
 // The tools around the core: import, placement with Claude, the mistake bank, time & goals,
 // the notebook and the monthly time capsule.
 
-import { h, undoToast, fill, screen, langNav, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago } from '../ui.js';
+import { h, undoToast, fill, screen, langNav, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago, langEn } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold, tokenize } from '../../model/text.js';
@@ -102,7 +102,7 @@ export function importView(app, { lang: id }) {
         h('section', { class: 'card pad-s small muted stack s' },
           h('span', null, h('b', null, 'Anki: '), 'File → Export → “Notes in Plain Text”, then load the .txt here.'),
           h('span', null, h('b', null, 'Google Sheets / Quizlet: '), 'copy the two columns and paste, or export as CSV.'),
-          h('span', null, h('b', null, 'A messy list: '), 'ask Claude to turn it into “word – meaning” lines, then paste.'),
+          h('span', null, h('b', null, 'A messy list: '), 'ask your AI assistant to turn it into “word – meaning” lines, then paste.'),
           h('span', null, h('b', null, 'Frequency list: '), 'one word per line, most common first. Check the list’s license if you share it.')),
       ],
       foot: roseButton('Import', { onclick: run }),
@@ -119,7 +119,7 @@ export function placementView(app, { lang: id }) {
   // The chat with Claude is study time (5 minutes from the last touch: she's off in the Claude app).
   const clock = activeTimer(activeWithin(5 * 60_000), (s) => { q.logAutoTime(store, id, 'Study', s, { carry: timeCarry }); });
   const prompt = placementPrompt(l.code === 'es' ? 'Spanish' : l.name, l.signed);
-  const reply = textarea({ class: 'inp pl-reply', placeholder: 'When you’re done with Claude, paste its last reply here (the one with the JSON block).' });
+  const reply = textarea({ class: 'inp pl-reply', placeholder: 'When you’re done with your AI assistant, paste its last reply here (the one with the JSON block).' });
   const preview = h('div', { class: 'stack s' });
   const go = h('button', { class: 'btn-rose', disabled: true }, 'Set my levels');
   let parsed = null;
@@ -130,7 +130,7 @@ export function placementView(app, { lang: id }) {
     const has = parsed && Object.keys(parsed.levels).length > 0;
     go.disabled = !has;
     if (reply.value.trim() && !has) {
-      return fill(preview, h('p', { class: 'small lvl-hint' }, 'No levels found yet. Paste Claude’s whole last reply, with the ```json block at the end.'));
+      return fill(preview, h('p', { class: 'small lvl-hint' }, 'No levels found yet. Paste the assistant’s whole last reply, with the ```json block at the end.'));
     }
     fill(preview,
       h('div', { class: 'row between' }, h('h3', null, has ? 'What comes in' : 'Your levels now'), h('span', { class: 'small muted' }, has ? 'replaces what’s on Goals' : 'as on Goals')),
@@ -168,13 +168,18 @@ export function placementView(app, { lang: id }) {
   const step = (n, title, text) => h('div', { class: 'pl-step' }, h('span', { class: 'pl-n' }, n), h('div', { class: 'stack', style: { gap: '2px' } }, h('b', null, title), h('span', { class: 'small muted' }, text)));
   const last = l.placement;
   const talk = h('section', { class: 'card pad stack' },
-    h('div', { class: 'row between' }, h('h2', null, 'Talk it through with Claude'), h('span', { class: 'small muted' }, 'about 15 minutes')),
+    h('div', { class: 'row between' }, h('h2', null, 'Talk it through with your AI assistant'), h('span', { class: 'small muted' }, 'about 15 minutes')),
+    q.connectorUsed(store) && h('div', { class: 'ask-ai stack s' },
+      h('b', null, 'Or just ask your AI assistant'),
+      h('span', { class: 'small' }, `“Find my level in ${langEn(l)} for Palabrista”`),
+      h('span', { class: 'tiny muted' }, 'It talks it through with you and saves a level for each skill on Goals. Nothing to paste.'),
+      smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(`Find my level in ${langEn(l)} for Palabrista`)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') })),
     h('div', { class: 'pl-steps' },
-      step(1, 'Copy the prompt', 'Paste it into a new chat with Claude.'),
+      step(1, 'Copy the prompt', 'Paste it into a new chat with your AI assistant.'),
       step(2, 'Answer and take the tests', 'A few questions, then short rounds that get harder. One at a time.'),
       step(3, 'Paste its last reply here', 'Each skill gets its own level on Goals, and the next can-dos follow from it.')),
     h('div', { class: 'row wrap', style: { gap: '10px' } },
-      h('button', { class: 'btn-ghost ev-go', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into Claude.' : 'Copy failed.') }, 'Copy the prompt'),
+      h('button', { class: 'btn-ghost ev-go', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }, 'Copy the prompt'),
       h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗')),
     h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny' }, prompt)));
   const lastCard = last && h('section', { class: 'card pad stack s' },
@@ -188,7 +193,7 @@ export function placementView(app, { lang: id }) {
     el: screen({
       back: { href: `#/l/${id}/goals`, label: 'Goals' }, wide: true,
       body: [h('div', { class: 'page-top' },
-        h('div', null, h('p', { class: 'kicker' }, l.name, ' · a level for each skill, from a chat with Claude'), h('h1', { class: 'title' }, 'Find my level'))),
+        h('div', null, h('p', { class: 'kicker' }, l.name, ' · a level for each skill, from a chat with your AI assistant'), h('h1', { class: 'title' }, 'Find my level'))),
       h('div', { class: 'goals-grid' }, h('div', { class: 'g-main' }, talk, lastCard), h('div', { class: 'g-side' }, bring))],
       nav: langNav(id, 'goals'),
     }),

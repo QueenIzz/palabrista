@@ -380,6 +380,11 @@ export function withUndo(store, fn) {
   return () => { for (const [k, v] of before) v === undefined ? store.remove(k) : store.put(k, v); };
 }
 
+/** Her AI assistant has used the connector (filled a word, saved corrections or a level): the app can then ask her to just tell it. */
+export function connectorUsed(store) {
+  return store.list('word:').some((w) => w.filledAt) || store.list('mistake:').some((m) => m.via === 'connector') || store.list('lang:').some((l) => l.placement?.via === 'connector');
+}
+
 /** "This week" everywhere: Monday (local) to now. */
 export function weekStart(now = Date.now()) {
   const d0 = new Date(startOfDay(now));

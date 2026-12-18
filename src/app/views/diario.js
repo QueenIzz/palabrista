@@ -275,7 +275,8 @@ export function diarioView(app, { lang: id }, query = {}) {
         h('span', { class: 'small muted' }, h('b', null, wordCount(viewing.text)), ` ${wordsWord(l)}`, viewing.writeMs ? [' · ', h('b', null, Math.round(viewing.writeMs / 60000)), ' min'] : '', ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
         h('div', { class: 'row', style: { gap: '8px' } },
           h('button', { class: 'btn-link small', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Entry deleted.', store, () => store.remove(`entry:${viewing.id}`)); app.go(`#/l/${id}/diario`); } }, 'Delete'),
-          h('button', { class: 'btn-soft', onclick: () => correctSheet(app, l, viewing) }, 'Ask for corrections'))));
+          h('button', { class: 'btn-soft', onclick: () => correctSheet(app, l, viewing) }, 'Ask for corrections'))),
+      entryCorrections(app, l, viewing));
   } else {
     const w = writer(app, l, { entry: current, use: tryList });
     stop = w.stop;
@@ -410,7 +411,8 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
           h('div', { class: 'row wrap' },
             smallButton('Ask for corrections', { onclick: () => correctSheet(app, l, old) }),
             smallButton('Edit', { class: 'btn-small plain', onclick: () => editEntry(app, id, old.id) }),
-            h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => { undoToast('Entry deleted.', store, () => store.remove(`entry:${old.id}`)); app.go(`#/l/${id}/diario`); } }, 'Delete'))) }),
+            h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => { undoToast('Entry deleted.', store, () => store.remove(`entry:${old.id}`)); app.go(`#/l/${id}/diario`); } }, 'Delete')),
+          entryCorrections(app, l, old)) }),
     };
   }
 
@@ -453,8 +455,27 @@ export function editEntry(app, id, eid) {
   app.rerender();
 }
 
-/** A correction prompt for Claude; the reply's fixes go to the mistake bank. */
+/** The corrections saved for an entry (pasted, or from the AI assistant through the connector). */
+function entryCorrections(app, l, entry) {
+  const list = mistakesOf(app.store, l.id).filter((m) => m.entryId === entry.id);
+  if (!list.length) return null;
+  return h('div', { class: 'dfixes stack s' },
+    h('h3', null, `Corrections · ${list.length}`),
+    list.map((m) => h('div', { class: 'dfix' },
+      h('span', null, h('s', null, m.wrong), ' → ', h('b', null, m.right)),
+      m.why && h('span', { class: 'small muted' }, m.why))),
+    h('span', { class: 'tiny muted' }, 'Each one is a Mistake card on its word.'));
+}
+
+/** Corrections: just ask the AI assistant when the connector is set up; otherwise copy a prompt and paste the reply. */
 function correctSheet(app, l, entry) {
+  const isToday = new Date(entry.createdAt).toDateString() === new Date().toDateString();
+  const phrase = `Correct my ${isToday ? 'diario from today' : `diario from ${new Date(entry.createdAt).toLocaleDateString('en', { month: 'long', day: 'numeric' })}`} in Palabrista`;
+  const viaConnector = q.connectorUsed(app.store) && h('div', { class: 'ask-ai stack s' },
+    h('b', null, 'Ask your AI assistant'),
+    h('span', { class: 'small' }, '“', phrase, '”'),
+    h('span', { class: 'tiny muted' }, 'It reads the entry, shows you a rewrite and saves each mistake here, with a card. They show up at the next sync.'),
+    smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(phrase)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }));
   const prompt = [
     `Please correct this ${l.code === 'es' ? 'Spanish' : l.name} diary entry I wrote. First rewrite it the way a native speaker would say it, keeping my meaning and my level.`,
     "I don't have a Spanish keyboard, so ignore missing or wrong accents and ñ (write them correctly in your rewrite, but don't list them as mistakes).",
@@ -463,10 +484,12 @@ function correctSheet(app, l, entry) {
     '',
     entry.text,
   ].join('\n');
-  const reply = textarea({ placeholder: "Paste Claude's reply", style: { minHeight: '140px' } });
+  const reply = textarea({ placeholder: "Paste your AI assistant's reply", style: { minHeight: '140px' } });
   const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' }, h('h2', null, 'Corrections from Claude'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into Claude, then paste the reply here. Each mistake goes on its word, with a card to practice the fix.'),
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Corrections from your AI assistant'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    viaConnector,
+    viaConnector && h('p', { class: 'small', style: { margin: '6px 0 0', fontWeight: 700 } }, 'Or by copy and paste'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into your AI assistant, then paste the reply here. Each mistake goes on its word, with a card to practice the fix.'),
     smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied.' : 'Copy failed.') }),
     reply,
     roseButton('Add to my mistakes', {

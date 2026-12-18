@@ -1280,3 +1280,11 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .plan-act { flex: none; align-self: center; font-size: 14px; font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; padding: 10px 4px; }
 .src-timer { gap: 10px; align-items: center; flex-wrap: wrap; }
 .src-clock { font-variant-numeric: tabular-nums; }
+
+/* Ask the AI assistant (connector set up), and an entry's saved corrections. */
+.ask-ai { padding: 14px 16px; border-radius: 14px; background: var(--sky3); }
+.ask-ai .btn-small { align-self: flex-start; }
+.dfixes { border-top: 1px solid rgba(36, 50, 58, .1); padding-top: 14px; }
+.dfixes h3 { margin: 0; }
+.dfix { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.dfix s { color: var(--muted); }

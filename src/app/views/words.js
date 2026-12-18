@@ -329,12 +329,12 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
   for (let i = 0; i < SHOW; i++) addRow();
   showCount();
 
-  const reply = textarea({ placeholder: "Or paste Claude's reply", style: { minHeight: '70px' } });
+  const reply = textarea({ placeholder: "Or paste your AI assistant's reply", style: { minHeight: '70px' } });
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
     countEl,
     listEl,
-    h('div', { class: 'row wrap' }, smallButton('Copy a prompt for Claude', { onclick: async () => toast((await copyText(meaningsPrompt(active().map((r) => ({ text: r.w, lemma: r.w })), l.name))) ? 'Copied.' : 'Copy failed.') })),
+    h('div', { class: 'row wrap' }, smallButton('Copy a prompt for your AI assistant', { onclick: async () => toast((await copyText(meaningsPrompt(active().map((r) => ({ text: r.w, lemma: r.w })), l.name))) ? 'Copied.' : 'Copy failed.') })),
     reply,
     roseButton('Make cards', {
       onclick: () => {
@@ -494,7 +494,7 @@ function claudeCard(l, w, save) {
   if (!ex.length && !w.grammar && !w.image) return null;
   const pic = w.image;
   return h('section', { class: 'card pad stack' },
-    h('div', { class: 'row between' }, h('h2', null, 'Examples'), h('span', { class: 'tiny muted' }, 'by Claude')),
+    h('div', { class: 'row between' }, h('h2', null, 'Examples'), h('span', { class: 'tiny muted' }, 'by your AI assistant')),
     ex.map((e) => h('div', { class: 'ctx' },
       h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, marked(e.sentence, e.span)), speakButton(e.sentence, l, 'Hear the sentence')),
       e.en && h('span', { class: 'small muted' }, e.en))),

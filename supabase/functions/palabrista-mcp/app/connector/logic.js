@@ -1,5 +1,6 @@
-// The Claude connector's tools (supabase/functions/palabrista-mcp): Claude reads her words, fills
-// in example sentences, grammar notes and pictures, and fixes words filed under the wrong base word.
+// The AI assistant connector's tools (supabase/functions/palabrista-mcp): the assistant reads her
+// words, fills in example sentences, grammar notes and pictures, fixes words filed under the wrong
+// base word, corrects her diario into Mistake cards, and saves her level from Find my level.
 // DOM-free, so the tests run it against a fake database.
 //
 // `db` is what the function gives it (index.ts recordsDb):
@@ -15,13 +16,17 @@
 //   image:    { url, thumb, credit, page }  nouns only; shown instead of English on Recall cards
 //   filledAt: when Claude last filled it
 
-import { fold } from '../model/text.js';
+import { fold, tokenize } from '../model/text.js';
+import { newSchedule } from '../model/fsrs.js';
+import { newId } from '../data/keys.js';
 
 export class ToolError extends Error {}
 
 const WORD_KINDS = new Set(['recognize', 'produce', 'sign-recognize', 'sign-produce']);
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const nowIso = (after) => new Date(Math.max(Date.now(), after ? Date.parse(after) + 1 : 0)).toISOString();
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const SKILLS = ['listening', 'reading', 'speaking', 'writing'];
 const str = (x, max = 2000) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
 
 export const INSTRUCTIONS = `Palabrista is one person's language-learning app (Spanish and ASL so far). These tools read and change her real words.
@@ -39,7 +44,16 @@ Filling words (fill_words), the main job:
 
 Fixing words (refile_word): when a word is filed under an inflected form or a misspelling (e.g. "tienes" instead of "tener", "esta" for "estar"), move it to the right base word. Its cards and saved sentences move along, duplicate cards are merged, and the form is remembered so it files right next time. Say what you moved and why. Ask her before refiling anything you are unsure about (e.g. "esta" the demonstrative vs "está" from estar).
 
-Manners: after a batch, say in a line or two what you filled or fixed. Never delete her words, cards or notes.`;
+Correcting her diario (get_diario, then save_corrections), when she asks you to "correct today's diario" or similar:
+- get_diario gives the entry (today's or the latest by default; pass entry_id for another one from "recent").
+- First show her a rewrite the way a native speaker would say it, keeping her meaning and level.
+- She has no Spanish keyboard: never count missing or wrong accents or ñ as mistakes (but write them correctly yourself).
+- Save each real mistake (not style choices) with save_corrections: wrong (what she wrote), right (the fix), why (the rule in one short English sentence), and word: the base word it is about (e.g. "estar" for soy→estoy aburrida). Each becomes a Mistake card on that word.
+- Then tell her in a line how many you saved; they show in the app at its next sync.
+
+Finding her level (save_level), when she asks you to place her or "find my level": talk with her in the language about everyday things, a few turns, harder as it goes; ask what she can read, watch and say. Then save one CEFR level (A1-C2) per skill she showed (listening, reading, speaking, writing), a two-line summary, and the next thing to work on. Say what you saved.
+
+Manners: after a batch, say in a line or two what you filled or fixed. Never delete her words, cards, notes or diario.`
 
 const TOOLS = [
   {
@@ -112,6 +126,64 @@ const TOOLS = [
       required: ['lang', 'from', 'to'],
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'get_diario',
+    title: 'Read a diario entry',
+    description: 'One diario entry: its text, the prompt she wrote to, the words she is learning that it uses, and corrections already saved. Defaults to the latest entry. Also lists her recent entries (entry_id, date, first words).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string', description: 'Language id from get_overview, e.g. "es".' },
+        entry_id: { type: 'string', description: 'An entry from "recent". Leave out for the latest.' },
+        date: { type: 'string', description: 'Or a day, YYYY-MM-DD: the latest entry written that day.' },
+      },
+      required: ['lang'],
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'save_corrections',
+    title: 'Save diario corrections',
+    description: 'Save the real mistakes in a diario entry. Each becomes a Mistake on its word, with a card to practise the fix. A mistake already saved for the entry (same wrong and right) is skipped.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string' },
+        entry_id: { type: 'string', description: 'From get_diario.' },
+        mistakes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              wrong: { type: 'string', description: 'What she wrote.' },
+              right: { type: 'string', description: 'The fix.' },
+              why: { type: 'string', description: 'The rule, one short English sentence.' },
+              word: { type: 'string', description: 'The base word the mistake is about, e.g. "estar".' },
+            },
+            required: ['wrong', 'right'],
+          },
+        },
+      },
+      required: ['lang', 'entry_id', 'mistakes'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'save_level',
+    title: 'Save her level',
+    description: 'Save her CEFR level per skill (A1-C2) after a placement chat, with a short summary and the next thing to work on. Skills left out keep their level.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string' },
+        levels: { type: 'object', properties: Object.fromEntries(SKILLS.map((k) => [k, { type: 'string', enum: LEVELS }])) },
+        summary: { type: 'string', description: 'Two lines: where she is.' },
+        next: { type: 'string', description: 'The next thing to work on.' },
+      },
+      required: ['lang', 'levels'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
@@ -363,6 +435,75 @@ async function findImages(args, fetchFn) {
   };
 }
 
+/* ── diario and level ───────────────────────────────────────────────────────────────────── */
+
+const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+async function getDiario(db, args) {
+  const lang = str(args.lang, 20);
+  await loadLang(db, lang);
+  const entries = (await db.list('entry:')).map((r) => r.value).filter((e) => e && e.lang === lang && str(e.text, 1)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (!entries.length) throw new ToolError('She has no diario entries in this language yet.');
+  let e = entries[0];
+  if (args.entry_id) e = entries.find((x) => x.id === str(args.entry_id, 80)) || null;
+  else if (args.date) e = entries.find((x) => day(x.createdAt || 0) === str(args.date, 10)) || null;
+  if (!e) throw new ToolError('No entry like that. "recent" in get_diario lists them.');
+  const { words, cardsBy } = await wordData(db, lang);
+  const learning = new Map(words.filter((r) => r.value && cardsBy.has(r.key) && !r.value.knownAt).map((r) => [fold(r.value.lemma), r.value.lemma]));
+  const used = [...new Set(tokenize(e.text).map((t) => fold(t.text)))].filter((t) => learning.has(t)).map((t) => learning.get(t));
+  const saved = (await db.list('mistake:')).map((r) => r.value).filter((m) => m && m.entryId === e.id);
+  return {
+    entry_id: e.id,
+    written: day(e.createdAt || 0),
+    prompt: e.prompt || '',
+    text: e.text,
+    learning_words_used: used,
+    corrections_saved: saved.map((m) => ({ wrong: m.wrong, right: m.right, why: m.why || '' })),
+    recent: entries.slice(0, 10).map((x) => ({ entry_id: x.id, date: day(x.createdAt || 0), start: x.text.slice(0, 60) })),
+  };
+}
+
+async function saveCorrections(db, args) {
+  const lang = str(args.lang, 20);
+  await loadLang(db, lang);
+  const entryId = str(args.entry_id, 80);
+  const entry = await db.get(`entry:${entryId}`);
+  if (!entry?.value || entry.deleted || entry.value.lang !== lang) throw new ToolError('No diario entry with that entry_id. Use get_diario first.');
+  const list = Array.isArray(args.mistakes) ? args.mistakes : [];
+  if (!list.length) throw new ToolError('mistakes is empty: pass each real mistake as { wrong, right, why, word }.');
+  const have = new Set((await db.list('mistake:')).map((r) => r.value).filter((m) => m && m.entryId === entryId).map((m) => `${fold(m.wrong)}|${fold(m.right)}`));
+  const now = Date.now();
+  let saved = 0, skipped = 0;
+  for (const m of list.slice(0, 40)) {
+    const wrong = str(m?.wrong, 300), right = str(m?.right, 300);
+    if (!wrong || !right || have.has(`${fold(wrong)}|${fold(right)}`)) { skipped++; continue; }
+    have.add(`${fold(wrong)}|${fold(right)}`);
+    const id = newId(now + saved);
+    const lemma = str(m?.word, 60) ? fold(str(m.word, 60)) : undefined;
+    await update(db, `mistake:${id}`, () => ({ id, lang, wrong, right, why: str(m?.why, 300), ...(lemma ? { lemma } : {}), where: 'Diario', entryId, via: 'connector', carded: true, createdAt: now }));
+    const cid = `fix-${id}`;
+    await update(db, `card:${cid}`, (c) => c || { id: cid, lang, kind: 'fix', wordKey: lemma ? `word:${lang}:${lemma}` : null, captureId: null, mistakeId: id, fsrs: newSchedule(now), suspended: false, createdAt: now });
+    saved++;
+  }
+  await update(db, `entry:${entryId}`, (e) => e && { ...e, correctedAt: now });
+  return { saved, skipped, note: saved ? 'They show in the app, on each word and as Mistake cards, at its next sync.' : 'Nothing new to save.' };
+}
+
+async function saveLevel(db, args) {
+  const lang = str(args.lang, 20);
+  await loadLang(db, lang);
+  const levels = {};
+  for (const k of SKILLS) {
+    const v = str(args.levels?.[k], 2).toUpperCase();
+    if (v && !LEVELS.includes(v)) throw new ToolError(`${k}: "${args.levels[k]}" is not a level. Use one of ${LEVELS.join(', ')}.`);
+    if (v) levels[k] = v;
+  }
+  if (!Object.keys(levels).length) throw new ToolError('levels is empty: give at least one of listening, reading, speaking, writing.');
+  const now = Date.now();
+  const next = await update(db, `lang:${lang}`, (l) => ({ ...l, levels: { ...(l?.levels || {}), ...levels }, placement: { summary: str(args.summary, 600), next: str(args.next, 300) ? [str(args.next, 300)] : [], at: now, via: 'connector' } }));
+  return { levels: next.levels, note: 'Saved; it shows on Goals at the next sync.' };
+}
+
 /* ── MCP plumbing ─────────────────────────────────────────────────────────────────────────── */
 
 export async function callTool(db, name, args = {}, { fetchFn = globalThis.fetch } = {}) {
@@ -372,6 +513,9 @@ export async function callTool(db, name, args = {}, { fetchFn = globalThis.fetch
     case 'fill_words': return fillWords(db, args);
     case 'find_images': return findImages(args, fetchFn);
     case 'refile_word': return refileWord(db, args);
+    case 'get_diario': return getDiario(db, args);
+    case 'save_corrections': return saveCorrections(db, args);
+    case 'save_level': return saveLevel(db, args);
     default: throw new ToolError(`No tool "${name}".`);
   }
 }

@@ -506,7 +506,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   const suggest = () => (toks.filter((t) => t.start >= a && t.end <= b).length === 1 ? lem(tapped()) : fold(tapped()));
   const lemma = input({ value: suggest(), 'aria-label': 'Saved under' });
   const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
-  const meaning = input({ value: word()?.meaning || '', placeholder: 'optional, add it later or ask Claude in a batch' });
+  const meaning = input({ value: word()?.meaning || '', placeholder: 'optional, add it later or ask your AI assistant in a batch' });
   const make = lastMake(l.signed);
   const hasTime = seg.t != null && !!src.youtubeId;
   if (!hasTime) make.listen = false;
@@ -641,7 +641,7 @@ export function inboxView(app, { lang: id }) {
         h('div', { class: 'card pad-s stack s' },
           h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make, () => rememberMake(l.signed, make))),
           needMeaning.length > 0 && h('div', { class: 'row wrap' },
-            smallButton(`Ask Claude for ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) }))),
+            smallButton(`Ask your AI assistant for ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) }))),
         h('div', { class: 'stack' }, items.map(row)),
       ] : h('div', { class: 'card pad empty-note muted stack s' },
         h('span', null, 'Nothing to sort. Quick captures, and words from your phone or the browser, land here.'),
@@ -663,17 +663,17 @@ export function inboxView(app, { lang: id }) {
 /** Copy a meanings prompt for Claude, then read the pasted reply back into the captures. */
 export function claudeMeanings(app, l, caps) {
   const prompt = meaningsPrompt(caps, l.code === 'es' ? 'Spanish' : l.name);
-  const reply = textarea({ placeholder: "Paste Claude's reply here", style: { minHeight: '140px' } });
+  const reply = textarea({ placeholder: "Paste your AI assistant's reply here", style: { minHeight: '140px' } });
   const out = h('p', { class: 'small', style: { margin: 0 } });
   const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' }, h('h2', null, 'Meanings from Claude'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    h('p', { class: 'small muted', style: { margin: 0 } }, `1. Copy the prompt (${plural(caps.length, 'word')}, each with its sentence). 2. Paste it into Claude. 3. Paste the reply below.`),
-    smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into Claude.' : 'Copy failed.') }),
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Meanings from your AI assistant'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    h('p', { class: 'small muted', style: { margin: 0 } }, `1. Copy the prompt (${plural(caps.length, 'word')}, each with its sentence). 2. Paste it into your AI assistant. 3. Paste the reply below.`),
+    smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }),
     reply, out,
     roseButton('Fill them in', {
       onclick: () => {
         const got = parseMeanings(reply.value, caps.length);
-        if (!got.length) return (out.textContent = "Couldn't find the meanings in that. Paste Claude's whole reply.");
+        if (!got.length) return (out.textContent = "Couldn't find the meanings in that. Paste the assistant's whole reply.");
         for (const g of got) {
           const c = caps[g.index];
           app.store.update(`capture:${c.id}`, (x) => x && { ...x, meaning: g.meaning, lemma: g.lemma ? fold(g.lemma) : x.lemma, note: [x.note, g.note].filter(Boolean).join(' · ') });
@@ -683,5 +683,5 @@ export function claudeMeanings(app, l, caps) {
         s.close();
         toast(`Filled ${plural(got.length, 'meaning')}.`);
       },
-    })), { label: 'Meanings from Claude' });
+    })), { label: 'Meanings from your AI assistant' });
 }

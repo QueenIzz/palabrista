@@ -93,3 +93,37 @@ test('handleRpc speaks MCP and turns tool errors into isError results', async ()
   assert.equal(bad.result.isError, true);
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, call), null);
 });
+
+test('get_diario + save_corrections: mistakes land on their words with cards, once', async () => {
+  const db = fakeDb({ ...seed(),
+    'entry:e1': { id: 'e1', lang: 'es', prompt: 'Cuenta tu día', text: 'Hoy tienes un perro. Soy aburrida.', createdAt: Date.UTC(2026, 11, 17, 18) },
+    'entry:e2': { id: 'e2', lang: 'es', text: 'Ayer fue bien.', createdAt: Date.UTC(2026, 11, 16, 18) } });
+  const d = await callTool(db, 'get_diario', { lang: 'es' });
+  assert.equal(d.entry_id, 'e1');
+  assert.deepEqual(d.learning_words_used.sort(), ['perro', 'tienes']);
+  assert.equal(d.recent.length, 2);
+  assert.equal((await callTool(db, 'get_diario', { lang: 'es', date: '2026-12-16' })).entry_id, 'e2');
+
+  const fix = { wrong: 'Soy aburrida', right: 'Estoy aburrida', why: 'estar for how you feel now', word: 'Estar' };
+  const r = await callTool(db, 'save_corrections', { lang: 'es', entry_id: 'e1', mistakes: [fix, { wrong: '', right: 'x' }] });
+  assert.deepEqual([r.saved, r.skipped], [1, 1]);
+  const m = [...db.rows.values()].find((x) => x.key.startsWith('mistake:')).value;
+  assert.equal(m.lemma, 'estar');
+  assert.equal(m.entryId, 'e1');
+  const card = db.rows.get(`card:fix-${m.id}`).value;
+  assert.equal(card.kind, 'fix');
+  assert.equal(card.wordKey, 'word:es:estar');
+  assert.equal(card.fsrs.state, 'new');
+  assert.ok(db.rows.get('entry:e1').value.correctedAt);
+  assert.equal((await callTool(db, 'save_corrections', { lang: 'es', entry_id: 'e1', mistakes: [fix] })).saved, 0, 'the same fix twice is skipped');
+  assert.equal((await callTool(db, 'get_diario', { lang: 'es' })).corrections_saved.length, 1);
+  await assert.rejects(callTool(db, 'save_corrections', { lang: 'es', entry_id: 'nope', mistakes: [fix] }), /get_diario/);
+});
+
+test('save_level: keeps skills left out, refuses a made-up level', async () => {
+  const db = fakeDb({ ...seed(), 'lang:es': { id: 'es', name: 'Spanish', code: 'es', levels: { writing: 'B1' } } });
+  const r = await callTool(db, 'save_level', { lang: 'es', levels: { listening: 'b2', speaking: 'B1' }, summary: 'Understands most TV.', next: 'Past tenses when speaking' });
+  assert.deepEqual(r.levels, { writing: 'B1', listening: 'B2', speaking: 'B1' });
+  assert.deepEqual(db.rows.get('lang:es').value.placement.next, ['Past tenses when speaking']);
+  await assert.rejects(callTool(db, 'save_level', { lang: 'es', levels: { reading: 'B5' } }), /not a level/);
+});

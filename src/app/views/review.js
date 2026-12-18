@@ -170,7 +170,7 @@ export function reviewView(app, params, query) {
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
       if (card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
-      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by Claude' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by your AI assistant' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix' && card.kind !== 'conj') answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 

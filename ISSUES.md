@@ -525,7 +525,7 @@ is step 3, the frequency-list source.
   channels, podcasts and books per language, tagged by level and topic, filtered by her goals
   and level; one tap adds it to the Library. Optionally the AI assistant connector suggests more.
   Linked from the ? tips page. Fits step 6 (Library).
-- [ ] Connector naming: call it an "AI assistant connector" (any MCP client), not "Claude
+- [x] Connector naming: call it an "AI assistant connector" (any MCP client), not "Claude
   connector": Settings section, the ? guide tips, the tool instructions' wording. The server
   already speaks plain MCP; only labels and docs change. Settings and the ? tips are renamed (deployed
   2026-12-16); the tool instructions inside the connector still wait for a connector deploy. (more, from the audit)
@@ -1047,6 +1047,9 @@ now also says "Saved · n palabras".
   - the language "Goal" field example becomes "Watch Valeria without subtitles".
 
 **K. Your AI assistant does the copy-and-paste jobs** (needs a connector deploy: ask her first)
+**Deployed 2026-12-18 (she said yes): connector live, app sw v58.** "Set up" means the connector has
+been used (a filled word, or corrections or a level saved through it). Corrections saved for an
+entry now show under it. "Open Claude ↗" on Find my level stays (it opens claude.ai).
 - New connector tools in `src/connector/logic.js` (+ tests in `test/connector.test.mjs`):
   - `get_diario` (an entry by date, default today; text, prompt, words she's learning that it
     used);
