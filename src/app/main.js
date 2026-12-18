@@ -119,6 +119,18 @@ async function boot() {
   }
 }
 
+// The + on a deep page's tab bar (Settings, a word, a video…): the same Add sheet as the tabs.
+document.addEventListener('palabrista:add', (e) => {
+  const l = store.get(`lang:${e.detail}`);
+  if (l) import('./views/add.js').then((m) => m.addSheet(app, l));
+});
+
+// The on-screen keyboard: hide the phone tab bar so the field and the buttons under it stay visible.
+if (window.visualViewport) {
+  const kb = () => document.body.classList.toggle('kb-open', innerHeight - visualViewport.height > 150);
+  visualViewport.addEventListener('resize', kb);
+}
+
 // The ? guide: the header button, the ? key, and once by itself on her first visit.
 document.addEventListener('palabrista:help', () => openHelp());
 const firstHelp = () => {

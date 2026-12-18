@@ -405,7 +405,7 @@ export function sourceView(app, { lang: id, source: sid }) {
       wide: true,
       back: { href: `#/l/${id}/library`, label: 'Library' },
       tag: src.title,
-      right: h('a', { class: 'round glass', href: `#/l/${id}/library/edit/${sid}`, 'aria-label': 'Edit' }, '⋯'),
+      right: h('a', { class: 'pill-btn glass', href: `#/l/${id}/library/edit/${sid}` }, 'Edit'),
       body: layout,
     }),
     update() {

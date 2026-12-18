@@ -170,6 +170,7 @@ export function goalsView(app, { lang: id }) {
       h('option', { value: '' }, 'Not sure'), LEVELS.map((lv) => h('option', { value: lv, selected: levels[skill] === lv || null }, `${lv} · ${LEVEL_INFO[lv].name}`))));
   const levelCard = h('section', { class: 'card pad stack g-level' },
     h('div', { class: 'row between' }, h('h2', null, 'Your level'), h('span', { class: 'small muted' }, 'tap a level to change it')),
+    h('button', { class: 'btn-link small phone-only', style: { alignSelf: 'flex-start' }, onclick: () => levelsSheet() }, 'What A1–C2 mean →'),
     prog.every((p) => !levels[p.skill]) && h('p', { class: 'small lvl-hint' }, 'Not set yet, so everything starts at A1. Tap ', h('b', null, 'Set'), ' beside each skill, or ', h('a', { href: `#/l/${id}/placement`, style: { fontWeight: 800 } }, 'find your level'), '.'),
     h('div', { class: 'lvl-rows' }, prog.map((p) => h('div', { class: 'lvl-row' },
       h('b', null, SKILLS[p.skill]), levelSel(p.skill, p.level),

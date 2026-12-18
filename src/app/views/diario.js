@@ -432,7 +432,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
   return {
     el: h('div', { class: 'screen dwrite' }, h('main', { class: 'col' }, top,
       h('section', { class: 'card dpage stack' },
-        h('div', { class: 'row between', style: { alignItems: 'flex-start', gap: '10px' } }, w.promptEl, h('button', { class: 'round-s', 'aria-label': 'Another prompt', title: 'Another prompt', onclick: w.another }, '↻')),
+        h('div', { class: 'row between', style: { alignItems: 'flex-start', gap: '10px' } }, w.promptEl, h('button', { class: 'pill-btn', style: { flex: 'none' }, onclick: w.another }, '↻ Another')),
         w.field,
         h('span', { class: 'tiny muted' }, w.status)),
       tray)),

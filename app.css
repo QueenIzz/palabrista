@@ -634,7 +634,7 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .review-top .progress { height: 10px; }
 .rcount { font-size: 16px; white-space: nowrap; }
 .rtag { flex: none; }
-.rtoggle { width: 40px; height: 40px; font-size: 17px; flex: none; }
+.rtoggle { height: 44px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 650; flex: none; cursor: pointer; }
 .rtoggle.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .rcard { border-radius: 40px; }
 .rprompt { justify-content: center; }
@@ -1161,4 +1161,53 @@ textarea.dtext { overflow: hidden; height: auto; }
   .cfilters > * { flex: none; }
   .cards-list { padding-bottom: 76px; }
   .study-these { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 999px; background: rgba(255, 255, 255, .92); box-shadow: var(--shadow-glass); text-decoration: none; color: var(--ink); max-width: 536px; margin: 0 auto; }
+}
+
+/* The on-screen keyboard is up: the tab bar steps aside. */
+body.kb-open .navbar, body.kb-open .study-these { display: none; }
+
+/* Review on a phone: the tab bar sits under the card, the answer panel above it. */
+@media (max-width: 899px) {
+  .review-screen.has-nav { padding-bottom: calc(96px + var(--kb, 0px)); }
+  .review-screen.has-nav .rcard { min-height: calc(100dvh - 200px - var(--kb, 0px)); }
+  body.kb-open .review-screen.has-nav { padding-bottom: calc(24px + var(--kb, 0px)); }
+  .rtoggle { padding: 0 12px; }
+}
+@media (max-width: 899px) {
+  .screen.has-nav .dwrite .dtray { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px + var(--kb, 0px)); }
+  body.kb-open .screen.has-nav .dwrite .dtray { bottom: calc(8px + var(--kb, 0px)); }
+}
+
+/* Study's tabs: the row scrolls with a fade at the edge, and the open tab is plainly marked. */
+@media (max-width: 899px) {
+  .subtabs { margin: 0 -22px; padding: 2px 22px 4px; mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 28px), transparent); }
+}
+.subtab.on { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), var(--shadow-chip); }
+.ptile > .small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Phones: a sky-coloured fade behind the tab bar (taller behind a pinned Start / Study bar), so
+   nothing peeks through between the bars. */
+@media (max-width: 899px) {
+  .screen.has-nav::after { content: ''; position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; height: calc(max(16px, env(safe-area-inset-bottom)) + 66px); background: linear-gradient(180deg, rgba(230, 242, 245, 0), #E6F2F5 14px); pointer-events: none; }
+  body.kb-open .screen.has-nav::after { display: none; }
+}
+
+/* 44 px targets on touch: the ✕ on saved mixes, the diario's month arrows and ↻, the speaker, tick boxes. */
+@media (hover: none) {
+  .speak::after, .round-s::after { content: ''; position: absolute; inset: -6px; }
+  .ptile-x::after { content: ''; position: absolute; inset: -11px; }
+  .speak, .round-s { position: relative; }
+  .round-s { width: 38px; height: 38px; }
+  .tick { width: 22px; height: 22px; }
+}
+@media (min-width: 900px) { .phone-only { display: none !important; } }
+
+/* Contrast: the "… holding" lines on the stage tiles at full strength; grey hints sitting on the sky
+   (not on a white card) one step darker. */
+.stile.past .tiny, .stile.now .tiny { opacity: 1; }
+.col > .muted, .col > p.small, .kicker, .crumbs, .page-top .muted, .col > .toprow .muted { color: #4A5A60; }
+
+/* The pinned Start / Study these bar sits right on top of the tab bar (no gap for the page to show through). */
+@media (max-width: 899px) {
+  .build .start-bar, .study-these { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px) !important; background: #fff !important; }
 }

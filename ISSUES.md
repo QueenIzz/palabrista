@@ -928,7 +928,8 @@ review): nothing wider than its box.
   - the Continue card shows "18:40 of 42:00";
   - long titles clamp to 2 lines in Today's plan and Quick study.
 
-**E. Phone navigation and touch**
+**E. Phone navigation and touch** **Deployed 2026-12-18, sw v48.** Review's ⌨ and ↶ became "⌨ Type" and "↶ Undo";
+the diario's ↻ became "↻ Another"; a sky fade sits behind the tab bar on every phone page.
 - The tab bar on every phone page (Settings, a word, a video, Inbox, Common words, Find my
   level, Import, Time, Goals, Review, Diario writing), with no tab lit when the page isn't one of
   the five. The small back link stays at the top. Pages get bottom padding for the bar.

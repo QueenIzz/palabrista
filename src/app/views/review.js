@@ -2,7 +2,7 @@
 // or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
 
-import { h, fitText, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
+import { h, fitText, deepNav, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold } from '../../model/text.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
@@ -223,7 +223,7 @@ export function reviewView(app, params, query) {
 
     const remaining = queueNow().length;
     const all = Math.max(total0, done + remaining);
-    root.replaceChildren(h('div', { class: 'screen review-screen' },
+    root.replaceChildren(h('div', { class: 'screen review-screen has-nav' },
       h('main', { class: 'col' },
         h('div', { class: 'row review-top', style: { gap: '12px' } },
           h('a', { class: 'round glass', href: back, 'aria-label': 'End review' }, icon('close', 18)),
@@ -231,9 +231,10 @@ export function reviewView(app, params, query) {
           h('b', { class: 'rcount' }, `${done} / ${all}`),
           !langId && h('span', { class: 'tag glass rtag' }, cl.name),
           practice && h('span', { class: 'tag glass rtag', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice')),
-          h('button', { class: `round glass rtoggle${typing() ? ' on' : ''}`, 'aria-pressed': String(typing()), 'aria-label': 'Type answers', title: typing() ? 'Typing on: Recall, Fill-in and Conjugation cards ask you to type' : 'Type your answers on Recall, Fill-in and Conjugation cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, '⌨'),
-          undo && h('button', { class: 'round glass rtoggle', 'aria-label': 'Undo', title: 'Undo the last answer', onclick: undoLast }, '↶')),
-        face)));
+          h('button', { class: `pill-btn glass rtoggle${typing() ? ' on' : ''}`, 'aria-pressed': String(typing()), 'aria-label': 'Type answers', title: typing() ? 'Typing on: Recall, Fill-in and Conjugation cards ask you to type' : 'Type your answers on Recall, Fill-in and Conjugation cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, h('span', { 'aria-hidden': 'true' }, '⌨'), ' Type'),
+          undo && h('button', { class: 'pill-btn glass rtoggle', title: 'Undo the last answer', onclick: undoLast }, h('span', { 'aria-hidden': 'true' }, '↶'), ' Undo')),
+        face),
+      deepNav(langId || undefined)));
   }
 
   function undoLast() {

@@ -160,15 +160,30 @@ function headerFor() {
 }
 
 /** The screen frame: sky, a top row (back chip, a title tag, an optional right button), content. */
+/** The language the current page is about: the hash, a ?lang=, or the last one she used. */
+export function currentLang() {
+  const id = location.hash.match(/^#\/l\/([^/?]+)/)?.[1] || new URLSearchParams(location.hash.split('?')[1] || '').get('lang') || localStorage.getItem('palabrista.lastLang');
+  return id && APP?.store.get(`lang:${id}`) ? id : null;
+}
+
+/** The phone tab bar for a page that isn't one of the five tabs: no tab lit, + still adds. */
+export function deepNav(langId = currentLang()) {
+  if (!langId) return null;
+  const bar = langNav(langId, null, () => document.dispatchEvent(new CustomEvent('palabrista:add', { detail: langId })));
+  bar.classList.add('deep');
+  return bar;
+}
+
 export function screen({ back, tag, right, title, kicker, body, foot, nav, wide }) {
   const header = nav ? nav._header : headerFor();
+  const bar = nav || deepNav();
   // The header already names the language, and a tab page needs no way back: deep pages get a
   // quiet breadcrumb ("← Words › Valeria") instead of a second row of chips.
   const langName = header && APP?.store.get(`lang:${location.hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang')}`)?.name;
   const crumbBack = !nav && back;
   const crumbTag = !nav && tag && tag !== langName && tag;
   const oldRow = !header && (back || tag);
-  return h('div', { class: `screen${nav ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
+  return h('div', { class: `screen${bar ? ' has-nav' : ''}${foot ? ' has-foot' : ''}${wide ? ' wide' : ''}` },
     clouds(),
     header,
     h('main', { class: 'col' },
@@ -187,7 +202,7 @@ export function screen({ back, tag, right, title, kicker, body, foot, nav, wide 
       title && h('h1', { class: 'title' }, title),
       body),
     foot && h('div', { class: 'foot' }, foot),
-    nav);
+    bar);
 }
 
 /** Soft cumulus clouds pinned to the bottom corners (and one small one up top on wide screens).
