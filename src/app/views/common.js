@@ -263,18 +263,25 @@ export function commonView(app, { lang: id }, query) {
     if (!dir) { card.style.transition = 'transform .22s, opacity .22s'; card.style.transform = 'translateY(16px) scale(.96)'; card.style.opacity = '0'; return setTimeout(done, 200); }
     card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
     card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 14}deg)`}`;
-    card.style.opacity = '0';
+    // It keeps its colour as it flies off (no fade).
     setTimeout(done, still ? 180 : 240);
   }
   function wireSwipe() {
     const card = phoneEl.querySelector('.cw-focus');
     if (!card) return;
     const know = phoneEl.querySelector('.cw-cbtn.know'), prac = phoneEl.querySelector('.cw-cbtn.prac');
+    const plate = phoneEl.querySelector('.cw-plate.p1');
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, mode = null; // mode: null (undecided) | 'x' (swiping) | 'y' (scrolling)
     const set = () => {
       card.style.transform = `translateX(${dx}px) rotate(${still ? 0 : dx / 22}deg)`;
       const k = Math.min(1, Math.abs(dx) / (card.offsetWidth / 3));
-      card.style.background = dx > 0 ? `linear-gradient(90deg, #fff 45%, rgba(251, 227, 222, ${k}))` : dx < 0 ? `linear-gradient(270deg, #fff 45%, rgba(228, 233, 234, ${k}))` : '';
+      // White blends into rose (Practice) or grey (I know it): opaque all the way, so nothing shows
+      // through; a soft glow of the same colour grows under it, and the next card rises behind.
+      const mix = (c) => `rgb(${c.map((v) => Math.round(255 + (v - 255) * k)).join(', ')})`;
+      card.style.background = dx > 0 ? `linear-gradient(90deg, #fff 30%, ${mix([248, 208, 200])})` : dx < 0 ? `linear-gradient(270deg, #fff 30%, ${mix([222, 229, 231])})` : '';
+      card.style.boxShadow = dx ? `0 ${10 + 14 * k}px ${24 + 22 * k}px ${dx > 0 ? `rgba(227, 125, 114, ${0.12 + 0.2 * k})` : `rgba(30, 80, 96, ${0.12 + 0.12 * k})`}` : '';
+      if (plate) plate.style.transform = dx ? `translateY(${8 - 6 * k}px) scale(${0.96 + 0.03 * k})` : '';
+      if (plate) plate.style.opacity = dx ? String(0.75 + 0.25 * k) : '';
       prac.classList.toggle('hot', dx > 0 && k > 0.5);
       know.classList.toggle('hot', dx < 0 && k > 0.5);
     };
