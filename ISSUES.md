@@ -544,3 +544,283 @@ is step 3, the frequency-list source.
 - [x] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
   log time when she watches inside the app.
 - [ ] "More" mixes daily tools (mistakes, notebook) with one-offs (import, placement).
+
+## Audit 3: every screen, phone and desktop (2026-12-17)
+Claude read every view and app.css, then took screenshots with throwaway data (scratch Chrome
+profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own reports are marked
+(Isabel). **[poll]** = Claude needs her opinion before building it; the questions are collected at
+the end of this section.
+
+### Broken (confirmed in screenshots or code)
+- [ ] **Phone: a video's page is wider than the screen.** The player, "Saved from this" and the
+  transcript run ~390 px off the right edge, so the page scrolls sideways and lines are cut off.
+  Why: `.reader-grid` is a one-column grid with an `auto` column, which grows to fit the
+  no-wrap sentence rows in "Saved from this". Fix: `grid-template-columns: minmax(0, 1fr)`.
+- [ ] **(Isabel) Long words overflow.** "desafortunadamente" runs off the card on a phone's word
+  page (38 px title), out of the answer box in review ("extraordinariamente" at 38 px), and would on
+  the big review prompt (48 px phone, 88 px desktop), the Common words card (48 px) and the
+  capture sheet's "Filed as". Why: big type has no wrapping or shrinking. Fix: shrink the font
+  for long words and allow a break as a last resort. **[poll]**
+- [ ] **The word list cuts words short.** The word column is a fixed 96 px (phone) / 130 px
+  (desktop) with "…": "desafortun…", "extraordin…", "ponerse de…", and the meaning is cut too.
+  Phrases are unreadable in the list. **[poll]** for the phone layout.
+- [ ] **(Isabel) Swipe in Common words doesn't work.** The phone buttons say "swipe →" (New)
+  and "← swipe" (Know it), but swiping does nothing reliably, and the card never moves with the
+  finger, so nothing shows that a swipe registered. Why: it listens for pointerdown/pointerup on
+  the card. iPhone Safari cancels those (pointercancel) once it decides the drag is a page
+  gesture, and `touch-action: pan-y` doesn't stop that there. **[poll]**
+- [ ] **(Isabel) Audio on cards doesn't play on her phone.** Needs a test on her iPhone to
+  confirm which of these it is (possibly several):
+  - **Speaker button (the device's voice, `speech.js`).**
+    - iPhone mutes the Web Speech voice when the ring/silent switch is on silent, even though
+      videos still play.
+    - `speak()` calls `speechSynthesis.cancel()` right before `speak()`, which some iPhone
+      Safari versions answer by dropping the new utterance.
+    - The voice list is often empty on the first tap on iPhone (voices load later), so no
+      Spanish voice gets picked.
+  - **Listening and sign cards (video clips).** The clip starts on its own when the card appears,
+    and phones block sound that doesn't start from a tap. "▶ Play again" starts the clip only
+    after the player is ready (`whenReady`), which can also fall outside the tap that phones
+    require.
+
+  Fix ideas:
+  - don't cancel when nothing is speaking, and wait for `voiceschanged`;
+  - start clips from the tap itself, with a big "▶ Play" on the card instead of autoplay;
+  - when the voice fails, say so, and mention the silent switch.
+- [ ] **Sheets stay open after leaving the page.** An open sheet (Add, a word's capture sheet,
+  the editor) stays on top when the page changes by browser back or the phone's back swipe. The
+  Add sheet stayed over a Review session in testing. Fix: close sheets on every route change, and
+  let the phone's back close a sheet first.
+- [ ] **Sheets show a grip handle on phones but can't be dragged down.** Only ✕ or a tap above
+  the sheet closes it.
+- [ ] **iPhone zooms in on every text box and dropdown.** Inputs are 15 px and dropdowns 13 px,
+  and iPhone Safari zooms on focus below 16 px. The page jumps sideways and she has to pinch back.
+  Fix: 16 px on phones (search, meaning, the Sort/From/Kind dropdowns, settings).
+- [ ] **"Low priority" never shows on a review card.** `review.js` checks the language
+  (`cl.fsrs`, `cl.wordKey`) instead of the card, so the tag the Later feature promises is never
+  drawn.
+- [ ] **The Tips page promises a ⚑ on cards that keep slipping; there is no ⚑ anywhere.** All
+  cards says "n · keeps slipping" instead.
+- [ ] **Small laptop / tablet (about 900–1050 px): the header collides.** The Goals tab runs under
+  "+ Add". On Today at that width, the "Due this week" bars spill out of their card ("Wed" is cut
+  off).
+- [ ] **Phone: × to remove your own goals (Goals) and words in "To learn" (Common words) is
+  invisible.** They only appear on mouse hover.
+- [ ] **No undo or confirm on things that destroy work:** "Replace transcript" deletes the
+  transcript at once; "Start over" (cards, several at a time) and "Reset" wipe progress; deleting
+  an inbox capture, a time log (×) or a goal (×). "Mark the 17 new as known" marks every small
+  word in the transcript in one tap, with no undo. **[poll]** for undo or confirm.
+- [ ] **"Save a sign" shows on every YouTube source in Spanish** (`library.js`, the button row
+  under the player). It's for ASL.
+- [ ] **"Keep useing →"** on the Library's Continue card for an item of type Other ("Use" + "ing").
+- [ ] **"Sort:most common first" with no space** (Words, Library); likewise "From:any source".
+  Why: the trailing space is dropped inside the inline-flex label.
+- [ ] **"1 diario entries"** (Study → This week) and similar plurals that skip `plural()`.
+- [ ] **The ASL word page's Use tile says "Write it in your diario"**: ASL has no diario.
+- [ ] **Common words buttons say "Spanish → English" / "English → Spanish"** for any spoken
+  language, not just Spanish.
+- [ ] **Two `.field` rules in app.css.** The old canvas-map rule (block, pointer cursor, pixelated
+  images) also hits every form field's label, so the label-to-box gap from the first rule is lost.
+- [ ] **Phone: the mistake sheet and the "tick a goal" note force the keyboard up** the moment
+  they open (forced focus), covering half the sheet. Other sheets only focus with a mouse.
+- [ ] **The time capsule's prompt is Spanish for every spoken language** and asks about "your
+  week" though it is monthly.
+- [ ] **Two different "this week" numbers.** Time page "This week" = the last 7 days; Goals → Time
+  "this week" = since Monday.
+- [ ] **Back links go to Today from pages that belong to Goals** (Time, Time capsule, Import).
+- [ ] **The review's end screen** always says "Back to Study →", even when the review started on
+  Today, while its back link says "Today". A mixed review (all languages) ends on "Back to your
+  languages", a page the app otherwise hides.
+
+### Layout and phone polish
+- [ ] **Phone, All cards: only the Front column fits.** Kind, Due and Lapses are scrolled off to
+  the right inside the card, with nothing showing that they're there. The search box is squeezed
+  to "Search c" by "Study these 23 →". The filter pills are uneven widths, one per row.
+  **[poll]** (rows like the word list, with kind and due under the front?)
+- [ ] **Phone, Study: the "All cards" tab is cut off at the edge ("All ca")**, with no hint that
+  the row scrolls. Practice tiles with a long title grow very tall (no line limit).
+- [ ] **Phone, Library: the status and type chips run off the edge ("Rea…")**, and there's no
+  "All" status, so she can't see everything at once. The Continue card is mostly an empty rose
+  box with just "18:40" (the "of 42:00" is dropped).
+- [ ] **Long Library titles** wrap to three lines in Today's plan and in Quick study chips.
+- [ ] **Desktop word pane: an empty left column.** When a word has no verb table and no examples,
+  the left half is blank and "Where you met it" and Cards sit squeezed on the right.
+- [ ] **Desktop Common words: the "Show" checkboxes at the bottom of "Jump to" are cut off** on a
+  900 px-tall window.
+- [ ] **Diario's desktop layout starts at 1100 px** (everything else at 900). At 900–1099 px she
+  gets the phone list, without the phone's tab bar. **[poll]**
+- [ ] **Phone dead ends: deep pages have no tab bar.** Settings, a word, a video, Inbox, Common
+  words, Find my level, Import and Time only have a small "← back" link. From Settings the only
+  way out is the language menu. **[poll]**
+- [ ] **Phone, Goals: "What A1–C2 mean" is desktop-only.** The button is hidden on phones, and
+  nothing else opens it there.
+- [ ] **Small tap targets on phones:** ✕ on saved mixes (22 px), month arrows and ↻ (32 px), the
+  speaker (32 px), tick boxes (18 px).
+- [ ] **Icon-only buttons with no words:** ⌨ (type answers) and ↶ (undo) in review, ⋯ on a video
+  (it opens Edit), ↻ in the diario. Their meaning is only in a hover title, which phones never
+  show.
+- [ ] **Low contrast:** "Recognition holding" / "Recall holding" on the teal stage tiles, and the
+  muted grey hints on sky.
+
+### Doesn't do what you'd expect
+- [ ] **(Isabel) No obvious way to add something to the Library from the Library.** On a phone,
+  the only way is the + in the tab bar, which opens a general menu. The Library's own empty state
+  says "Add what you watch…" with no button. On desktop, "+ Add to library" is a white pill beside
+  "Find something new" and doesn't read as the main action. **[poll]**
+- [ ] **The same gap on Words** (no "Add a word" on the Words page; only the + menu) and in the
+  Inbox (no quick capture from there).
+- [ ] **Search on Words and All cards only runs on Enter or when you leave the box**, not as you
+  type. On a phone it looks broken.
+- [ ] **Study's "Review" tab when nothing is due** just reloads the Build page. It should say
+  when the next cards come.
+- [ ] **Diario, desktop: "Done for today" leaves you on the same editor.** Only a toast says
+  anything happened.
+- [ ] **The Priority row (First / Normal / Later) shows on every word**, even words at Use whose
+  cards started long ago, where it does nothing. It sits above the stages, the more useful part.
+  **[poll]**
+- [ ] **The meaningful goals the ? guide promises aren't built.** Page 2 says "Palabrista helps
+  you get there", but her own goals get no suggested words, drills or diario prompts yet (decided
+  2026-12-16, step 11).
+- [ ] **The quick capture episode timer resets** when the app reloads or the phone closes it.
+- [ ] **"Continue" on Today and the Library** only knows "18:40 of 42:00" if she typed it in
+  Edit. Watching inside the app never updates where she left off.
+
+### Wording
+- [ ] **"Mistake bank" is still in four places**, though the bank was folded into words and Study:
+  the Past mistakes tile ("From your mistake bank"), the Fix card's label, the diario's "Add to my
+  mistake bank", and the diario hint ("goes into your mistake bank").
+- [ ] **Jargon:**
+  - "Filed as" in the save sheet (the base word);
+  - "Unpin the stage";
+  - "Lapses" (All cards);
+  - "capture(s)": "Sort 1 capture in your inbox";
+  - "Going" as a status;
+  - "Fix it" cards.
+
+  **[poll]** for the plain-words versions.
+- [ ] **One action with two names:** "Start over" (several cards) and "Reset" (one card).
+- [ ] **One language, three names:** "of everyday Español" (Today), "Everyday Spanish" (Goals),
+  "0% of everyday speech · over the last month" (reads oddly when nothing changed).
+- [ ] **"Answer" heads the empty answer panel** in review before anything is shown.
+- [ ] **Claude vs "AI assistant":** Settings and Tips say "AI assistant connector", but the
+  copy-and-paste flows say Claude: Meanings from Claude, Corrections from Claude, "Copy a prompt for
+  Claude", Find my level with Claude. **[poll]** (also whether corrections should go through the
+  connector instead of copy-paste).
+- [ ] **The language "Goal" field's example is "B1 by August"**, which goes against "no target
+  dates".
+- [ ] **The error screen says "Back to your languages".**
+
+### Word list overhaul (Isabel, 2026-12-17; later, as its own project)
+Follows step 3 (our own list from subtitles, news and Wikipedia, with a short meaning for each
+of the top 3,000; review page "Spanish word list: top 3,000 to check",
+https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
+- [ ] **Some meanings are wrong.**
+  - Why: the meanings were written in batches from the bare word, with no context, so a word with
+    several senses got the wrong one or too narrow a one.
+  - Plan:
+    - a checking pass, word by word against a dictionary, giving the common senses
+      ("llevar: to carry; to wear; to take (time)");
+    - a "this meaning is wrong" tap on the word page and in Common words, which collects fixes for
+      the next build.
+- [ ] **Some words are skewed or not helpful.**
+  - Why: TV-subtitle, news and Wikipedia words still rank high (episode, crime and politics
+    words, names, interjections).
+  - Plan:
+    - re-weight toward everyday speech;
+    - drop words that are only common in one corpus;
+    - a "not useful" tap in Common words that drops a word from her list.
+  - Decided (Claude, at her request): both. The rebuild drops the junk for everyone. A
+    "not useful" tap hides a word just for her and feeds the next rebuild.
+- [ ] **Good everyday words are missing.**
+  - Why: words for home, food, feelings, errands, the body and so on are rare in subtitles and the
+    news, so they rank low or not at all.
+  - Plan: check the list against a few everyday-vocabulary lists (core lists by topic, a CEFR A1–B1
+    word list) and lift what's missing.
+  - Decided (Claude): every everyday topic, weighted toward daily life:
+    - home and chores;
+    - food and cooking;
+    - feelings and relationships;
+    - the body and health;
+    - errands, shopping and money;
+    - work and study;
+    - travel and getting around;
+    - time and weather;
+    - small talk, opinions and connectors (sin embargo, o sea, a lo mejor).
+
+    At B2 the connectors and opinion words matter most.
+- [ ] **(Isabel) Add useful short phrases to the list.** Chunks a speaker uses as one piece:
+  - por cierto, a lo mejor, o sea, de hecho, sin embargo, ya que, por lo menos;
+  - no pasa nada, me da igual, ¿qué tal?, hace falta, tener ganas de, darse cuenta de, echar de
+    menos, ponerse a, acabar de, valer la pena.
+
+  Why: the list counts single words only, so "darse cuenta" just counts as "dar" and "cuenta",
+  and many of the most useful things to know never show up.
+  - Plan: count common 2–4 word sequences in the same corpora and keep the ones that mean more
+    than their words (checked by eye), then rank them alongside the words.
+  - A phrase has its own meaning and its cards, and shows in Common words with a small "phrase"
+    tag. Saving a phrase from a transcript (add word before/after) files it under the phrase,
+    not its first word.
+- [ ] **Words that are both a noun and a verb.**
+  - Examples:
+    - camino (path / I walk), paseo, baile, cuento, viaje, cambio, trabajo, regalo, beso,
+      llamada;
+    - a verb form that is also a noun: "la cena" vs "cena" (he has dinner).
+  - Why: the lemmatizer files every form under one base word, so "el camino" lands on caminar (or
+    the reverse). The frequency counts merge them, and the verb table can show up on a noun's page.
+  - Plan:
+    - keep both as separate words where the noun is common in its own right;
+    - pick which one from the sentence ("el/un/mi camino" → noun; after a subject or "lo" → verb);
+    - in the save sheet, a "noun or verb?" choice when the form is ambiguous;
+    - count each sense separately in the list.
+  - Decided (Claude): guess from the sentence and let her fix it with one tap ("noun ·
+    switch to verb") in the save sheet and on the word page. Asking every time would slow
+    down saving.
+
+### Everyday words picture: replace the dot map (Isabel, 2026-12-17)
+- [ ] **Replace the dot map on Goals with a soft gradient heatmap of her whole list.** The bars
+  below it stay as they are.
+  - Why: the dots stop at the top 2,000 (1,000 on a phone), which is useless for a B2 learner
+    who knows thousands of words: she has already filled the part it shows.
+  - Her reference (screenshot, 2026-12-17): one wide rounded panel with labels #1, #2.5k, #5k,
+    #7.5k, #10k under it. Rank runs left to right. What she knows is a solid deep green on the
+    left. Its edge is soft and ragged, with pink blobs of words in progress bleeding past it into
+    an off-white "not yet" area on the right. It's heavily blurred, so it reads like a
+    watercolour, not a grid.
+  - How it would work: each column is a slice of the list (say 100 words), its cells coloured by
+    the stage of each word, then blurred together (canvas, a few px per word, a CSS/canvas blur).
+    It covers the whole list (10k+), so her real edge shows wherever it is.
+  - Next step: **mock up 3–4 takes on this one idea on the desktop canvas "Palabrista desktop
+    layouts"** (https://claude.ai/artifact/FGDFG37WMegjsG9DL4i2zb), from her real stage mix where
+    possible, for her to pick before building. Vary:
+    - **Palette:** Palabrista's own (deep teal for Recall/Use/Known, rose for Seen/Recognize,
+      the pale sky "not yet") vs a two-tone close to her reference;
+    - **Blur:** soft edge vs very washed;
+    - **Detail:** one colour for "yours" vs every stage shaded separately;
+    - **Labels:** just the rank ticks, or also a "you are here" edge marker and B1/B2/C1 ticks.
+
+    Each with a phone version (a shorter panel, same picture), plus hover or tap to name the
+    stretch ("#4,200–4,300: 62% yours") and a click that opens Common words there.
+
+### Polls for Isabel (Audit 3)
+1. **Swipe in Common words:** make it work properly (the card follows your finger and flies
+   off), or drop swipe and keep the buttons? If it stays: is swipe left = Know it, right = New
+   what you'd expect?
+2. **Adding to the Library:** a + button in the Library's title row on phones; a "Add something to
+   watch, read or listen to" card at the top when the Library is short; and the empty state with a
+   real button? Any or all?
+3. **Long words:** shrink the font to fit (preferred) or wrap with a hyphen?
+4. **Word list on a phone:** two lines per word (the word, its meaning under it), or one line
+   with the word never cut?
+5. **Deep pages on a phone:** keep the tab bar on every page, or keep the back link only?
+6. **Destructive taps:** an "Undo" toast for a few seconds (quicker), or an "Are you sure?" box?
+7. **All cards on a phone:** rows like the word list (front, then kind · due under it) instead of
+   a table?
+8. **Priority:** only show First / Normal / Later while the word has cards that haven't started,
+   and tuck it under the stages?
+9. **Diario at 900–1099 px:** use the desktop layout there too (two columns, hints below)?
+10. **Plain words:** "Filed as" → "Saved under"; "Lapses" → "Forgot"; "capture" → "saved line"
+    or "note"; "Going" → "Watching now" / "Reading now"; "Fix it" card → "Mistake"? Keep any?
+11. **Corrections:** let the AI connector do diario corrections directly (no copy and paste), and
+    call every one of these "your AI assistant"?
+(The word-list questions, 12 to 14, were left to Claude: decided above, in "Word list
+overhaul".)
