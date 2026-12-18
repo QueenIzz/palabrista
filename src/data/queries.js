@@ -2,7 +2,7 @@
 // Pure apart from the store, so the tests run it against the memory store.
 
 import { makeLemmatizer, wordKey, fixesFrom } from '../model/lemma.js';
-import { stageOf, lemmasIn } from '../model/stages.js';
+import { stageOf, usedInEntry } from '../model/stages.js';
 import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
 import { review as fsrsReview, newSchedule } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
@@ -61,7 +61,7 @@ export function usedLemmas(store, langId) {
   return cached(store, `used:${langId}`, () => {
     const lem = lemmatizer(store, langId);
     const out = new Set();
-    for (const e of entries(store, langId)) for (const l of lemmasIn(e.text || '', lem)) out.add(l);
+    for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem)) out.add(l);
     return out;
   });
 }

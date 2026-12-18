@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor } from '../src/model/capture.js';
 import { parseTranscript } from '../src/model/transcript.js';
-import { stageOf, lemmasIn, HOLD } from '../src/model/stages.js';
+import { stageOf, lemmasIn, usedInEntry, HOLD } from '../src/model/stages.js';
 import { makeLemmatizer } from '../src/model/lemma.js';
 
 const NOW = Date.UTC(2026, 11, 16);
@@ -98,4 +98,12 @@ test('stages come from cards and the diario', () => {
   const lem = makeLemmatizer({ aproveché: 'aprovechar' });
   const used = lemmasIn('Ayer aproveché la madrugada.', lem);
   assert.ok(used.has('aprovechar') && used.has('madrugada'));
+});
+
+test('a word copied from the diario prompt is not counted as used', () => {
+  const lem = (w) => w.toLowerCase();
+  const used = usedInEntry({ prompt: 'Que aprovechaste hoy', text: 'Hoy aproveche el sol y fui a la playa' }, lem);
+  assert.ok(!used.has('hoy'), 'hoy is in the prompt');
+  assert.ok(used.has('playa'));
+  assert.ok(usedInEntry({ text: 'hoy' }, lem).has('hoy'), 'no prompt: everything counts');
 });

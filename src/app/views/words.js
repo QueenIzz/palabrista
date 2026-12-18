@@ -5,7 +5,7 @@ import { h, undoToast, fitText, liveSearch, fill, screen, langNav, roseButton, s
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
-import { lemmasIn } from '../../model/stages.js';
+import { usedInEntry } from '../../model/stages.js';
 import { formatTime } from '../../model/transcript.js';
 import { captureFromText, WORD_KINDS, wordExamples } from '../../model/capture.js';
 import { speakButton } from '../speech.js';
@@ -400,7 +400,7 @@ function wordPane(app, l, w) {
   const key = `word:${id}:${lemma}`;
   const caps = q.captures(store, id).filter((c) => c.lemma === lemma).sort((a, b) => a.createdAt - b.createdAt);
   const lem = q.lemmatizer(store, id);
-  const used = q.entries(store, id).filter((e) => lemmasIn(e.text || '', lem).has(lemma));
+  const used = q.entries(store, id).filter((e) => usedInEntry(e, lem).has(lemma));
   const save = (patch) => store.update(key, (x) => ({ ...x, ...patch }));
   const freq = q.frequencyList(store, id)?.words || [];
   const rankI = freq.findIndex((x) => lem(x) === lemma);

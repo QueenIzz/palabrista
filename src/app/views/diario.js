@@ -1,6 +1,7 @@
 // The diario: short entries written in the language, from a prompt, trying out words she's
 // learning. Any of her words written here (in any form) counts as Use.
 
+import { usedInEntry } from '../../model/stages.js';
 import { h, undoToast, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
@@ -107,7 +108,6 @@ function highlighted(store, id, text, known = learning(store, id), lem = q.lemma
 }
 
 const wordCount = (text) => tokenize(text || '').length;
-const usedIn = (text, known, lem) => [...new Set(tokenize(text || '').map((t) => lem(t.text)).filter((x) => known.has(x)))];
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -125,7 +125,7 @@ const todays = (store, id) => q.entries(store, id).find((e) => dayKey(e.createdA
 
 /** One past entry as a card: day, word count, two lines, the words she's learning that it used. */
 function entryCard(l, e, known, lem, href, on) {
-  const used = usedIn(e.text, known, lem).slice(0, 4);
+  const used = [...usedInEntry(e, lem)].filter((x) => known.has(x)).slice(0, 4);
   return h('a', { class: `dentry${on ? ' on' : ''}`, href },
     h('div', { class: 'row between' }, h('b', { class: 'small' }, weekdayDay(l, e.createdAt)), h('span', { class: 'tiny muted' }, `${wordCount(e.text)} ${wordsWord(l)}`)),
     h('span', { class: 'dentry-text' }, e.text),

@@ -6,7 +6,7 @@
 //   Recognize  a recognition card (word → meaning, listening, sign → meaning) is holding:
 //              graduated to review with stability of HOLD days or more
 //   Recall     a production card (meaning → word, fill-in, meaning → sign) is holding
-//   Use        written in a diario entry (any form of it), or marked "I've used this" (`word.usedAt`)
+//   Use        written in a diario entry (any form of it, not just copied from its prompt), or marked "I've used this" (`word.usedAt`)
 //   Known      (5, beside the ladder) she already knew it before Palabrista (`word.knownAt`): it
 //              counts as known everywhere, but isn't confused with words she has learned to use
 
@@ -36,4 +36,14 @@ export function stageOf(word, cards = [], used = false) {
 /** Every lemma written in a piece of text (a diario entry). */
 export function lemmasIn(text, lemmatize) {
   return new Set(tokenize(text).map((t) => lemmatize(t.text)));
+}
+
+/**
+ * The lemmas an entry shows she used: those in its text, less those in its prompt, so a word
+ * copied from the prompt ("¿Qué aprovechaste hoy?") doesn't count as Use.
+ */
+export function usedInEntry(entry, lemmatize) {
+  const out = lemmasIn(entry?.text || '', lemmatize);
+  if (entry?.prompt) for (const l of lemmasIn(entry.prompt, lemmatize)) out.delete(l);
+  return out;
 }

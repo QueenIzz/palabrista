@@ -613,7 +613,8 @@ is step 3, the frequency-list source.
   as text instead of opening anything.
 - [x] Marking a word known is final-looking: no "known" list to review or undo later except
   the word page's "Unpin the stage".
-- [ ] The diario counts any form written anywhere as Use, even a word copied from the prompt.
+- [x] The diario counts any form written anywhere as Use, even a word copied from the prompt.
+  Fixed 2026-12-18: an entry's words count less those in its prompt (`usedInEntry` in stages.js).
 - [ ] The capsule always asks the same question (on purpose, for comparison), but never plays
   last month's next to this month's.
 - [x] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
@@ -627,24 +628,24 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 2026-12-17 (see "Her answers" and "The build plan" at the end of this section).
 
 ### Broken (confirmed in screenshots or code)
-- [ ] **Phone: a video's page is wider than the screen.** The player, "Saved from this" and the
+- [x] **Phone: a video's page is wider than the screen.** The player, "Saved from this" and the
   transcript run ~390 px off the right edge, so the page scrolls sideways and lines are cut off.
   Why: `.reader-grid` is a one-column grid with an `auto` column, which grows to fit the
   no-wrap sentence rows in "Saved from this". Fix: `grid-template-columns: minmax(0, 1fr)`.
-- [ ] **(Isabel) Long words overflow.** "desafortunadamente" runs off the card on a phone's word
+- [x] **(Isabel) Long words overflow.** "desafortunadamente" runs off the card on a phone's word
   page (38 px title), out of the answer box in review ("extraordinariamente" at 38 px), and would on
   the big review prompt (48 px phone, 88 px desktop), the Common words card (48 px) and the
   capture sheet's "Filed as". Why: big type has no wrapping or shrinking. Fix: shrink the font
   for long words and allow a break as a last resort. **[poll: answered]**
-- [ ] **The word list cuts words short.** The word column is a fixed 96 px (phone) / 130 px
+- [x] **The word list cuts words short.** The word column is a fixed 96 px (phone) / 130 px
   (desktop) with "…": "desafortun…", "extraordin…", "ponerse de…", and the meaning is cut too.
   Phrases are unreadable in the list. **[poll: answered]** for the phone layout.
-- [ ] **(Isabel) Swipe in Common words doesn't work.** The phone buttons say "swipe →" (New)
+- [ ] **(Isabel) Swipe in Common words doesn't work.** (Built in G/G2; tick after her iPhone check.) The phone buttons say "swipe →" (New)
   and "← swipe" (Know it), but swiping does nothing reliably, and the card never moves with the
   finger, so nothing shows that a swipe registered. Why: it listens for pointerdown/pointerup on
   the card. iPhone Safari cancels those (pointercancel) once it decides the drag is a page
   gesture, and `touch-action: pan-y` doesn't stop that there. **[poll: answered]**
-- [ ] **(Isabel) Audio on cards doesn't play on her phone.** Needs a test on her iPhone to
+- [ ] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M; needs her iPhone.) Needs a test on her iPhone to
   confirm which of these it is (possibly several):
   - **Speaker button (the device's voice, `speech.js`).**
     - iPhone mutes the Web Speech voice when the ring/silent switch is on silent, even though
@@ -662,88 +663,88 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   - don't cancel when nothing is speaking, and wait for `voiceschanged`;
   - start clips from the tap itself, with a big "▶ Play" on the card instead of autoplay;
   - when the voice fails, say so, and mention the silent switch.
-- [ ] **Sheets stay open after leaving the page.** An open sheet (Add, a word's capture sheet,
+- [x] **Sheets stay open after leaving the page.** An open sheet (Add, a word's capture sheet,
   the editor) stays on top when the page changes by browser back or the phone's back swipe. The
   Add sheet stayed over a Review session in testing. Fix: close sheets on every route change, and
   let the phone's back close a sheet first.
-- [ ] **Sheets show a grip handle on phones but can't be dragged down.** Only ✕ or a tap above
+- [x] **Sheets show a grip handle on phones but can't be dragged down.** Only ✕ or a tap above
   the sheet closes it.
-- [ ] **iPhone zooms in on every text box and dropdown.** Inputs are 15 px and dropdowns 13 px,
+- [x] **iPhone zooms in on every text box and dropdown.** Inputs are 15 px and dropdowns 13 px,
   and iPhone Safari zooms on focus below 16 px. The page jumps sideways and she has to pinch back.
   Fix: 16 px on phones (search, meaning, the Sort/From/Kind dropdowns, settings).
-- [ ] **"Low priority" never shows on a review card.** `review.js` checks the language
+- [x] **"Low priority" never shows on a review card.** `review.js` checks the language
   (`cl.fsrs`, `cl.wordKey`) instead of the card, so the tag the Later feature promises is never
   drawn.
-- [ ] **The Tips page promises a ⚑ on cards that keep slipping; there is no ⚑ anywhere.** All
+- [x] **The Tips page promises a ⚑ on cards that keep slipping; there is no ⚑ anywhere.** All
   cards says "n · keeps slipping" instead.
-- [ ] **Small laptop / tablet (about 900–1050 px): the header collides.** The Goals tab runs under
+- [x] **Small laptop / tablet (about 900–1050 px): the header collides.** The Goals tab runs under
   "+ Add". On Today at that width, the "Due this week" bars spill out of their card ("Wed" is cut
   off).
-- [ ] **Phone: × to remove your own goals (Goals) and words in "To learn" (Common words) is
+- [x] **Phone: × to remove your own goals (Goals) and words in "To learn" (Common words) is
   invisible.** They only appear on mouse hover.
-- [ ] **No undo or confirm on things that destroy work:** "Replace transcript" deletes the
+- [x] **No undo or confirm on things that destroy work:** "Replace transcript" deletes the
   transcript at once; "Start over" (cards, several at a time) and "Reset" wipe progress; deleting
   an inbox capture, a time log (×) or a goal (×). "Mark the 17 new as known" marks every small
   word in the transcript in one tap, with no undo. **[poll: answered]** for undo or confirm.
-- [ ] **"Save a sign" shows on every YouTube source in Spanish** (`library.js`, the button row
+- [x] **"Save a sign" shows on every YouTube source in Spanish** (`library.js`, the button row
   under the player). It's for ASL.
-- [ ] **"Keep useing →"** on the Library's Continue card for an item of type Other ("Use" + "ing").
-- [ ] **"Sort:most common first" with no space** (Words, Library); likewise "From:any source".
+- [x] **"Keep useing →"** on the Library's Continue card for an item of type Other ("Use" + "ing").
+- [x] **"Sort:most common first" with no space** (Words, Library); likewise "From:any source".
   Why: the trailing space is dropped inside the inline-flex label.
-- [ ] **"1 diario entries"** (Study → This week) and similar plurals that skip `plural()`.
-- [ ] **The ASL word page's Use tile says "Write it in your diario"**: ASL has no diario.
-- [ ] **Common words buttons say "Spanish → English" / "English → Spanish"** for any spoken
+- [x] **"1 diario entries"** (Study → This week) and similar plurals that skip `plural()`.
+- [x] **The ASL word page's Use tile says "Write it in your diario"**: ASL has no diario.
+- [x] **Common words buttons say "Spanish → English" / "English → Spanish"** for any spoken
   language, not just Spanish.
-- [ ] **Two `.field` rules in app.css.** The old canvas-map rule (block, pointer cursor, pixelated
+- [x] **Two `.field` rules in app.css.** The old canvas-map rule (block, pointer cursor, pixelated
   images) also hits every form field's label, so the label-to-box gap from the first rule is lost.
-- [ ] **Phone: the mistake sheet and the "tick a goal" note force the keyboard up** the moment
+- [x] **Phone: the mistake sheet and the "tick a goal" note force the keyboard up** the moment
   they open (forced focus), covering half the sheet. Other sheets only focus with a mouse.
-- [ ] **The time capsule's prompt is Spanish for every spoken language** and asks about "your
+- [x] **The time capsule's prompt is Spanish for every spoken language** and asks about "your
   week" though it is monthly.
-- [ ] **Two different "this week" numbers.** Time page "This week" = the last 7 days; Goals → Time
+- [x] **Two different "this week" numbers.** Time page "This week" = the last 7 days; Goals → Time
   "this week" = since Monday.
-- [ ] **Back links go to Today from pages that belong to Goals** (Time, Time capsule, Import).
-- [ ] **The review's end screen** always says "Back to Study →", even when the review started on
+- [x] **Back links go to Today from pages that belong to Goals** (Time, Time capsule, Import).
+- [x] **The review's end screen** always says "Back to Study →", even when the review started on
   Today, while its back link says "Today". A mixed review (all languages) ends on "Back to your
   languages", a page the app otherwise hides.
 
 ### Layout and phone polish
-- [ ] **Phone, All cards: only the Front column fits.** Kind, Due and Lapses are scrolled off to
+- [x] **Phone, All cards: only the Front column fits.** Kind, Due and Lapses are scrolled off to
   the right inside the card, with nothing showing that they're there. The search box is squeezed
   to "Search c" by "Study these 23 →". The filter pills are uneven widths, one per row.
   **[poll: answered]** (rows like the word list, with kind and due under the front?)
-- [ ] **Phone, Study: the "All cards" tab is cut off at the edge ("All ca")**, with no hint that
+- [x] **Phone, Study: the "All cards" tab is cut off at the edge ("All ca")**, with no hint that
   the row scrolls. Practice tiles with a long title grow very tall (no line limit).
-- [ ] **Phone, Library: the status and type chips run off the edge ("Rea…")**, and there's no
+- [x] **Phone, Library: the status and type chips run off the edge ("Rea…")**, and there's no
   "All" status, so she can't see everything at once. The Continue card is mostly an empty rose
   box with just "18:40" (the "of 42:00" is dropped).
-- [ ] **Long Library titles** wrap to three lines in Today's plan and in Quick study chips.
+- [x] **Long Library titles** wrap to three lines in Today's plan and in Quick study chips.
 - [ ] **Desktop word pane: an empty left column.** When a word has no verb table and no examples,
   the left half is blank and "Where you met it" and Cards sit squeezed on the right.
 - [ ] **Desktop Common words: the "Show" checkboxes at the bottom of "Jump to" are cut off** on a
   900 px-tall window.
-- [ ] **Diario's desktop layout starts at 1100 px** (everything else at 900). At 900–1099 px she
+- [x] **Diario's desktop layout starts at 1100 px** (everything else at 900). At 900–1099 px she
   gets the phone list, without the phone's tab bar. **[poll: answered]**
-- [ ] **Phone dead ends: deep pages have no tab bar.** Settings, a word, a video, Inbox, Common
+- [x] **Phone dead ends: deep pages have no tab bar.** Settings, a word, a video, Inbox, Common
   words, Find my level, Import and Time only have a small "← back" link. From Settings the only
   way out is the language menu. **[poll: answered]**
-- [ ] **Phone, Goals: "What A1–C2 mean" is desktop-only.** The button is hidden on phones, and
+- [x] **Phone, Goals: "What A1–C2 mean" is desktop-only.** The button is hidden on phones, and
   nothing else opens it there.
-- [ ] **Small tap targets on phones:** ✕ on saved mixes (22 px), month arrows and ↻ (32 px), the
+- [x] **Small tap targets on phones:** ✕ on saved mixes (22 px), month arrows and ↻ (32 px), the
   speaker (32 px), tick boxes (18 px).
-- [ ] **Icon-only buttons with no words:** ⌨ (type answers) and ↶ (undo) in review, ⋯ on a video
+- [x] **Icon-only buttons with no words:** ⌨ (type answers) and ↶ (undo) in review, ⋯ on a video
   (it opens Edit), ↻ in the diario. Their meaning is only in a hover title, which phones never
   show.
-- [ ] **Low contrast:** "Recognition holding" / "Recall holding" on the teal stage tiles, and the
+- [x] **Low contrast:** "Recognition holding" / "Recall holding" on the teal stage tiles, and the
   muted grey hints on sky.
-- [ ] **(Found after the restyle, 2026-12-18) The selected Study tab barely stands out on a
+- [x] **(Found after the restyle, 2026-12-18) The selected Study tab barely stands out on a
   phone.** Now that the tabs are glass, the white "on" tab and the glass tabs next to it look
   almost the same against the sky.
-- [ ] **(Found after the restyle) Phone, Build a session: the page shows through between the
+- [x] **(Found after the restyle) Phone, Build a session: the page shows through between the
   "20 of 20 cards · Start →" bar and the tab bar.** Half-hidden chips peek out in the gap.
 
 ### Doesn't do what you'd expect
-- [ ] **(Isabel, 2026-12-18) Time tracking doesn't really work.** What the code does
+- [x] **(Isabel, 2026-12-18) Time tracking doesn't really work.** What the code does
   (`src/app/timer.js`, `queries.js` `logAutoTime`):
   - Time is only saved when she leaves the screen inside the app (the screen's `destroy`). Closing
     the tab, swiping the app away or the phone killing it in the background loses everything
@@ -755,19 +756,19 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
     and anything done outside the app (Netflix, a book, a class) only count if she logs it by hand
     on the Time page, which sits two taps deep under Goals.
   Plan: deploy N below.
-- [ ] **(Isabel) No obvious way to add something to the Library from the Library.** On a phone,
+- [x] **(Isabel) No obvious way to add something to the Library from the Library.** On a phone,
   the only way is the + in the tab bar, which opens a general menu. The Library's own empty state
   says "Add what you watch…" with no button. On desktop, "+ Add to library" is a white pill beside
   "Find something new" and doesn't read as the main action. **[poll: answered]**
-- [ ] **The same gap on Words** (no "Add a word" on the Words page; only the + menu) and in the
+- [x] **The same gap on Words** (no "Add a word" on the Words page; only the + menu) and in the
   Inbox (no quick capture from there).
-- [ ] **Search on Words and All cards only runs on Enter or when you leave the box**, not as you
+- [x] **Search on Words and All cards only runs on Enter or when you leave the box**, not as you
   type. On a phone it looks broken.
-- [ ] **Study's "Review" tab when nothing is due** just reloads the Build page. It should say
+- [x] **Study's "Review" tab when nothing is due** just reloads the Build page. It should say
   when the next cards come.
-- [ ] **Diario, desktop: "Done for today" leaves you on the same editor.** Only a toast says
+- [x] **Diario, desktop: "Done for today" leaves you on the same editor.** Only a toast says
   anything happened.
-- [ ] **The Priority row (First / Normal / Later) shows on every word**, even words at Use whose
+- [x] **The Priority row (First / Normal / Later) shows on every word**, even words at Use whose
   cards started long ago, where it does nothing. It sits above the stages, the more useful part.
   **[poll: answered]**
 - [ ] **The meaningful goals the ? guide promises aren't built.** Page 2 says "Palabrista helps
@@ -789,10 +790,10 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   Edit. Watching inside the app never updates where she left off.
 
 ### Wording
-- [ ] **"Mistake bank" is still in four places**, though the bank was folded into words and Study:
+- [x] **"Mistake bank" is still in four places**, though the bank was folded into words and Study:
   the Past mistakes tile ("From your mistake bank"), the Fix card's label, the diario's "Add to my
   mistake bank", and the diario hint ("goes into your mistake bank").
-- [ ] **Jargon:**
+- [x] **Jargon:**
   - "Filed as" in the save sheet (the base word);
   - "Unpin the stage";
   - "Lapses" (All cards);
@@ -801,17 +802,17 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   - "Fix it" cards.
 
   **[poll: answered]** for the plain-words versions.
-- [ ] **One action with two names:** "Start over" (several cards) and "Reset" (one card).
-- [ ] **One language, three names:** "of everyday Español" (Today), "Everyday Spanish" (Goals),
+- [x] **One action with two names:** "Start over" (several cards) and "Reset" (one card).
+- [x] **One language, three names:** "of everyday Español" (Today), "Everyday Spanish" (Goals),
   "0% of everyday speech · over the last month" (reads oddly when nothing changed).
-- [ ] **"Answer" heads the empty answer panel** in review before anything is shown.
-- [ ] **Claude vs "AI assistant":** Settings and Tips say "AI assistant connector", but the
+- [x] **"Answer" heads the empty answer panel** in review before anything is shown.
+- [x] **Claude vs "AI assistant":** Settings and Tips say "AI assistant connector", but the
   copy-and-paste flows say Claude: Meanings from Claude, Corrections from Claude, "Copy a prompt for
   Claude", Find my level with Claude. **[poll: answered]** (also whether corrections should go through the
   connector instead of copy-paste).
-- [ ] **The language "Goal" field's example is "B1 by August"**, which goes against "no target
+- [x] **The language "Goal" field's example is "B1 by August"**, which goes against "no target
   dates".
-- [ ] **The error screen says "Back to your languages".**
+- [x] **The error screen says "Back to your languages".**
 
 ### Word list overhaul (Isabel, 2026-12-17; later, as its own project)
 Follows step 3 (our own list from subtitles, news and Wikipedia, with a short meaning for each
