@@ -354,6 +354,22 @@ export function minutesSince(store, langId, since) {
 }
 
 export { startOfDay, DAY };
+/**
+ * Run `fn` (anything that writes to the store) and return an undo: a function that puts every
+ * record it touched back the way it was (a record it made is removed again). The undo is a newer
+ * write, so on sync it wins over the change it undoes.
+ */
+export function withUndo(store, fn) {
+  const before = new Map();
+  const orig = { put: store.put, update: store.update, remove: store.remove };
+  const note = (k) => { if (!before.has(k)) before.set(k, store.get(k)); };
+  store.put = (k, v) => { note(k); return orig.put.call(store, k, v); };
+  store.update = (k, f) => { note(k); return orig.update.call(store, k, f); };
+  store.remove = (k) => { note(k); return orig.remove.call(store, k); };
+  try { fn(); } finally { Object.assign(store, orig); }
+  return () => { for (const [k, v] of before) v === undefined ? store.remove(k) : store.put(k, v); };
+}
+
 /** "This week" everywhere: Monday (local) to now. */
 export function weekStart(now = Date.now()) {
   const d0 = new Date(startOfDay(now));

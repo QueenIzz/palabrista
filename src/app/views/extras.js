@@ -1,7 +1,7 @@
 // The tools around the core: import, placement with Claude, the mistake bank, time & goals,
 // the notebook and the monthly time capsule.
 
-import { h, fill, screen, langNav, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago } from '../ui.js';
+import { h, undoToast, fill, screen, langNav, roseButton, smallButton, field, input, textarea, toast, toggles, icon, plural, copyText, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold, tokenize } from '../../model/text.js';
@@ -234,7 +234,7 @@ export function timeView(app, { lang: id }, query) {
           })),
         h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/goals`, style: { textDecoration: 'none' } }, h('b', null, 'Goals →'), h('span', { class: 'small muted' }, 'Your own goals, your level, and what the levels mean')),
         logs.length > 0 && h('section', { class: 'card pad stack s' }, h('h2', null, 'Logged'),
-          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => store.remove(`time:${t.id}`) }, '×')))),
+          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast(`${t.minutes} min removed.`, store, () => store.remove(`time:${t.id}`)), 'aria-label': 'Remove this time' }, '×')))),
       ],
     }),
   };
@@ -272,7 +272,7 @@ export function noteView(app, { lang: id, note: nid }) {
     el: screen({
       back: { href: `#/l/${id}/notes`, label: 'Notebook' }, tag: l.name,
       body: h('section', { class: 'card pad stack' }, title, body,
-        old && h('button', { class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' }, onclick: () => confirm('Delete this page?') && (store.remove(`note:${real}`), app.go(`#/l/${id}/notes`)) }, 'Delete page')),
+        old && h('button', { class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' }, onclick: () => { undoToast('Page deleted.', store, () => store.remove(`note:${real}`)); app.go(`#/l/${id}/notes`); } }, 'Delete page')),
     }),
     destroy: save,
   };

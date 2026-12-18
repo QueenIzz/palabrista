@@ -1,7 +1,7 @@
 // The diario: short entries written in the language, from a prompt, trying out words she's
 // learning. Any of her words written here (in any form) counts as Use.
 
-import { h, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
+import { h, undoToast, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer } from '../timer.js';
 import { mistakesOf, mistakeCard } from './mistakes.js';
@@ -274,7 +274,7 @@ export function diarioView(app, { lang: id }, query = {}) {
       h('div', { class: 'dfoot row between wrap' },
         h('span', { class: 'small muted' }, h('b', null, wordCount(viewing.text)), ` ${wordsWord(l)}`, viewing.writeMs ? [' · ', h('b', null, Math.round(viewing.writeMs / 60000)), ' min'] : '', ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
         h('div', { class: 'row', style: { gap: '8px' } },
-          h('button', { class: 'btn-link small', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => confirm('Delete this entry?') && (store.remove(`entry:${viewing.id}`), app.go(`#/l/${id}/diario`)) }, 'Delete'),
+          h('button', { class: 'btn-link small', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Entry deleted.', store, () => store.remove(`entry:${viewing.id}`)); app.go(`#/l/${id}/diario`); } }, 'Delete'),
           h('button', { class: 'btn-soft', onclick: () => correctSheet(app, l, viewing) }, 'Ask for corrections'))));
   } else {
     const w = writer(app, l, { entry: current, use: tryList });
@@ -410,7 +410,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
           h('div', { class: 'row wrap' },
             smallButton('Ask for corrections', { onclick: () => correctSheet(app, l, old) }),
             smallButton('Edit', { class: 'btn-small plain', onclick: () => editEntry(app, id, old.id) }),
-            h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => confirm('Delete this entry?') && (store.remove(`entry:${old.id}`), app.go(`#/l/${id}/diario`)) }, 'Delete'))) }),
+            h('button', { class: 'btn-link small', style: { color: 'var(--muted)', marginLeft: 'auto' }, onclick: () => { undoToast('Entry deleted.', store, () => store.remove(`entry:${old.id}`)); app.go(`#/l/${id}/diario`); } }, 'Delete'))) }),
     };
   }
 

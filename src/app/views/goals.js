@@ -2,7 +2,7 @@
 // into Common words), her level per skill with the next can-dos, her own goals, the week's time,
 // and the time capsule. Two columns on a wide screen; on a phone they stack, goals first.
 
-import { h, screen, langNav, ghostButton, smallButton, sheet, focusSoon, field, input, textarea, icon, toast, ago, plural, langEn, STAGE } from '../ui.js';
+import { h, undoToast, screen, langNav, ghostButton, smallButton, sheet, focusSoon, field, input, textarea, icon, toast, ago, plural, langEn, STAGE } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { LEVELS, SKILLS, LEVEL_INFO, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
@@ -149,7 +149,7 @@ export function goalsView(app, { lang: id }) {
     h('p', { class: 'small muted', style: { margin: '0 0 4px' } }, 'Real things you want to do. These beat any level.'),
     shownOwn.map((g) => h('div', { class: `grow-row${g.done ? ' done' : ''}` }, check(g, true),
       h('div', { class: 'grow stack', style: { gap: '2px' } }, h('span', null, g.text), g.done && g.note && h('span', { class: 'tiny muted' }, `“${g.note}”`), g.done && !g.note && h('span', { class: 'tiny muted' }, `done ${ago(g.doneAt)}`)),
-      h('button', { class: 'gx', 'aria-label': `Remove ${g.text}`, title: 'Remove', onclick: () => store.remove(`goal:${g.id}`) }, icon('close', 12)))),
+      h('button', { class: 'gx', 'aria-label': `Remove ${g.text}`, title: 'Remove', onclick: () => undoToast('Goal removed.', store, () => store.remove(`goal:${g.id}`)) }, icon('close', 12)))),
     own.length > shownOwn.length && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.setItem(ALL_GOALS, '1'); app.rerender(); } }, `Show all ${own.length} (${own.filter((g) => g.done).length} done)`),
     allOwn && own.length > OWN_MAX && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.removeItem(ALL_GOALS); app.rerender(); } }, 'Show fewer'),
     h('label', { class: 'gadd' }, h('span', { 'aria-hidden': 'true' }, '+'), goalText));

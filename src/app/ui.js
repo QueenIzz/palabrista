@@ -1,5 +1,6 @@
 // Tiny DOM helpers (no framework): h() builds elements, plus the few pieces every screen shares.
 
+import { withUndo } from '../data/queries.js';
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) {
@@ -300,6 +301,34 @@ function dragToClose(grip, el, close) {
   grip.addEventListener('pointermove', move);
   grip.addEventListener('pointerup', up);
   grip.addEventListener('pointercancel', up);
+}
+
+/**
+ * Do it now, offer to take it back: `act` runs at once (inside withUndo), and a bar says what
+ * happened with a big Undo (Z on a keyboard) for 8 seconds. One at a time: a new one ends the last.
+ */
+let undoBar = null;
+export function undoToast(text, store, act, { ms = 8000 } = {}) {
+  const undo = withUndo(store, act);
+  undoBar?.end();
+  let timer;
+  const onKey = (e) => {
+    if (e.key.toLowerCase() !== 'z' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+    e.preventDefault();
+    doUndo();
+  };
+  const end = () => { clearTimeout(timer); el.remove(); document.removeEventListener('keydown', onKey); if (undoBar?.el === el) undoBar = null; };
+  const doUndo = () => { end(); undo(); toast('Undone.', 1800); };
+  const el = h('div', { class: 'undo-bar', role: 'status' },
+    h('span', { class: 'grow' }, text),
+    h('button', { class: 'undo-btn', onclick: doUndo }, 'Undo', h('span', { class: 'undo-key' }, ' · Z')),
+    h('i', { class: 'undo-time', style: { animationDuration: `${ms}ms` } }));
+  document.querySelector('.toast')?.remove();
+  document.body.append(el);
+  document.addEventListener('keydown', onKey);
+  timer = setTimeout(end, ms);
+  undoBar = { el, end };
+  return el;
 }
 
 let toastTimer;

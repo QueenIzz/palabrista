@@ -1,7 +1,7 @@
 // Cards: every card in a language in one list. Search, filter, sort, tick several and pause,
 // reset or delete them; tap one to edit what it shows (front, back, which sentence).
 
-import { h, fill, liveSearch, screen, langNav, smallButton, sheet, field, input, icon, toast, plural, marked } from '../ui.js';
+import { h, undoToast, fill, liveSearch, screen, langNav, smallButton, sheet, field, input, icon, toast, plural, marked } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { addSheet } from './add.js';
@@ -90,8 +90,8 @@ export function cardsView(app, { lang: id }, query) {
       ? h('span', { class: 'small muted' }, `${plural(list.length, 'card')}${list.length !== all.length ? ` of ${all.length}` : ''}`)
       : [h('b', { class: 'small' }, `${picked.length} picked`),
         smallButton(picked.every((c) => c.suspended) ? 'Resume' : 'Pause', { onclick: () => { const to = !picked.every((c) => c.suspended); q.patchCards(store, picked, () => ({ suspended: to })); toast(to ? 'Paused.' : 'Resumed.'); } }),
-        smallButton('Start over', { title: 'Back to new: they come up as new cards again', onclick: () => { q.resetCards(store, picked); toast(`${plural(picked.length, 'card')} start over.`); } }),
-        smallButton('Delete', { onclick: () => { if (confirm(`Delete ${plural(picked.length, 'card')}? Their words stay.`)) { picked.forEach((c) => store.remove(`card:${c.id}`)); toast('Deleted.'); } } }),
+        smallButton('Start over', { title: 'Back to new: they come up as new cards again', onclick: () => undoToast(`${plural(picked.length, 'card')} start over as new.`, store, () => q.resetCards(store, picked)) }),
+        smallButton('Delete', { onclick: () => { undoToast(`${plural(picked.length, 'card')} deleted. Their words stay.`, store, () => picked.forEach((c) => store.remove(`card:${c.id}`))); selected.clear(); } }),
         h('button', { class: 'btn-link small', onclick: () => { selected.clear(); app.rerender(); } }, 'Clear')]);
   };
   drawBar();
@@ -193,8 +193,8 @@ export function cardEditor(app, c, done = () => {}) {
     h('span', { class: 'tiny muted' }, `${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}${c.fsrs.stability ? ` · holds about ${Math.round(c.fsrs.stability)} days` : ''}`),
     h('div', { class: 'row wrap editor-actions' },
       h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
-      h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { q.resetCards(store, [c]); done(); toast('It starts over as new.'); } }, 'Reset'),
-      h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { if (confirm('Delete this card? The word stays.')) { store.remove(`card:${c.id}`); done(); } } }, 'Delete'),
+      h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
+      h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The word stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete'),
       h('span', { class: 'grow' }),
       h('button', { class: 'btn-outline strong', onclick: () => { store.update(`card:${c.id}`, (x) => x && { ...x, front: front.value.trim() || null, back: back.value.trim() || null, captureId: capId || (x.kind === 'cloze' ? x.captureId : null) }); done(); toast('Saved.'); } }, 'Save')));
 }

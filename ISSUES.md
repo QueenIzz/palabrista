@@ -961,7 +961,9 @@ the diario's ↻ became "↻ Another"; a sky fade sits behind the tab bar on eve
 - Contrast: the "… holding" text on teal stage tiles goes white or ink by tile colour (4.5:1),
   muted hints on sky one step darker.
 
-**F. Undo everywhere** (desktop and phone)
+**F. Undo everywhere** (desktop and phone). **Deployed 2026-12-18, sw v50.** One `withUndo` in queries.js records every
+record an action touches and puts them back. Kept one confirm: "Leave these words out" at sign-in
+wipes this device's copy, which can't be undone.
 - `undoToast(text, undo, { ms = 8000 })` in `ui.js`: a dark bar with a big rose-tint "Undo"
   (desktop: bottom left, "Undo · Z"; phone: above the tab bar), a thin bar counting down; one
   at a time (a new one ends the last); Z undoes the latest while it is up.

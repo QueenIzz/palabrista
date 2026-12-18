@@ -1,6 +1,6 @@
 // The Library (sources), adding to it, a source's page with its transcript reader, and the Inbox.
 
-import { h, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
+import { h, undoToast, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
@@ -247,9 +247,10 @@ export function newSourceView(app, { lang: id, source: sid }) {
         old && h('button', {
           class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' },
           onclick: () => {
-            if (!confirm(`Delete “${old.title}” from your Library? Words you saved from it stay, with their sentences.`)) return;
-            store.remove(`source:${old.id}`);
-            store.remove(`transcript:${old.id}`);
+            undoToast(`“${old.title}” deleted. Words you saved from it stay.`, store, () => {
+              store.remove(`source:${old.id}`);
+              store.remove(`transcript:${old.id}`);
+            });
             app.go(`#/l/${id}/library`);
           },
         }, 'Delete from Library')),
@@ -347,7 +348,7 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
       h('div', { class: 'row wrap', style: { padding: '8px 4px 0' } },
         newCount > 0 && smallButton(`Mark the ${newCount} new as known`, { class: 'btn-small plain', onclick: () => markRestKnown(app, l, tr, lem, stageOfTok) }),
-        smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => { store.remove(`transcript:${sid}`); } }))));
+        smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
   }
 
   function drawSaved() {
@@ -453,9 +454,7 @@ const newLemmas = (tr, lem, stageOfTok) => [...new Set(tr.segments.flatMap((s) =
 
 function markRestKnown(app, l, tr, lem, stageOfTok) {
   const fresh = newLemmas(tr, lem, stageOfTok);
-  if (!confirm(`Mark ${plural(fresh.length, 'word')} you haven't saved as known?\n\nDo this once you've saved the ones you didn't know: it tells Palabrista the rest are words you have, so new words stand out next time.`)) return;
-  for (const w of fresh) q.markKnown(app.store, l.id, w);
-  toast(`${plural(fresh.length, 'word')} marked as known.`);
+  undoToast(`${plural(fresh.length, 'word')} marked as known, so new words stand out next time.`, app.store, () => { for (const w of fresh) q.markKnown(app.store, l.id, w); });
 }
 
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
@@ -578,7 +577,7 @@ export function inboxView(app, { lang: id }) {
     return h('section', { class: 'card pad-s stack s' },
       h('div', { class: 'row between' },
         h('span', { class: 'tiny muted ellipsis' }, [src?.title || (c.via === 'phone' ? 'From your phone' : c.via === 'extension' ? 'From the browser' : 'Quick capture'), c.t != null ? formatTime(c.t) : '', ago(c.createdAt)].filter(Boolean).join(' · ')),
-        h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete', onclick: () => { store.remove(`capture:${c.id}`); } }, icon('trash', 15))),
+        h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete', onclick: () => undoToast('Capture deleted.', store, () => store.remove(`capture:${c.id}`)) }, icon('trash', 15))),
       sentence && h('div', null, sentence),
       c.unsure && h('span', { class: 'tiny', style: { color: 'var(--rose-ink)' } }, 'Spelling not checked: fix it before making cards.'),
       c.note && h('div', { class: 'small muted' }, c.note),

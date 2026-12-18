@@ -1,7 +1,7 @@
 // C: the Words tab (a map of the frequency list colored by stage, or her own words), the word page,
 // and adding a word by hand.
 
-import { h, fitText, liveSearch, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
+import { h, undoToast, fitText, liveSearch, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
@@ -425,7 +425,7 @@ function wordPane(app, l, w) {
       const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
       return h('div', { class: 'ctx' },
         c.sentence ? h('i', null, '“', marked(c.sentence, c.span), '”') : h('span', null, c.text),
-        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => confirm('Delete this sentence? Cards made from it go too.') && (store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)), store.remove(`capture:${c.id}`)) }, 'delete')]));
+        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted, with the cards made from it.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
     }));
 
   return h('section', { class: 'card pad stack word-pane' },
@@ -460,10 +460,11 @@ function wordPane(app, l, w) {
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
         onclick: () => {
-          if (!confirm(`Delete “${lemma}”, its ${plural(w.cards.length, 'card')} and ${plural(caps.length, 'saved sentence')}?`)) return;
-          w.cards.forEach((c) => store.remove(`card:${c.id}`));
-          caps.forEach((c) => store.remove(`capture:${c.id}`));
-          store.remove(key);
+          undoToast(`“${lemma}” deleted${[w.cards.length && plural(w.cards.length, 'card'), caps.length && plural(caps.length, 'saved sentence')].filter(Boolean).map((x, i) => (i ? ' and ' : ', with its ') + x).join('')}.`, store, () => {
+            w.cards.forEach((c) => store.remove(`card:${c.id}`));
+            caps.forEach((c) => store.remove(`capture:${c.id}`));
+            store.remove(key);
+          });
           app.go(`#/l/${id}/words`);
         },
       }, 'Delete this word')));

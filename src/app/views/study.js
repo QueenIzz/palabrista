@@ -1,7 +1,7 @@
 // Study: today's review, ready-made practice sessions, a practice builder (any filter, schedule
 // untouched), and the week so far.
 
-import { h, fill, screen, langNav, roseButton, smallButton, plural, STAGE, sheet, field, input, icon, toast } from '../ui.js';
+import { h, undoToast, fill, screen, langNav, roseButton, smallButton, plural, STAGE, sheet, field, input, icon, toast } from '../ui.js';
 import { newId } from '../../data/keys.js';
 import * as q from '../../data/queries.js';
 import { addSheet } from './add.js';
@@ -55,7 +55,7 @@ export function studyView(app, { lang: id }) {
     h('b', null, mix ? '★ ' : '', r.title || r.name),
     h('span', { class: 'small muted' }, r.sub || 'Your saved mix'),
     h('b', { class: 'small ptile-n' }, r.n ? `${Math.min(r.n, Number(r.f.limit) || 20)} cards →` : 'None yet'),
-    mix && h('button', { class: 'ptile-x', 'aria-label': `Forget ${r.name}`, title: 'Forget this mix', onclick: (e) => { e.preventDefault(); if (confirm(`Forget the mix “${r.name}”?`)) store.remove(`mix:${r.id}`); } }, icon('close', 12)));
+    mix && h('button', { class: 'ptile-x', 'aria-label': `Forget ${r.name}`, title: 'Forget this mix', onclick: (e) => { e.preventDefault(); undoToast(`Mix “${r.name}” forgotten.`, store, () => store.remove(`mix:${r.id}`)); } }, icon('close', 12)));
   const practice = h('section', { class: 'stack s s-practice' },
     h('div', { class: 'row between sec-head' }, h('h2', null, 'Practice'), h('span', { class: 'tiny muted' }, 'leaves your schedule alone')),
     ready.some((r) => r.n) || mixes.length

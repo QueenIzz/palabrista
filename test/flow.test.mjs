@@ -342,3 +342,38 @@ test('review tags a new card of a "Later" word as low priority, from the card it
   q.recordReview(store, later, 3, T0);
   assert.equal(q.isLowPriority(store, store.get(`card:${later.id}`)), false, 'once started it is just a card');
 });
+
+test('undo: deleting, starting over and marking known all put the store back exactly', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'casa', ['recognize', 'cloze'], T0);
+  const cards = store.list('card:');
+  q.recordReview(store, cards[0], 3, T0);
+  const snap = () => JSON.stringify(store.keys('').sort().map((k) => [k, store.get(k)]));
+  const before = snap();
+
+  // delete a word with its cards
+  let undo = q.withUndo(store, () => { store.list('card:').forEach((c) => store.remove(`card:${c.id}`)); store.remove('word:es:casa'); });
+  assert.equal(store.list('card:').length, 0);
+  undo();
+  assert.equal(snap(), before);
+
+  // start over
+  undo = q.withUndo(store, () => q.resetCards(store, store.list('card:')));
+  assert.ok(store.list('card:').every((c) => c.fsrs.state === 'new'));
+  undo();
+  assert.equal(snap(), before);
+
+  // mark known (it makes a word that didn't exist: undo removes it again)
+  undo = q.withUndo(store, () => q.markKnown(store, 'es', 'perro', T0));
+  assert.ok(store.get('word:es:perro'));
+  undo();
+  assert.equal(store.get('word:es:perro'), undefined);
+  assert.equal(snap(), before);
+
+  // a goal and a time log
+  store.put('goal:g1', { id: 'g1', lang: 'es', text: 'Order at a café' });
+  const withGoal = snap();
+  undo = q.withUndo(store, () => store.remove('goal:g1'));
+  undo();
+  assert.equal(snap(), withGoal);
+});

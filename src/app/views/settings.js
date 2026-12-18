@@ -1,6 +1,6 @@
 // Settings: account and sync, the capture token for the phone and the extension, backup.
 
-import { h, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
+import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
@@ -171,9 +171,7 @@ export function settingsView(app, params, query) {
         h('span', { class: 'row', style: { gap: '6px' } },
           smallButton('Edit', { onclick: () => addLangSheet(app, l) }),
           h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: () => {
-            if (!confirm(`Remove ${l.name} from your languages? Its words and cards stay saved, and adding it back brings them back.`)) return;
-            store.remove(`lang:${l.id}`);
-            toast(`${l.name} removed.`);
+            undoToast(`${l.name} removed. Its words and cards stay saved.`, store, () => store.remove(`lang:${l.id}`));
           } }, 'Remove')))),
       h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
     capture: tokenCard,
