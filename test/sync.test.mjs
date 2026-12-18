@@ -131,3 +131,19 @@ test('forget drops what this device has, without deleting anything from the acco
   assert.equal(s2.keys().length, 0);
   assert.equal(s2.meta.deviceId, 'x');
 });
+
+test('a goal ticked on one device is ticked on the other, and unticking comes back', async () => {
+  const srv = fakeServer();
+  const a = device('a', 1e12);
+  const b = device('b', 1e12);
+  const g = { id: 'es-b2.reading.0', lang: 'es', kind: 'can-do', builtin: 'b2.reading.0', text: 'Read a news article', done: false, createdAt: 0 };
+  a.store.put(`goal:${g.id}`, { ...g, done: true, doneAt: a.now(), note: 'El País' });
+  await syncOnce(a.store, srv.remote, a.now);
+  await syncOnce(b.store, srv.remote, b.now);
+  assert.equal(b.store.get(`goal:${g.id}`).done, true);
+  b.tick(5000);
+  b.store.put(`goal:${g.id}`, { ...b.store.get(`goal:${g.id}`), done: false, doneAt: null });
+  await syncOnce(b.store, srv.remote, b.now);
+  await syncOnce(a.store, srv.remote, a.now);
+  assert.equal(a.store.get(`goal:${g.id}`).done, false);
+});

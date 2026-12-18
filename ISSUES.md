@@ -1101,6 +1101,10 @@ redesign" and "Common words on desktop: the whole flow" on the canvas)
   list; Jump to on the left; This session on the right (counts and the words sorted, newest first);
   K / Space / L, then 1 / 2 / 3, P to peek, Z to undo; an "All sorted" card at the end of a band.
 
+- [ ] (low priority; Isabel, 2026-12-18) Make the Common words swipe animation more satisfying.
+  It works and she's happy with it; this is polish (how the card follows the finger, flies off,
+  and the next one settles in). Mock first if it changes how anything looks.
+
 **H. Start a word sooner (replaces Priority)** **This week removed 2026-12-18 (v57):** it put the word first in line, which
 meant today whenever today had room, so it looked the same as Start today (her note). **Deployed 2026-12-18, sw v52.** A word's sibling cards still wait a day
 apart (one new card per word per day), so the text says the word is first, not both cards.
