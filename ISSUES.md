@@ -451,6 +451,81 @@ is step 3, the frequency-list source.
   vocabulary. Nav: Today · Words · Study · Diario · Library.
 
 ## Library
+- [ ] **URGENT (Isabel, 2026-12-18): adding to Library looks like it only takes a link.** She
+  wanted to paste a story and couldn't see how.
+  - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
+    on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
+    and wait for Isabel to look at it and say go.
+  - Why: "Add to library" (`newSourceView` in `src/app/views/library.js`) opens on a Link field
+    ("Paste a link (YouTube, Instagram, podcast, article)…") and has no place for text. A link
+    isn't actually required (a title alone saves), and the item's page then shows "Add the
+    words" with a paste box. But nothing says so, and it takes two screens.
+  - Fix: on the Add screen, offer "Paste the text" next to "Paste a link". Choosing it shows a big
+    text box, and sets the type to Article (with a Book/Story choice). Save makes the item and
+    its text in one go, using the same `parseTranscript` → `transcript:` record as the item page,
+    so the words are tappable right away. The title comes from the first line if left blank.
+    "Load a file" (.txt, and later PDF, see the Goals/PDF plan at the end) goes there too.
+  - Also: make "Link" read as optional, and show a "Paste a story or article" entry in Library's
+    add menu and empty state.
+  - Test: saving with text and no link makes a source plus a transcript with its lines.
+- [ ] **URGENT (Isabel, 2026-12-18, screenshot): a book or story has no proper reading view.** A
+  pasted text gets the video layout: a left column that only holds Quick capture / Log time /
+  Start timer (mostly empty space), and the text squeezed into a scrolling box on the right,
+  headed "Transcript".
+  - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
+    on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
+    and wait for Isabel to look at it and say go.
+  - Why: the source page (`sourceView` in `src/app/views/library.js`) is built around a YouTube
+    player plus a transcript. Plain text is cut into one sentence per line (`model/transcript.js`,
+    the plain-text path), so a story reads as a list of separate sentences, not paragraphs. The
+    "1 new" pills (line ~339) are made for subtitle lines, and break up the prose.
+  - Fix, for books, articles and stories (any source without a video):
+    - One centred reading column (about 65–70 characters wide), with the page itself scrolling,
+      not a box inside it. Comfortable type size and line height. Headed by the title, not
+      "Transcript".
+    - Keep her paragraphs: store which sentences start a paragraph and draw them as flowing
+      text. Sentences stay separate underneath, so a tap still saves the word with its sentence.
+    - Timer, Log time and Quick capture go to a slim bar or the header, not a column of their own.
+    - Hide the "1 new" pills while reading, or swap them for a light mark in the margin.
+    - Show where she is: remember the scroll position, and show progress as % or pages. With the
+      PDF upload and long books: chapters or page ranges, with next/previous.
+    - Keep the word tints and the ★ for words she's studying (see above). Check phone and
+      desktop, and mock both on the main canvas first.
+  - Test: pasted text with blank lines between paragraphs keeps its paragraphs, and every
+    sentence is still its own segment.
+- [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
+  can't tell what the buttons do, or whether they're what she wants.
+  - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
+    on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
+    and wait for Isabel to look at it and say go.
+  - What each part does today (`captureSheet` in `src/app/views/library.js`):
+    - "Saved under empapado": an editable box for the base word it's filed under. It looks like
+      a heading, not something you can change.
+    - "← add word before / add word after →": widen the selection to save a phrase (e.g.
+      "completamente empapado"). Nothing says that.
+    - "Make: Fill-in · Listening · Word → meaning · Meaning → word": which review cards to make.
+      Three are on by default. Listening is greyed out because a text has no timings, with no
+      reason given. With none picked, Save sends the word to the Inbox instead.
+    - "Save with its sentence": adds the word (stage Seen), keeps this sentence, and makes the
+      ticked cards.
+    - "I already know this one": counts the word as known (Common words, the Goals picture). It
+      keeps no sentence and makes no cards. It's the darkest, heaviest button, so it reads as
+      the main action.
+  - Fix: say the outcome on the buttons, and show less up front.
+    - The two answers, each labelled with what happens: "Learn it: saves this sentence and
+      3 cards" (rose, the main one) and "I know it: counts as known, no cards" (glass,
+      secondary).
+    - The word at the top with a small pencil: "filed under empapado · change". On tap it becomes
+      editable, with a one-line hint ("the dictionary form, e.g. tener for tienes").
+    - Phrase: "Save a phrase instead" opens the ← / → widening, with the phrase shown as it grows.
+    - Cards: one line, "3 cards: fill-in, word → meaning, meaning → word ▾", which opens the
+      choices with a short line each. Listening says "needs a video or audio with times"
+      instead of being greyed out.
+    - Meaning: "What it means (optional)" with "look it up" beside it. Drop the batch/AI wording.
+    - Mock it on phone and desktop on the main canvas first. The same sheet opens from the
+      Inbox and quick capture (check `Make:` near line ~642), so change them together.
+  - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
+    the button says so.
 - [ ] (Isabel, canvas comment) In a transcript, words she's studying (Seen to Recall, not yet Use)
   should stand out differently from new words, e.g. a star. The point is recognizing words in the
   wild: a tap opens a small preview card (word, stage, the line, "do you remember what it means?"
@@ -1020,7 +1095,9 @@ redesign" and "Common words on desktop: the whole flow" on the canvas)
     with Undo; sorting the next word keeps Seen. After I know it / Later, one line with Undo.
     The dark undo bar, the tally's undo link and the Make cards bar go (Practice makes cards).
   - Check the spacing on an iPhone (375, 390, 393 and 430 px wide; Safari's bars).
-- Desktop (waiting on her comments on the flow board): one card at a time instead of the row
+- **Desktop deployed 2026-12-18, sw v60** (she said "build it all" on the flow board; card 440px wide).
+  Checked at 1440×900: keys, mouse drag, 1/2/3, Z, P.
+- Desktop: one card at a time instead of the row
   list; Jump to on the left; This session on the right (counts and the words sorted, newest first);
   K / Space / L, then 1 / 2 / 3, P to peek, Z to undo; an "All sorted" card at the end of a band.
 
@@ -1143,7 +1220,9 @@ Order: A → B → C → E → D → F → G → H → I → J → L → K (asks
 ## Goals: a way to practise each can-do, and PDFs in Library (planned 2026-12-18, NOT built yet)
 Isabel's idea: each CEFR can-do on Goals should lead somewhere: a list of things to read for a
 reading goal, the diario for a writing one. Wait until the work in progress on the live app is
-done. Mock desktop and phone on the main canvas before building.
+done. **Every UI part here (the row action and sheet, the reading list, the diario prompt link,
+the PDF upload) gets mocked fully and accurately, phone and desktop, on the main canvas
+"Palabrista desktop layouts" first; Isabel looks at the mocks and says go before any building.**
 - [ ] **A "try it" action on each can-do row.** One small action next to the checkbox ("Find
   something", "Write one"), not a menu. It opens a sheet with 2–4 choices that fit that can-do
   and her level in that skill. Ticking works the same as now: the action is how she practises,

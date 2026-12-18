@@ -1326,3 +1326,24 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 @media (max-height: 720px) and (max-width: 899px) { .cw-focus { min-height: 190px; } .cw-focus .cw-big { font-size: 46px; } .cw-phone { gap: 10px; } }
 .cw-choose { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @media (max-height: 720px) and (max-width: 899px) { .cw-seg small { display: none; } .cw-focus { min-height: 170px; } }
+
+/* Common words on a desktop (G2): the same card in the middle column, the session trail on the right. */
+.cw-mid { display: flex; justify-content: center; min-height: 0; overflow: auto; padding: 4px 4px 20px; }
+.cw-mid .cw-phone { width: 100%; max-width: 440px; padding-bottom: 0; }
+.cw-mid .cw-focus { min-height: 330px; cursor: grab; }
+.cw-mid .cw-focus:active { cursor: grabbing; }
+.cw-mid .cw-focus .cw-big { font-size: 64px; }
+.cw-mid .cw-circles { padding: 0 34px; }
+.cw-kb { display: inline-block; min-width: 14px; padding: 0 5px; margin-left: 2px; border-radius: 6px; background: #F5F6F4; border: 1px solid #DDE3E4; font: 700 11px/1.5 inherit; color: #44555D; text-align: center; vertical-align: 1px; }
+.cw-cbtn.prac .cw-kb, .cw-seg .cw-kb { margin: 0 2px 0 0; }
+.cw-sess2 { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+.cw-sess2 h3 { margin: 0; font-size: 17px; }
+.cw-trail { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; margin: 0 -6px; }
+.cw-tr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px; border-radius: 12px; }
+.cw-tr a { font-weight: 700; color: var(--ink); text-decoration: none; }
+.cw-tr.new { background: #FDF1EE; box-shadow: inset 0 0 0 1px #F3C9C1; }
+.cw-tag { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #F0F3F3; color: #44555D; white-space: nowrap; }
+.cw-tag.p { background: #FBE3DE; color: #B4483C; }
+.cw-done { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 48px 28px; border-radius: 22px; }
+.cw-done h2 { margin: 0; font-family: var(--title); font-size: 34px; }
+.cw-done p { margin: 0 0 6px; max-width: 340px; }
