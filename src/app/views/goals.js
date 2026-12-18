@@ -28,38 +28,59 @@ export function stageBar(stages) {
   return h('div', { class: 'sbar' }, [5, 4, 3, 2, 1].map((s) => cnt[s] ? h('span', { style: { width: `${(100 * cnt[s]) / n}%`, background: stageColor(s) } }) : null));
 }
 
-/** Her top words, one circle each, most common first. Just a picture: the bars do the counting. */
-function wordDots(stageAt, n) {
-  const cols = 50;
-  const shown = stageAt.slice(0, n);
-  const rows = Math.ceil(shown.length / cols);
-  const canvas = h('canvas', { class: 'wdots', role: 'img', 'aria-label': `Your top ${shown.length.toLocaleString('en-US')} words, most common first, coloured by stage` });
+/**
+ * Her whole word list as liquid (take C): a drop per word (or per few words on a long list), x by
+ * rank, y from a hash of the word so it never jumps; layers of teal (yours) and rose (in progress)
+ * melt together through a blur-and-threshold filter. Flat, no motion. A click opens Common words there.
+ */
+const LIQUID = [[[3, 4, 5], '#7CC3D1'], [[4, 5], '#2F6F7E'], [[1, 2], '#F8C9BC'], [[2], '#E8806E']];
+const hash01 = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return ((x >>> 0) % 10007) / 10007; };
+let liquidSeq = 0;
+function wordLiquid(stageAt, words, id) {
+  const N = stageAt.length;
+  const k = Math.max(1, Math.ceil(N / 2500)); // words per drop
+  const drops = [];
+  for (let i = 0; i < N; i += k) {
+    const cnt = [0, 0, 0, 0, 0, 0];
+    for (let j = i; j < Math.min(N, i + k); j++) cnt[stageAt[j] || 0]++;
+    const st = cnt.indexOf(Math.max(...cnt));
+    if (st) drops.push({ rank: i, st, y: hash01(words[i] || String(i)), r: 0.75 + hash01(`r${words[i]}`) * 0.5 });
+  }
+  // Her edge: the first 100-word stretch where less than half is hers (Recall or further).
+  let edgeAt = null;
+  for (let i = 0; i + 100 <= N; i += 50) { const yours = stageAt.slice(i, i + 100).filter((x) => x >= 3).length; if (yours < 50) { edgeAt = i + 1; break; } }
+  const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n % 1000 ? 1 : 0)}k` : String(n));
+  const box = h('div', { class: 'liquid' });
+  let lastW = 0;
   const draw = () => {
-    const w = canvas.clientWidth;
-    if (!w) return;
-    const dpr = devicePixelRatio || 1;
-    const step = w / cols;
-    canvas.style.height = `${rows * step}px`;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(rows * step * dpr);
-    const g = canvas.getContext('2d');
-    if (!g) return;
-    g.scale(dpr, dpr);
-    const r = step * 0.36;
-    shown.forEach((s, i) => {
-      g.fillStyle = stageColor(s);
-      g.beginPath();
-      g.arc((i % cols) * step + step / 2, Math.floor(i / cols) * step + step / 2, r, 0, Math.PI * 2);
-      g.fill();
-    });
+    const W = Math.round(box.clientWidth);
+    if (!W || W === lastW) return;
+    lastW = W;
+    const small = W < 600;
+    const H = phone() ? 100 : small ? 150 : 160, base = W < 400 ? 3.6 : W < 700 ? 5.5 : 8, blur = W < 400 ? 3 : W < 700 ? 4.5 : 6;
+    const uid = `lq${++liquidSeq}`;
+    const layer = ([set, color], li) => `<g filter="url(#${uid}f)" fill="${color}">${drops.filter((d) => set.includes(d.st)).map((d) => `<circle cx="${((d.rank / N) * W).toFixed(1)}" cy="${(d.y * (H + 16) - 8).toFixed(1)}" r="${(base * d.r).toFixed(1)}"/>`).join('')}</g>`;
+    const ticks = (small ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => `<span style="left:${f * 100}%;transform:translateX(${f === 0 ? '0' : f === 1 ? '-100%' : '-50%'})">#${fmt(Math.max(1, Math.round(f * N)))}</span>`).join('');
+    const cefr = [[2500, 'B1'], [4000, 'B2'], [8000, 'C1']].filter(([n]) => n < N).map(([n, t]) => `<span class="lq-cefr" title="Rough: about how many words a ${t} learner knows" style="left:${(n / N) * 100}%">▲ ${t}</span>`).join('');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your ${N.toLocaleString('en-US')} most common words as liquid: teal is yours, rose is in progress, pale is not yet"><defs>
+<filter id="${uid}f" x="-5%" y="-20%" width="110%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="${blur}"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter>
+<clipPath id="${uid}c"><rect width="${W}" height="${H}" rx="${small ? 12 : 16}"/></clipPath></defs>
+<g clip-path="url(#${uid}c)"><rect width="${W}" height="${H}" fill="#EAF5F8"/>${LIQUID.map(layer).join('')}</g></svg>`
+      + (edgeAt ? `<div class="lq-edge" style="left:${((edgeAt - 1) / N) * 100}%"><span>Your edge · #${edgeAt.toLocaleString('en-US')}</span></div>` : '')
+      + `<div class="lq-ticks">${ticks}${cefr}</div>`;
   };
+  box.addEventListener('click', (e) => {
+    const r = box.getBoundingClientRect();
+    const rank = Math.max(1, Math.round(((e.clientX - r.left) / r.width) * N));
+    const b = BANDS.find(([a, z]) => rank >= a && rank <= z) || BANDS[BANDS.length - 1];
+    location.hash = `#/l/${id}/common?b=${b[0]}`;
+  });
   requestAnimationFrame(draw);
-  new ResizeObserver(draw).observe(canvas);
-  return canvas;
+  new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(draw, 120); }).observe(box);
+  return box;
 }
+const liquidLegend = () => h('div', { class: 'glegend' }, [['#2F6F7E', 'Use and known'], ['#7CC3D1', 'Recall'], ['#E8806E', 'Recognize'], ['#F8C9BC', 'Seen'], ['#EAF5F8', 'Not yet']].map(([c, t]) => h('span', null, h('i', { style: { background: c } }), t)));
 
-const legend = () => h('div', { class: 'glegend' },
-  [5, 4, 3, 2, 1, 0].map((s) => h('span', null, h('i', { style: { background: stageColor(s) } }), s ? STAGE[s].name : 'Not yet')));
 
 /** Everyday Spanish: the dots, how much of everyday speech she knows, the bands, and the way in. */
 function everydayCard(app, l) {
@@ -90,10 +111,9 @@ function everydayCard(app, l) {
   const pct = ([a, b]) => { const s = stageAt.slice(a - 1, b); return Math.round((100 * s.filter(Boolean).length) / (s.length || 1)); };
   const left = ([a, b]) => sortedAt.slice(a - 1, b).filter((x) => !x).length;
   const edge = BANDS.find((b) => b[0] <= freq.length && left(b) > 0) || BANDS[0];
-  const n = phone() ? 1000 : 2000;
   return h('section', { class: 'card pad ev-card' },
-    h('div', { class: 'ev-dots' }, wordDots(stageAt, n), legend(),
-      h('span', { class: 'tiny muted' }, `Your top ${Math.min(n, freq.length).toLocaleString('en-US')} ${signs ? 'signs' : 'words'}, most common first, one circle each`)),
+    h('div', { class: 'ev-dots' }, wordLiquid(stageAt, freq, id), liquidLegend(),
+      h('span', { class: 'tiny muted' }, `Your ${freq.length.toLocaleString('en-US')} most common ${signs ? 'signs' : 'words'}, the most common on the left. Click a stretch to sort it.`)),
     h('div', { class: 'ev-head' },
       h('h2', null, signs ? 'Everyday ASL' : `Everyday ${langEn(l)}`),
       headline),

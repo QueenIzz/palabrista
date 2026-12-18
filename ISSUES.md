@@ -1058,6 +1058,8 @@ now also says "Saved · n palabras".
   says yes.
 
 **L. Everyday words as liquid, take C** (Goals, replaces the circles; the bars stay)
+**Deployed 2026-12-18, sw v55.** One drop per 4 words on a 10,000-word list (2,500 drops); drop
+size goes by the panel's width. Checked with 4,000 throwaway words; speed on her phone still to see.
 - An SVG built in `goals.js`:
   - one drop per word of her whole list (or per 4–6 words when the list is over ~3,000, so a
     phone stays fast), x by rank, y from a hash of the lemma so it never jumps between visits;
