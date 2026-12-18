@@ -82,7 +82,7 @@ export function libraryView(app, { lang: id }, query) {
 
   const tile = (s, big) => h('div', { class: `lib-tile${big ? ' big' : ''}`, style: { background: TYPE_TINT[s.type] || TYPE_TINT.other } },
     big ? h('span', { class: 'eyebrow', style: { color: 'var(--rose-ink)' } }, 'Continue') : icon(TYPE_ICON[s.type] || 'article', 22),
-    big ? h('span', { class: 'row', style: { gap: '10px' } }, h('span', { class: 'lib-play' }, icon('play', 16)), s.progress && h('b', { class: 'lib-at' }, String(s.progress).split(/\s+(?:of|de|\/)\s+/)[0]))
+    big ? h('span', { class: 'row', style: { gap: '10px' } }, h('span', { class: 'lib-play' }, icon('play', 16)), s.progress && h('b', { class: 'lib-at' }, String(s.progress)))
       : h('span', { class: 'tiny', style: { fontWeight: 700, marginLeft: 'auto', alignSelf: 'flex-end' } }, SHORT[s.type] || ''));
   const bar = (s) => { const p = progressPart(s); return p != null && h('div', { class: `lib-bar${s.status === 'done' ? ' done' : ''}` }, h('div', { style: { width: `${Math.round(p * 100)}%` } })); };
   const savedLine = (s) => { const n = savedOf(s).length; const st = starsOf(s); return n ? h('span', { class: 'small' }, h('b', null, `${n} saved`), st ? [' · ', h('span', { class: 'star-n' }, `★ ${st}`)] : '') : h('b', { class: 'small' }, 'Nothing saved yet'); };
@@ -149,11 +149,17 @@ export function libraryView(app, { lang: id }, query) {
   const filters = h('div', { class: 'row lib-filters' },
     h('div', { class: 'chips nowrap' },
       ...(wide ? [chip('All', !t, { t: '' }), chip('Watch', t === 'watch', { t: 'watch' }), chip('Read', t === 'read', { t: 'read' }), chip('Listen', t === 'listen', { t: 'listen' }), h('span', { class: 'vsep' })] : []),
-      chip('Going', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }),
+      chip('Going', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }), chip('Everything', f === 'all', { f: 'all' }),
       ...(wide ? [] : [chip('Watch', t === 'watch', { t: t === 'watch' ? '' : 'watch' }), chip('Read', t === 'read', { t: t === 'read' ? '' : 'read' }), chip('Listen', t === 'listen', { t: t === 'listen' ? '' : 'listen' })])),
     wide && h('label', { class: 'mini-sel', style: { marginLeft: 'auto' } }, h('span', { class: 'muted' }, 'Sort: '),
       h('select', { onchange: (e) => app.go(href({ sort: e.target.value })) }, [['opened', 'Last opened'], ['saved', 'Most saved'], ['az', 'A–Z']].map(([v, x]) => h('option', { value: v, selected: v === sort }, x)))));
-  const empty = h('div', { class: 'card pad empty-note muted' }, all.length ? 'Nothing here with this filter.' : 'Add what you watch, read and listen to. Paste a YouTube link to watch with its transcript and save words as you go.');
+  const empty = all.length ? h('div', { class: 'card pad empty-note muted' }, 'Nothing here with this filter.')
+    : h('section', { class: 'card pad lib-empty' },
+      h('span', { class: 'lib-empty-cloud', html: '<svg viewBox="0 0 120 64" width="120" height="64" aria-hidden="true"><path d="M30 56c-12 0-20-7-20-17s8-17 19-17c3-11 13-18 25-18 13 0 23 8 26 20 11 0 20 7 20 16s-8 16-19 16z" fill="#E6F2F5"/></svg>' }),
+      h('h2', null, 'Clear skies here'),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'Add what you watch, read and listen to. Paste a YouTube link to watch it with its transcript and save words as you go.'),
+      h('a', { class: 'btn-white', href: `#/l/${id}/library/new` }, '+ Add your first one'),
+      h('button', { class: 'btn-link small', onclick: () => findSheet() }, 'or find something new'));
 
   const kicker = [h('b', null, `${going.length} going`), ` · ${plural(thisMonth, 'word')} ${wide ? 'saved from here ' : ''}this month`];
   if (wide) {
@@ -162,7 +168,7 @@ export function libraryView(app, { lang: id }, query) {
         wide: true,
         body: [
           h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')),
-            h('div', { class: 'row', style: { gap: '10px' } }, h('button', { class: 'btn-glass', onclick: findSheet }, icon('search', 16), ' Find something new'), h('a', { class: 'btn-white', href: `#/l/${id}/library/new` }, '+ Add to library'))),
+            h('div', { class: 'row', style: { gap: '10px' } }, h('a', { class: 'btn-white main', href: `#/l/${id}/library/new` }, '+ Add to library'), h('button', { class: 'btn-glass', onclick: findSheet }, icon('search', 16), ' Find something new'))),
           h('div', { class: 'lib-grid' },
             h('div', { class: 'stack' }, heroCard, filters, shown.length ? h('div', { class: 'lib-cards' }, shown.map(card)) : !hero && empty),
             h('div', { class: 'stack' }, inboxCard, findCard, tip)),
@@ -173,7 +179,7 @@ export function libraryView(app, { lang: id }, query) {
   }
   return {
     el: screen({
-      body: [h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')), h('button', { class: 'round glass', 'aria-label': 'Find something new', onclick: findSheet }, icon('search', 18))),
+      body: [h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')), h('div', { class: 'row', style: { gap: '8px' } }, h('button', { class: 'round glass', 'aria-label': 'Find something new', onclick: findSheet }, icon('search', 18)), h('a', { class: 'round add-round', href: `#/l/${id}/library/new`, 'aria-label': 'Add to library' }, icon('plus', 20)))),
         heroCard, inboxCard, filters, shown.length ? h('div', { class: 'stack s' }, shown.map(row)) : !hero && empty, findCard, tip],
       nav: langNav(id, 'library', () => addSheet(app, l)),
     }),
@@ -595,6 +601,7 @@ export function inboxView(app, { lang: id }) {
   return {
     el: screen({
       back: { href: `#/l/${id}/library`, label: 'Library' }, tag: l.name, title: 'Inbox',
+      right: !l.signed && smallButton('+ Quick capture', { href: `#/l/${id}/quick` }),
       body: items.length ? [
         h('div', { class: 'card pad-s stack s' },
           h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make, () => rememberMake(l.signed, make))),

@@ -1211,3 +1211,16 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 @media (max-width: 899px) {
   .build .start-bar, .study-these { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px) !important; background: #fff !important; }
 }
+
+/* Deploy D: adding from where you are. */
+.btn-white.main { box-shadow: 0 10px 26px rgba(30, 80, 96, .18), 0 1px 2px rgba(30, 80, 96, .1); font-weight: 750; }
+.add-round { width: 44px; height: 44px; background: #fff; color: var(--ink); box-shadow: var(--shadow-chip); }
+.lib-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 34px 24px; }
+.lib-empty h2 { margin: 0; }
+.lib-empty p { max-width: 380px; }
+.lib-empty .btn-link { font-weight: 700; }
+.lib-filters .chips.nowrap { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+/* Long titles: two lines in Today's plan, one in a Quick study chip. */
+.plan-txt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qchip { display: inline-flex; max-width: 100%; white-space: nowrap; }
+.qchip-l { overflow: hidden; text-overflow: ellipsis; max-width: 200px; }

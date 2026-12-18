@@ -82,7 +82,7 @@ export function wordsView(app, { lang: id }, query) {
     h('span', { class: 'tiny muted wrow-r' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : /\s/.test(w.lemma) ? 'phrase' : '—')));
 
   const listPane = h('section', { class: 'card pad stack words-list' },
-    searchBox,
+    wide ? h('div', { class: 'row', style: { gap: '8px' } }, h('div', { class: 'grow' }, searchBox), smallButton(l.signed ? '+ Add a sign' : '+ Add a word', { href: `#/l/${id}/word-new` })) : searchBox,
     h('div', { class: 'chips' }, chips.map(([k, label]) => h('button', { class: `chip-s${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
     h('div', { class: 'row between wrap', style: { gap: '6px' } },
       sel([...(freq.length ? [['freq', 'most common first']] : []), ['added', 'newest first'], ['stage', 'furthest along'], ['due', 'due soonest'], ['az', 'A–Z']], sort, 'sort', 'Sort:'),
@@ -108,10 +108,11 @@ export function wordsView(app, { lang: id }, query) {
 
   return {
     el: screen({
-      kicker: wide ? null : [h('b', null, ws.length.toLocaleString()), ` ${unitName} · `, h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know'],
-      title: wide ? null : (l.signed ? 'Signs' : 'Words'),
       wide: true,
-      body: wide ? h('div', { class: 'words-split' }, listPane, chosen ? wordPane(app, l, chosen) : h('section', { class: 'card pad muted' }, `Pick a ${unitName.slice(0, -1)} on the left.`)) : listPane,
+      body: wide ? h('div', { class: 'words-split' }, listPane, chosen ? wordPane(app, l, chosen) : h('section', { class: 'card pad muted' }, `Pick a ${unitName.slice(0, -1)} on the left.`))
+        : [h('div', { class: 'row between lib-head' },
+          h('div', null, h('p', { class: 'kicker' }, h('b', null, ws.length.toLocaleString()), ` ${unitName} · `, h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know'), h('h1', { class: 'title' }, l.signed ? 'Signs' : 'Words')),
+          h('a', { class: 'round add-round', href: `#/l/${id}/word-new`, 'aria-label': l.signed ? 'Add a sign' : 'Add a word' }, icon('plus', 20))), listPane],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
     destroy: () => removeEventListener('keydown', onKey),

@@ -270,7 +270,7 @@ export function today(app, { lang: id }) {
   const quickCard = h('section', { class: 'card pad stack s t-quick' },
     h('div', { class: 'row between' }, h('h2', null, 'Quick study'), h('a', { class: 'more-a', href: `#/l/${id}/study` }, 'Build your own →')),
     quick.length
-      ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref(x.f) }, x.label, ' · ', Math.min(x.n, x.f.hardest ? 20 : x.n))))
+      ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref(x.f), title: x.label }, h('span', { class: 'qchip-l' }, x.label), ' · ', Math.min(x.n, x.f.hardest ? 20 : x.n))))
       : h('span', { class: 'small muted' }, 'Practice sessions show up here once you have cards.'));
 
   const head = h('div', { class: 'today-head' },

@@ -668,6 +668,18 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   "20 of 20 cards · Start →" bar and the tab bar.** Half-hidden chips peek out in the gap.
 
 ### Doesn't do what you'd expect
+- [ ] **(Isabel, 2026-12-18) Time tracking doesn't really work.** What the code does
+  (`src/app/timer.js`, `queries.js` `logAutoTime`):
+  - Time is only saved when she leaves the screen inside the app (the screen's `destroy`). Closing
+    the tab, swiping the app away or the phone killing it in the background loses everything
+    counted since she opened the screen, so on a phone most sessions never land.
+  - A visit under 30 seconds counts as nothing, and each visit is rounded to whole minutes.
+  - "Active" means she touched, typed or scrolled in the last minute. Reading a long passage,
+    listening, or watching a video that isn't on YouTube stops counting after a minute.
+  - Only Review, the diario editor and a Library item's page count. Common words, Find my level
+    and anything done outside the app (Netflix, a book, a class) only count if she logs it by hand
+    on the Time page, which sits two taps deep under Goals.
+  Plan: deploy N below.
 - [ ] **(Isabel) No obvious way to add something to the Library from the Library.** On a phone,
   the only way is the + in the tab bar, which opens a general menu. The Library's own empty state
   says "Add what you watch…" with no button. On desktop, "+ Add to library" is a white pill beside
@@ -913,7 +925,8 @@ review): nothing wider than its box.
 - Search as you type on Words and All cards (150 ms debounce, keep the caret; Enter still works).
 - Tips page: the ⚑ line now matches what's on screen.
 
-**D. Adding from where you are**
+**D. Adding from where you are** **Deployed 2026-12-18, sw v49.** The status chip that shows everything is
+called "Everything" (desktop already has an "All" for types).
 - Library title row:
   - desktop: "+ Add to library" becomes the main button (white, deeper shadow, first in weight);
     "Find something new" stays glass beside it;
@@ -1066,6 +1079,19 @@ the diario's ↻ became "↻ Another"; a sky fade sits behind the tab bar on eve
 - If the voice fails, say so on the card and mention the silent switch.
 - She tests on her iPhone; tick only after that.
 
-Order: A → B → C → E → D → F → G → H → I → J → L → K (asks her first) → M (with her phone).
+**N. Time that counts itself** (from her 2026-12-18 note)
+- Save as it goes: every minute, and on `visibilitychange` (hidden) and `pagehide`, add what's
+  been counted (`timer.take()`) to today's auto log; `destroy` only adds the rest. Seconds carry
+  over between saves, so short visits add up instead of vanishing under 30 s.
+- Active for longer where she reads or listens: 5 minutes after the last touch on a Library
+  item's page and in the diario; while a YouTube video plays it always counts.
+- Common words and Find my level log as "Study".
+- A Library item that isn't a YouTube video (a show, a book, a podcast): a "Start timer" on its
+  page that counts while it runs, even with the phone locked (start time saved, so it survives a
+  reload), and logs as Watching / Reading / Listening when she stops it.
+- "Log time" on Today's plan line for a watched show, so hand-logging is one tap from Today.
+- Tests: carry-over seconds, a save on hide adds once (no double count), the timer survives a reload.
+
+Order: A → B → C → E → D → F → G → H → I → J → L → K (asks her first) → M (with her phone) → N.
 (The word-list questions, 12 to 14 in the first draft, were left to Claude: decided above, in
 "Word list overhaul".)
