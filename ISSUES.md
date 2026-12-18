@@ -742,6 +742,13 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 Follows step 3 (our own list from subtitles, news and Wikipedia, with a short meaning for each
 of the top 3,000; review page "Spanish word list: top 3,000 to check",
 https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
+- [ ] **(Isabel, 2026-12-18) Words past #3,000 have no meaning.**
+  - Why: the bundled list has short meanings only for the top 3,000, but the list goes to
+    10,000, so Common words past #3,000 shows the word with nothing to peek at.
+  - Plan: write meanings for #3,001–10,000 in the same checked pass as the fix below (common
+    senses, against a dictionary), so the rebuilt list ships with a meaning for every word. Until
+    then, Common words past #3,000 says "No meaning yet · look it up ↗" (a link to a dictionary)
+    instead of an empty peek.
 - [ ] **Some meanings are wrong.**
   - Why: the meanings were written in batches from the bare word, with no context, so a word with
     several senses got the wrong one or too narrow a one.
@@ -997,7 +1004,8 @@ row. Also fixed: the Make cards bar sat on the tab bar since deploy E.
 - Reduce Motion: slide out, no spin, no bounce.
 - Check on her iPhone (Safari) before ticking it.
 
-**H. Start a word sooner (replaces Priority)** **Deployed 2026-12-18, sw v52.** A word's sibling cards still wait a day
+**H. Start a word sooner (replaces Priority)** **This week removed 2026-12-18 (v57):** it put the word first in line, which
+meant today whenever today had room, so it looked the same as Start today (her note). **Deployed 2026-12-18, sw v52.** A word's sibling cards still wait a day
 apart (one new card per word per day), so the text says the word is first, not both cards.
 - Remove `priorityRow` from the word page and pane (`words.js:438`, `:471`). Common words keeps
   Later (low priority, two months) and its "Low priority" tag.

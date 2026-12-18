@@ -472,7 +472,7 @@ function wordPane(app, l, w) {
 /** Where the word's new cards sit in line: First jumps it, Later waits (two months, then behind the rest). */
 /**
  * Start a word sooner (replaces Priority): only while its new cards are waiting in line. Says how
- * many words are ahead and when it would start; Start today / This week move it up, with Undo.
+ * many words are ahead and when it would start; Start today moves it up, with Undo.
  */
 function startRow(app, l, w) {
   const st = q.wordStart(app.store, l.id, w.lemma);
@@ -485,8 +485,7 @@ function startRow(app, l, w) {
   return h('div', { class: 'start-row' },
     h('span', null, h('b', null, `${cardsWord} waiting. `), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${q.dayText(st.offset)}. ` : `It starts ${q.dayText(st.offset)}. `, st.offset > 0 ? 'Want it sooner?' : ''),
     st.offset > 0 && h('span', { class: 'row', style: { gap: '8px' } },
-      smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') }),
-      st.offset > 1 && smallButton('This week', { onclick: () => set('week') })));
+      smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') })));
 }
 
 /** What Claude filled in through the connector: example sentences, grammar notes, a picture. */
