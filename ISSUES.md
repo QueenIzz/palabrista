@@ -453,6 +453,7 @@ is step 3, the frequency-list source.
 ## Library
 - [ ] **URGENT (Isabel, 2026-12-18): adding to Library looks like it only takes a link.** She
   wanted to paste a story and couldn't see how.
+  - **Mocked 2026-12-18:** board "1 · Add to library: paste a story" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
     on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
     and wait for Isabel to look at it and say go.
@@ -472,6 +473,7 @@ is step 3, the frequency-list source.
   pasted text gets the video layout: a left column that only holds Quick capture / Log time /
   Start timer (mostly empty space), and the text squeezed into a scrolling box on the right,
   headed "Transcript".
+  - **Mocked 2026-12-18:** board "2 · A reading view for stories and articles" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
     on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
     and wait for Isabel to look at it and say go.
@@ -494,6 +496,7 @@ is step 3, the frequency-list source.
   - Test: pasted text with blank lines between paragraphs keeps its paragraphs, and every
     sentence is still its own segment.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
+  - **Mocked 2026-12-18:** board "3 · Save this word, clearer" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   can't tell what the buttons do, or whether they're what she wants.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
     on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
