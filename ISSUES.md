@@ -978,6 +978,9 @@ wipes this device's copy, which can't be undone.
   (memory store).
 
 **G. Common words: swipe that works and feels good** (phone; desktop keeps K / L / Space / Z)
+**Deployed 2026-12-18, sw v51; checked with emulated touch in headless Chrome, still to check on
+her iPhone.** Recognize / Recall stay, as "Already recognize" / "Already recall" under the swipe
+row. Also fixed: the Make cards bar sat on the tab bar since deploy E.
 - Buttons in this order: I know it (← swipe) | Later | Learn (swipe →). Later is a button only.
 - Touch: listen to `touchstart` / `touchmove` / `touchend` (not just pointer events). Once the
   finger moves 10 px with |dx| > |dy|, call `preventDefault` (listener `passive: false`) so iPhone

@@ -213,17 +213,21 @@ export function commonView(app, { lang: id }, query) {
     const cur = todo[0];
     const n = sess.learn.length;
     const m = cur ? meaningOf(cur.w, cur.lemma) : '';
-    let x0 = null;
     const card = cur
-      ? h('section', { class: 'card pad stack cw-focus', onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (dx < -60) act(cur.w, 'known'); else if (dx > 60) act(cur.w, 'seen'); } },
+      ? h('section', { class: 'card pad stack cw-focus' },
+        h('span', { class: 'cw-stamp learn', 'aria-hidden': 'true' }, 'LEARN'), h('span', { class: 'cw-stamp know', 'aria-hidden': 'true' }, 'I KNOW IT'),
         h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')} · ${todo.length} left here`),
         fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code }),
         peeked.has(cur.lemma)
           ? h('div', { class: 'cw-mbox' }, m || h('i', { class: 'muted' }, 'no meaning yet'), h('span', { class: 'tiny muted' }, 'you peeked'))
           : h('button', { class: 'cw-mbox peek', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to peek at the meaning'),
+        // The swipe pair at the edges with Later between them; Recognize / Recall under them.
         h('div', { class: 'cw-pbtns' },
-          STAGE_BTNS.map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, t), h('span', { class: 'tiny' }, k === 'known' ? '← swipe' : k === 'seen' ? 'swipe →' : signs ? sub.replace('L', 'sign').replace('English', 'meaning') : sub.replace('L', langEn(l))))),
-          h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'low priority'))))
+          h('button', { class: 'cw-pb known', onclick: () => fling(-1, 'known') }, h('b', null, 'I know it'), h('span', { class: 'tiny' }, '← swipe')),
+          h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'not now')),
+          h('button', { class: 'cw-pb seen', onclick: () => fling(1, 'seen') }, h('b', null, 'Learn'), h('span', { class: 'tiny' }, 'swipe →'))),
+        h('div', { class: 'cw-pbtns two' },
+          STAGE_BTNS.filter(([k]) => k === 'recognize' || k === 'recall').map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, `Already ${t.toLowerCase()}`), h('span', { class: 'tiny' }, signs ? sub.replace('L', 'sign').replace('English', 'meaning') : sub.replace('L', langEn(l)))))))
       : h('section', { class: 'card pad stack' }, h('b', null, `Every ${unit.slice(0, -1)} in ${bandLabel(band)} is sorted.`), (() => { const nx = bands[bands.indexOf(band) + 1]; return nx && h('a', { href: `#/l/${id}/common?b=${nx[0]}`, style: { fontWeight: 800 } }, `On to ${bandLabel(nx)} →`); })());
     fill(phoneEl,
       card,
@@ -233,8 +237,77 @@ export function commonView(app, { lang: id }, query) {
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
         r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'to learn · New', recognize: 'to learn · Recognize', recall: 'to learn · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
       n > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${n} to learn`), ' · ', h('span', { class: 'small muted' }, `start ${q.dayText(q.newCardsStart(store, id).offset)}`)),
-        h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))));
+        h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))),
+      // After every sort: what just happened, with Undo, until the next one.
+      lastSort && sess.undo.at(-1)?.lemma === lastSort.lemma && h('div', { class: 'undo-bar cw-sorted', role: 'status' },
+        h('span', { class: 'grow' }, h('b', null, label(lastSort.lemma)), ' · ', { known: 'I know it', seen: 'to learn', later: 'later', recognize: 'Recognize', recall: 'Recall' }[lastSort.kind] || ''),
+        h('button', { class: 'undo-btn', onclick: () => { const d = lastSort.dir; lastSort = null; undoLast(); flyBack = d; drawPhone(); } }, 'Undo')));
+    wireSwipe();
+    const el = phoneEl.querySelector('.cw-focus');
+    if (el && flyBack && !still) {
+      el.style.transition = 'none';
+      el.style.transform = `translateX(${flyBack * innerWidth}px) rotate(${flyBack * 18}deg)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .35s cubic-bezier(.3, 1.3, .5, 1)'; el.style.transform = ''; }));
+    } else if (el && !still) el.classList.add('rise');
+    flyBack = null;
   };
+  let flyBack = null;
+
+  // The swipe (phones): the card follows the finger, a stamp fades in, and past a third of its
+  // width (or a flick) it flies off; short of that it springs back. Vertical drags still scroll.
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let flingTo = null;
+  function fling(dir, kind) {
+    const card = phoneEl.querySelector('.cw-focus');
+    const w = card && rows.find((r) => !r.c && !r.mine)?.w;
+    if (!card || !w) return;
+    card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
+    card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 18}deg)`}`;
+    card.style.opacity = '0';
+    flingTo = setTimeout(() => { act(w, kind); lastSort = { lemma: lem(w), kind, dir }; drawPhone(); }, still ? 180 : 240);
+  }
+  let lastSort = null;
+  function wireSwipe() {
+    const card = phoneEl.querySelector('.cw-focus');
+    if (!card) return;
+    const stamps = { learn: card.querySelector('.cw-stamp.learn'), know: card.querySelector('.cw-stamp.know') };
+    let x0 = 0, y0 = 0, t0 = 0, dx = 0, mode = null; // mode: null (undecided) | 'x' (swiping) | 'y' (scrolling)
+    const set = () => {
+      card.style.transform = `translateX(${dx}px) rotate(${still ? 0 : dx / 20}deg)`;
+      const k = Math.min(1, Math.abs(dx) / (card.offsetWidth / 3));
+      stamps.learn.style.opacity = dx > 0 ? k : 0;
+      stamps.know.style.opacity = dx < 0 ? k : 0;
+    };
+    const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; card.style.transition = 'none'; };
+    const move = (x, y, e) => {
+      if (mode === 'y') return;
+      const mx = x - x0, my = y - y0;
+      if (!mode) {
+        if (Math.hypot(mx, my) < 10) return;
+        mode = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+        if (mode === 'y') return;
+      }
+      e.cancelable && e.preventDefault();
+      dx = mx;
+      set();
+    };
+    const end = () => {
+      if (mode !== 'x') { mode = null; return; }
+      mode = null;
+      const fast = Math.abs(dx) / Math.max(1, performance.now() - t0) > 0.6 && Math.abs(dx) > 40;
+      if (Math.abs(dx) > card.offsetWidth / 3 || fast) return fling(dx > 0 ? 1 : -1, dx > 0 ? 'seen' : 'known');
+      card.style.transition = still ? 'transform .15s' : 'transform .35s cubic-bezier(.3, 1.6, .5, 1)';
+      dx = 0;
+      set();
+    };
+    card.addEventListener('touchstart', (e) => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    card.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
+    card.addEventListener('touchend', end);
+    card.addEventListener('touchcancel', end);
+    card.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; start(e.clientX, e.clientY); card.setPointerCapture(e.pointerId); });
+    card.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && e.buttons) move(e.clientX, e.clientY, e); });
+    card.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(); });
+  }
 
   const redraw = () => { if (wide()) { drawRows(); drawSides(); } else drawPhone(); };
 

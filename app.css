@@ -1237,3 +1237,19 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
   .undo-bar { left: 12px; right: 12px; width: auto; margin: 0 auto; max-width: 536px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 74px); }
   .undo-key { display: none; }
 }
+
+/* Common words on a phone: the swipe. */
+.cw-focus { position: relative; transform-origin: 50% 120%; will-change: transform; }
+.cw-stamp { position: absolute; top: 18px; padding: 4px 10px; border-radius: 10px; border: 2.5px solid currentColor; font-family: var(--title); font-weight: 750; font-size: 18px; letter-spacing: .04em; opacity: 0; pointer-events: none; }
+.cw-stamp.learn { right: 18px; color: var(--rose-ink); transform: rotate(8deg); }
+.cw-stamp.know { left: 18px; color: var(--slate); transform: rotate(-8deg); }
+.cw-pbtns.two { grid-template-columns: 1fr 1fr; }
+.cw-focus.rise { animation: cw-rise .28s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes cw-rise { from { transform: scale(.95) translateY(10px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .cw-focus.rise { animation: none; } }
+@media (max-width: 899px) {
+  .screen.has-nav .cw-pbar { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); background: #fff; }
+  .cw-sorted { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); }
+  .cw-phone:has(.cw-pbar) .cw-sorted { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 130px); }
+  .cw-phone { padding-bottom: 130px; }
+}
