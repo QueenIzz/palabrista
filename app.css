@@ -1257,3 +1257,11 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 /* Start a word sooner (the word page). */
 .start-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 16px; border-radius: 14px; background: var(--sky3); font-size: 15px; }
 .start-row.on { background: #E8F4EC; }
+
+/* Diario, 900–1099 px: two columns (calendar and past entries | the page), the hints as a row of cards under the page. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .dgrid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .dgrid > .dright { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; }
+  .dgrid > .dpage { min-height: calc(100vh - 330px); }
+  .dpast-list { max-height: calc(100vh - 560px); min-height: 200px; overflow-y: auto; }
+}

@@ -1016,7 +1016,8 @@ apart (one new card per word per day), so the text says the word is first, not b
 - Tests: Start today shows up today even when the limit is used; This week goes ahead of normal
   words; Undo clears both; a word whose cards started shows no box.
 
-**I. Diario from 900 px**
+**I. Diario from 900 px** **Deployed 2026-12-18, sw v53.** "Done for today" already opened the entry; it
+now also says "Saved · n palabras".
 - `diario.js:114` `wideScreen` → 900 px. From 900 to 1099 it's two columns (calendar and past
   entries | the page), with the hints as a row of cards under the page; from 1100 the three
   columns as now.

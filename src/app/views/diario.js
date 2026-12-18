@@ -111,7 +111,7 @@ const usedIn = (text, known, lem) => [...new Set(tokenize(text || '').map((t) =>
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const wideScreen = () => matchMedia('(min-width: 1100px)').matches;
+const wideScreen = () => matchMedia('(min-width: 900px)').matches;
 const locale = (l) => (isSpanish(l) ? 'es' : undefined);
 const weekdayDay = (l, t) => cap1(new Date(t).toLocaleDateString(locale(l), { weekday: 'long', day: 'numeric' }).replace(',', ''));
 const longDate = (l, t) => new Date(t).toLocaleDateString(locale(l), { weekday: 'long', day: 'numeric', month: 'long' });
@@ -296,7 +296,7 @@ export function diarioView(app, { lang: id }, query = {}) {
       w.promptEl, w.field,
       h('div', { class: 'dfoot row between wrap' },
         h('span', { class: 'small muted' }, w.status, ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
-        h('button', { class: 'btn-soft strong', onclick: () => { const done = w.done(); if (done) { edits.delete(done); app.go(`#/l/${id}/diario?e=${done}`); } } }, 'Done for today')));
+        h('button', { class: 'btn-soft strong', onclick: () => { const done = w.done(); if (done) { edits.delete(done); const n = (store.get(`entry:${done}`)?.text || '').split(/\s+/).filter(Boolean).length; app.go(`#/l/${id}/diario?e=${done}`); toast(`Saved · ${n} ${n === 1 ? 'palabra' : 'palabras'}`); } } }, 'Done for today')));
     const hideBtn = h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.setItem('palabrista.diario.focus', '1'); app.rerender(); } }, 'Hide hints · focus mode');
     right = focus
       ? h('div', { class: 'stack dright' }, h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.removeItem('palabrista.diario.focus'); app.rerender(); } }, 'Show hints'))
