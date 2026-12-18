@@ -1135,3 +1135,6 @@ textarea.dtext { overflow: hidden; height: auto; }
 /* The word pane splits Forms and Cards into two columns only when it has the room (not at 900–1100 px). */
 .word-pane { container-type: inline-size; }
 @container (min-width: 640px) { .wp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* Big words that shrink to fit (fitText in ui.js): they may never be wider than their box. */
+.fit { min-width: 0; max-width: 100%; flex: 0 1 auto; overflow-wrap: normal; }

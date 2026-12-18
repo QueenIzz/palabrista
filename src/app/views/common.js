@@ -3,7 +3,7 @@
 // now, low priority: behind every other new card and not before two months). Desktop: the
 // stretches, the words, and this session side by side; a phone shows one word at a time.
 
-import { h, fill, screen, langNav, icon, toast, plural, langEn, STAGE } from '../ui.js';
+import { h, fitText, fill, screen, langNav, icon, toast, plural, langEn, STAGE } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { BANDS, bandLabel, stageBar } from './goals.js';
@@ -217,7 +217,7 @@ export function commonView(app, { lang: id }, query) {
     const card = cur
       ? h('section', { class: 'card pad stack cw-focus', onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (dx < -60) act(cur.w, 'known'); else if (dx > 60) act(cur.w, 'seen'); } },
         h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')} · ${todo.length} left here`),
-        h('h2', { class: 'cw-big' }, label(cur.w)),
+        fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code }),
         peeked.has(cur.lemma)
           ? h('div', { class: 'cw-mbox' }, m || h('i', { class: 'muted' }, 'no meaning yet'), h('span', { class: 'tiny muted' }, 'you peeked'))
           : h('button', { class: 'cw-mbox peek', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to peek at the meaning'),

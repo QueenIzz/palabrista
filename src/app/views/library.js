@@ -1,6 +1,6 @@
 // The Library (sources), adding to it, a source's page with its transcript reader, and the Inbox.
 
-import { h, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
+import { h, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
@@ -531,7 +531,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
     h('div', { class: 'sheet-head' },
       h('div', { class: 'grow stack', style: { gap: '2px' } },
         h('label', { class: 'field-l', style: { fontSize: '12px', color: 'var(--muted)' } }, 'Filed as'),
-        Object.assign(lemma, { className: 'inp', style: 'font-size:26px;font-weight:800;letter-spacing:-.03em;height:48px;background:transparent;padding:0' }),
+        fitText(Object.assign(lemma, { className: 'inp', style: 'font-size:26px;font-weight:800;letter-spacing:-.03em;height:48px;background:transparent;padding:0' }), { lang: l.code }),
         info),
       h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
     ctx,

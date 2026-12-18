@@ -343,6 +343,52 @@ export async function copyText(text) {
   }
 }
 
+/**
+ * Shrink a big word until it fits its box ("desafortunadamente" on a phone). The CSS size is the
+ * most it gets; it shrinks only as far as the widest single word needs, down to `min` of that.
+ * Past `min`, the word may break (hyphens where the language allows, anywhere as a last resort).
+ * Reruns when the box resizes (rotate, window) and once the fonts have loaded. Works on inputs too.
+ * Returns el.
+ */
+const fitCanvas = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+export function fitText(el, { min = 0.5, lang = null } = {}) {
+  if (!fitCanvas || typeof ResizeObserver === 'undefined') return el;
+  if (lang) el.lang = lang;
+  let busy = false;
+  const fit = () => {
+    if (busy || !el.isConnected) return;
+    busy = true;
+    el.style.fontSize = '';
+    el.style.overflowWrap = '';
+    el.style.hyphens = '';
+    const cs = getComputedStyle(el);
+    const max = parseFloat(cs.fontSize);
+    const box = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const text = (el.tagName === 'INPUT' ? el.value : el.textContent) || '';
+    if (box > 0 && max > 0 && text.trim()) {
+      fitCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${max}px ${cs.fontFamily}`;
+      const ls = parseFloat(cs.letterSpacing) || 0;
+      const words = el.tagName === 'INPUT' ? [text] : text.split(/\s+/);
+      const widest = Math.max(...words.map((w) => fitCanvas.measureText(w).width + ls * w.length));
+      if (widest > box) {
+        const size = Math.max(max * min, Math.floor((max * box) / widest * 0.98));
+        el.style.fontSize = size + 'px';
+        if (size <= max * min) { el.style.overflowWrap = 'anywhere'; el.style.hyphens = 'auto'; }
+      }
+    }
+    requestAnimationFrame(() => (busy = false));
+  };
+  let lastW = -1;
+  new ResizeObserver(() => {
+    if (el.clientWidth === lastW) return;
+    lastW = el.clientWidth;
+    fit();
+  }).observe(el);
+  if (el.tagName === 'INPUT') el.addEventListener('input', () => { busy = false; fit(); });
+  document.fonts?.ready.then(() => { busy = false; fit(); });
+  return el;
+}
+
 /** A language's name in English ("Español" → "Spanish"), for labels like "Spanish → English". */
 export function langEn(l) {
   if (!l) return '';

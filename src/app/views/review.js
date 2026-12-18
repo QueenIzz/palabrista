@@ -2,7 +2,7 @@
 // or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
 
-import { h, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
+import { h, fitText, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold } from '../../model/text.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
@@ -121,7 +121,7 @@ export function reviewView(app, params, query) {
 
     const front = [];
     if (card.kind === 'recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt big' }, card.front || word.lemma), speakButton(card.front || word.lemma, cl)));
+      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, fitText(h('h1', { class: 'prompt big fit' }, card.front || word.lemma), { lang: cl.code }), speakButton(card.front || word.lemma, cl)));
       if (cap?.sentence && !shown) front.push(context ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
@@ -131,7 +131,7 @@ export function reviewView(app, params, query) {
     } else if (card.kind === 'cloze') {
       const parts = cap && clozeParts(cap);
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
-        parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : h('h1', { class: 'prompt' }, word.lemma),
+        parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : fitText(h('h1', { class: 'prompt fit' }, word.lemma), { lang: cl.code }),
         meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'), clipBox, h('button', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: replay }, '▶ Play again'));
@@ -143,7 +143,7 @@ export function reviewView(app, params, query) {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'conj') {
       front.push(h('span', { class: 'small muted' }, TENSES[card.tense], ' · ', TENSE_ES[card.tense]),
-        h('h1', { class: 'prompt big' }, word.lemma), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
+        fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'sign-produce') {
       front.push(h('span', { class: 'small muted' }, 'Sign it'), h('h1', { class: 'prompt' }, card.front || meaning || word.lemma.toUpperCase()));
     }
@@ -154,20 +154,20 @@ export function reviewView(app, params, query) {
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
         const form = t?.[card.tense]?.[conjPerson(card)] || '?';
-        answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, form), speakButton(form, cl)),
+        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), speakButton(form, cl)),
           t && h('p', { class: 'small muted', style: { margin: 0 } }, t[card.tense].map((f, i) => (i === conjPerson(card) ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
       } else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
         store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
       else if (card.kind === 'recognize') answer.push(h('div', { class: 'abox' }, word.image?.url && word.pictureCue !== false && h('img', { class: 'abox-pic', src: word.image.thumb || word.image.url, alt: '' }),
-        h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, h('div', { class: 'answer' }, card.back || meaning || '—'), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
+        h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, fitText(h('div', { class: 'answer fit' }, card.back || meaning || '—')), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
       else if (card.kind === 'sign-produce') {
-        answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), clipBox);
+        answer.push(fitText(h('div', { class: 'answer fit' }, card.back || word.lemma.toUpperCase())), clipBox);
         mountClip(true);
-      } else if (card.kind === 'sign-recognize') answer.push(h('div', { class: 'answer' }, card.back || word.lemma.toUpperCase()), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
+      } else if (card.kind === 'sign-recognize') answer.push(fitText(h('div', { class: 'answer fit' }, card.back || word.lemma.toUpperCase())), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
       else {
         const sub = [cap?.text && word.lemma !== cap.text && card.kind !== 'produce' ? word.lemma : '', word.pos, card.kind === 'produce' ? '' : meaning].filter(Boolean).join(' · ');
         const said = card.back || (cap?.text && card.kind !== 'produce' ? cap.text : word.lemma);
-        answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer' }, said), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
+        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
       if (card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer

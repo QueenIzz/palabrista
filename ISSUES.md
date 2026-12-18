@@ -881,7 +881,9 @@ checked on a real video page (no YouTube in headless runs): the phone `.reader-g
   `from=` in the hash); a mixed-language review ends on Today, never `#/languages`.
 - Error screen: "Back to Today".
 
-**B. Long words: shrink to fit** (phone and desktop)
+**B. Long words: shrink to fit** (phone and desktop). **Deployed 2026-12-18, sw v46**; checked with desafortunadamente,
+extraordinariamente, otorrinolaringólogo and a long phrase at 390, 1000 and 1440 px (word page and
+review): nothing wider than its box.
 - `fitText(el, { max, min = max * 0.5 })` in `ui.js`: render at `max`, measure
   `scrollWidth` against the box's `clientWidth`, set `font-size = max * box / natural`
   (floored at `min`). Below `min`, allow a break: `hyphens: auto` with `lang` set on the element,

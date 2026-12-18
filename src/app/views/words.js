@@ -1,7 +1,7 @@
 // C: the Words tab (a map of the frequency list colored by stage, or her own words), the word page,
 // and adding a word by hand.
 
-import { h, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
+import { h, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
@@ -429,7 +429,7 @@ function wordPane(app, l, w) {
   return h('section', { class: 'card pad stack word-pane' },
     h('div', { class: 'wp-head' },
       h('div', { class: 'stack', style: { gap: '2px', minWidth: 0 } },
-        h('div', { class: 'row', style: { gap: '10px' } }, h('h1', { class: 'wp-title' }, l.signed ? lemma.toUpperCase() : lemma), speakButton(lemma, l, 'Hear it')),
+        h('div', { class: 'row', style: { gap: '10px' } }, fitText(h('h1', { class: 'wp-title fit' }, l.signed ? lemma.toUpperCase() : lemma), { lang: l.code }), speakButton(lemma, l, 'Hear it')),
         h('span', { class: 'muted' }, [w.pos, w.meaning || h('i', null, 'no meaning yet'), rankI >= 0 && `#${(rankI + 1).toLocaleString()}`].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))),
       h('div', { class: 'row', style: { gap: '8px', flex: 'none' } },
         practice && h('a', { class: 'btn-outline', href: practice }, 'Study this word'),
