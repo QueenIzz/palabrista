@@ -2,7 +2,7 @@
 // into Common words), her level per skill with the next can-dos, her own goals, the week's time,
 // and the time capsule. Two columns on a wide screen; on a phone they stack, goals first.
 
-import { h, screen, langNav, ghostButton, smallButton, sheet, field, input, textarea, icon, toast, ago, STAGE } from '../ui.js';
+import { h, screen, langNav, ghostButton, smallButton, sheet, focusSoon, field, input, textarea, icon, toast, ago, plural, langEn, STAGE } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { LEVELS, SKILLS, LEVEL_INFO, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
@@ -95,7 +95,7 @@ function everydayCard(app, l) {
     h('div', { class: 'ev-dots' }, wordDots(stageAt, n), legend(),
       h('span', { class: 'tiny muted' }, `Your top ${Math.min(n, freq.length).toLocaleString('en-US')} ${signs ? 'signs' : 'words'}, most common first, one circle each`)),
     h('div', { class: 'ev-head' },
-      h('h2', null, signs ? 'Everyday ASL' : `Everyday ${l.name === 'Español' ? 'Spanish' : l.name}`),
+      h('h2', null, signs ? 'Everyday ASL' : `Everyday ${langEn(l)}`),
       headline),
     h('div', { class: 'ev-side' },
       h('div', { class: 'ev-bands' }, bands.map((b) => h('a', { class: 'ev-band', href: `#/l/${id}/common?b=${b[0]}` },
@@ -124,7 +124,7 @@ export function goalsView(app, { lang: id }) {
       h('p', { style: { margin: 0 } }, h('b', null, g.text)),
       field('A note for future you', note),
       smallButton('Tick it off', { class: 'btn-small solid', onclick: () => { store.put(`goal:${g.id}`, { ...g, done: true, doneAt: Date.now(), note: note.value.trim() || null }); s.close(); toast('Ticked off.'); } })), { label: 'Goal done' });
-    setTimeout(() => note.focus(), 50);
+    focusSoon(note);
   };
   const check = (g, round) => h('button', {
     class: `gcheck${round ? ' round' : ''}${g.done ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(!!g.done), 'aria-label': g.text,
@@ -185,7 +185,7 @@ export function goalsView(app, { lang: id }) {
   // Time this week, by day
   const now = Date.now();
   const d0 = new Date(q.startOfDay(now));
-  const monday = d0.getTime() - ((d0.getDay() + 6) % 7) * q.DAY;
+  const monday = q.weekStart(now);
   const logs = store.list('time:').filter((t) => t.lang === id && t.at >= monday);
   const kindOf = (a) => (a === 'Review' ? 0 : a === 'Writing' ? 2 : 1);
   const days = Array.from({ length: 7 }, () => [0, 0, 0]);
@@ -212,7 +212,7 @@ export function goalsView(app, { lang: id }) {
   const daysLeft = Math.max(1, Math.round((nextMonth - d0.getTime()) / q.DAY));
   const monthName = (m) => new Date(`${m}-15`).toLocaleDateString('en', { month: 'long' });
   const capsuleCard = h('a', { class: 'card pad stack s g-capsule', href: `#/l/${id}/capsule` },
-    h('div', { class: 'row between' }, h('h2', null, 'Time capsule'), h('b', { class: 'small' }, caps.some((c) => c.month === month) ? `next one in ${daysLeft} days` : 'this month’s is open')),
+    h('div', { class: 'row between' }, h('h2', null, 'Time capsule'), h('b', { class: 'small' }, caps.some((c) => c.month === month) ? `next one in ${plural(daysLeft, 'day')}` : 'this month’s is open')),
     h('span', { class: 'small' }, l.signed ? 'Sign for a minute about your month. Later, see how far you’ve come.' : 'Talk for a minute about your month. Later, hear how far you’ve come.'),
     caps.length > 0 && h('div', { class: 'cap-months' }, caps.slice(-2).map((c) => h('span', { class: 'cap-m' }, h('b', null, '▶ ', monthName(c.month)), h('span', { class: 'tiny muted' }, c.month === month ? 'new' : `${new Date(`${c.month}-15`).getFullYear()}`)))));
 

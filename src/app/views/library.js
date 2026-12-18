@@ -109,7 +109,7 @@ export function libraryView(app, { lang: id }, query) {
         bar(hero),
         h('span', { class: 'small' }, h('b', null, plural(words.length, 'word')), ' saved', starsOf(hero) ? [' · ', h('span', { class: 'star-n' }, `★ ${plural(starsOf(hero), 'line')}`), ' with words you’re learning'] : ''),
         wide && words.length > 0 && h('div', { class: 'chips' }, words.slice(0, 3).map((w) => h('span', { class: 'chip-p' }, w)), words.length > 3 && h('span', { class: 'small muted' }, `+${words.length - 3}`))),
-      wide && h('b', { class: 'lib-go' }, `Keep ${verb.toLowerCase() === 'go' ? 'going' : `${verb.toLowerCase()}ing`.replace('watching', 'watching')} →`));
+      wide && h('b', { class: 'lib-go' }, `${{ Watch: 'Keep watching', Listen: 'Keep listening', Read: 'Keep reading' }[verb] || 'Keep going'} →`));
   })();
 
   const inboxCard = h('a', { class: 'lib-inbox', href: `#/l/${id}/inbox` },
@@ -390,12 +390,12 @@ export function sourceView(app, { lang: id, source: sid }) {
           src.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'Open ↗')),
         h('div', { class: 'row wrap' },
           !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
-          (l.signed || src.type === 'social' || src.youtubeId) && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
+          l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
           smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` }))));
 
   const layout = h('div', { class: 'reader-grid' }, h('div', { class: 'sticky stack' }, header, src.youtubeId && h('div', { class: 'row wrap' },
     !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
-    smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
+    l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
     smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })), savedBox), transcriptBox);
 
   drawTranscript();
@@ -427,7 +427,7 @@ function addTranscriptCard(app, l, src) {
     const parsed = parseTranscript(text.value);
     if (!parsed.segments.length) return toast('No lines found in that. Paste the transcript text itself.');
     app.store.put(`transcript:${src.id}`, { sourceId: src.id, format: parsed.format, segments: parsed.segments, addedAt: Date.now() });
-    toast(`${parsed.segments.length} lines${parsed.format === 'text' ? '' : ' with times'}. Tap any word to save it.`);
+    toast(`${plural(parsed.segments.length, 'line')}${parsed.format === 'text' ? '' : ' with times'}. Tap any word to save it.`);
   };
   return h('section', { class: 'card pad stack' },
     h('h2', null, 'Add the words'),

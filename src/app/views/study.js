@@ -13,7 +13,7 @@ export function studyTabs(store, id, active) {
   const due = q.dueQueue(store, id).length;
   const all = q.cards(store, id).length;
   return h('nav', { class: 'subtabs', 'aria-label': 'Study' },
-    h('a', { class: `subtab${active === 'review' ? ' on' : ''}`, href: due ? `#/review?lang=${id}` : `#/l/${id}/study` }, 'Review', due ? ` · ${due} due` : ''),
+    h('a', { class: `subtab${active === 'review' ? ' on' : ''}`, href: due ? `#/review?lang=${id}&from=study` : `#/l/${id}/study` }, 'Review', due ? ` · ${due} due` : ''),
     h('a', { class: `subtab${active === 'build' ? ' on' : ''}`, href: `#/l/${id}/study` }, 'Build a session'),
     h('a', { class: `subtab${active === 'cards' ? ' on' : ''}`, href: `#/l/${id}/cards` }, 'All cards · ', all.toLocaleString()));
 }
@@ -30,11 +30,11 @@ export function studyView(app, { lang: id }) {
   const newN = rs.due.filter((c) => c.fsrs.state === 'new').length;
   const week = q.weekRecap(store, id, now);
   const caps = q.captures(store, id);
-  const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', ...f })}`;
+  const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'study', ...f })}`;
   const count = (f) => q.practiceCards(store, id, { ...f, limit: 9999 }, now).length;
 
   // Review: the real thing, which moves the schedule.
-  const reviewCard = h(due ? 'a' : 'section', { class: 'card pad review-cta s-review', href: due ? `#/review?lang=${id}` : null },
+  const reviewCard = h(due ? 'a' : 'section', { class: 'card pad review-cta s-review', href: due ? `#/review?lang=${id}&from=study` : null },
     h('div', { class: 'stack', style: { gap: '2px' } },
       h('span', { class: 'eyebrow' }, 'Review · moves your schedule'),
       h('b', { class: 'cta-big' }, due ? `${plural(due, 'card')} due` : rs.done ? 'Done for today' : 'Nothing due'),
@@ -112,9 +112,9 @@ export function studyView(app, { lang: id }) {
     h('h2', null, 'This week'),
     h('div', { class: 'recap' },
       h('div', null, h('b', null, week.days), h('span', { class: 'small muted' }, ' of 7 days')),
-      h('div', null, h('b', null, week.reviews), h('span', { class: 'small muted' }, ' reviews')),
-      h('div', null, h('b', null, week.newWords), h('span', { class: 'small muted' }, ` new ${l.signed ? 'signs' : 'words'}`)),
-      h('div', null, h('b', null, week.entries), h('span', { class: 'small muted' }, ' diario entries'))),
+      h('div', null, h('b', null, week.reviews), h('span', { class: 'small muted' }, week.reviews === 1 ? ' review' : ' reviews')),
+      h('div', null, h('b', null, week.newWords), h('span', { class: 'small muted' }, ` new ${l.signed ? 'sign' : 'word'}${week.newWords === 1 ? '' : 's'}`)),
+      h('div', null, h('b', null, week.entries), h('span', { class: 'small muted' }, week.entries === 1 ? ' diario entry' : ' diario entries'))),
     week.reviews > 0 && h('span', { class: 'small muted' }, `Remembered ${Math.round((week.remembered / week.reviews) * 100)}%`),
     h('p', { class: 'small muted', style: { margin: 0 } }, week.days >= 5 ? 'A steady week. That rhythm is what makes it stick.' : week.days ? 'A few minutes on more days beats a long session on one.' : 'A fresh week. Ten minutes today is a great start.'));
 

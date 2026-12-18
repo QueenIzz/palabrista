@@ -254,11 +254,11 @@ export function today(app, { lang: id }) {
     h('div', { class: 'due-chart' }, week.map((d, i) => h('div', { class: 'due-col', title: `${d.n} on ${new Date(d.at).toLocaleDateString('en', { weekday: 'long' })}` },
       h('span', { class: 'tiny muted' }, d.n),
       h('span', { class: `due-bar${i === 0 ? ' now' : ''}`, style: { height: `${Math.max(3, Math.round((d.n / most) * 54))}px` } }),
-      h('span', { class: 'tiny muted' }, i === 0 ? 'Today' : new Date(d.at).toLocaleDateString('en', { weekday: 'short' }))))));
+      h('span', { class: 'tiny muted due-day' }, h('span', { class: 'dl-full' }, i === 0 ? 'Today' : new Date(d.at).toLocaleDateString('en', { weekday: 'short' })), h('span', { class: 'dl-short', 'aria-hidden': 'true' }, i === 0 ? 'Now' : new Date(d.at).toLocaleDateString('en', { weekday: 'short' }).slice(0, 2)))))));
 
   // Quick study: ready-made practice, one tap each.
   const caps = q.captures(store, id);
-  const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', ...f })}`;
+  const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'today', ...f })}`;
   const lastSrc = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id)).sort((a, b) => (b.touchedAt || b.createdAt || 0) - (a.touchedAt || a.createdAt || 0))[0];
   const quick = [
     lastSrc && [lastSrc.title, { src: lastSrc.id }],

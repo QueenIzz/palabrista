@@ -120,12 +120,12 @@ function appHeader(langId, active, onAdd) {
   const sw = h('button', { class: 'lang-sw glass', 'aria-haspopup': 'menu', onclick: () => popMenu(sw, [
     ...langs.map((l) => ({ label: l.name, href: `#/l/${l.id}`, on: l.id === langId })),
     { label: 'All languages', href: '#/languages' },
-  ]) }, cur?.name || 'Languages', h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾'));
+  ]) }, h('span', { class: 'lsw-name' }, cur?.name || 'Languages'), cur && h('span', { class: 'lsw-code', 'aria-hidden': 'true' }, (cur.code || cur.id).toUpperCase()), h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾'));
   return h('header', { class: 'apphead glass' },
     brand(`#/l/${langId}`),
     sw,
     h('nav', { class: 'apphead-nav', 'aria-label': 'Main' }, navItems(langId, active).map((it) => h('a', { class: `hn${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, it.label))),
-    h('button', { class: 'add-pill', 'aria-haspopup': 'menu', onclick: (e) => openAdd(e.currentTarget, langId, onAdd) }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), 'Add', h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
+    h('button', { class: 'add-pill', 'aria-haspopup': 'menu', 'aria-label': 'Add', onclick: (e) => openAdd(e.currentTarget, langId, onAdd) }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'add-w' }, 'Add'), h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
     h('button', { class: 'round-w', 'aria-label': 'How Palabrista works', title: 'How Palabrista works (?)', onclick: openHelp }, icon('help', 20)),
     h('a', { class: 'round-w', href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear', 20)));
 }
@@ -215,24 +215,76 @@ export const ghostButton = (label, props = {}) => h(props.href ? 'a' : 'button',
 export const smallButton = (label, props = {}) => h(props.href ? 'a' : 'button', { class: 'btn-small', ...props }, label);
 
 /** A bottom sheet over the screen. Returns { el, close }. */
+// Open sheets, newest last. Each one pushes a history entry ({ sheet: n }) so the phone's back
+// swipe or the browser's Back closes the top sheet instead of leaving the page.
+const openSheets = [];
+let sheetSeq = 0;
+addEventListener('popstate', (e) => {
+  const at = e.state?.sheet || 0;
+  for (const s of [...openSheets].reverse()) if (s.n > at) s.close({ fromHistory: true });
+});
+/** Close every open sheet (the router calls this on a route change). */
+export function closeSheets() {
+  for (const s of [...openSheets].reverse()) s.close({ fromHistory: true });
+}
+/** Focus a field in a sheet only with a mouse or trackpad: on a phone it would pop the keyboard up. */
+export const focusSoon = (el) => matchMedia('(pointer: fine)').matches && setTimeout(() => el?.focus(), 50);
+
 export function sheet(content, { onClose, label = 'Details' } = {}) {
   const scrim = h('div', { class: 'scrim', onclick: () => close() });
-  const el = h('section', { class: 'sheet', role: 'dialog', 'aria-label': label },
-    h('div', { class: 'grip', 'aria-hidden': 'true' }),
-    content);
+  const grip = h('div', { class: 'grip', 'aria-hidden': 'true' });
+  const el = h('section', { class: 'sheet', role: 'dialog', 'aria-label': label }, grip, content);
   const wrap = h('div', { class: 'sheet-wrap' }, scrim, el);
-  const onKey = (e) => e.key === 'Escape' && close();
-  function close() {
+  const n = ++sheetSeq;
+  const me = { n, close: (o) => close(o) };
+  const onKey = (e) => e.key === 'Escape' && openSheets.at(-1) === me && close();
+  let closed = false;
+  function close({ fromHistory = false } = {}) {
+    if (closed) return;
+    closed = true;
+    openSheets.splice(openSheets.indexOf(me), 1);
     wrap.remove();
     document.removeEventListener('keydown', onKey);
+    // Closed by a tap: take back the history entry it pushed, a tick later and only if it's still
+    // the current one (a Save that goes somewhere right after closing has already moved on).
+    if (!fromHistory) setTimeout(() => history.state?.sheet === n && history.back(), 0);
     onClose?.();
   }
   document.addEventListener('keydown', onKey);
   document.body.append(wrap);
+  openSheets.push(me);
+  history.pushState({ sheet: n }, '');
   requestAnimationFrame(() => wrap.classList.add('open'));
+  dragToClose(grip, el, close);
   const first = el.querySelector('input, textarea');
-  if (first && matchMedia('(pointer: fine)').matches) setTimeout(() => first.focus(), 50);
+  if (first) focusSoon(first);
   return { el, close };
+}
+
+// Drag the grip down: past 30% of the sheet's height, or a quick flick, closes it.
+function dragToClose(grip, el, close) {
+  let y0 = null, t0 = 0, dy = 0;
+  const move = (e) => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.clientY - y0);
+    el.style.transform = `translate(-50%, ${dy}px)`;
+  };
+  const up = () => {
+    if (y0 === null) return;
+    const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
+    y0 = null;
+    el.style.transition = '';
+    if (dy > el.offsetHeight * 0.3 || (fast && dy > 24)) close();
+    else el.style.transform = '';
+  };
+  grip.addEventListener('pointerdown', (e) => {
+    y0 = e.clientY; t0 = performance.now(); dy = 0;
+    el.style.transition = 'none';
+    grip.setPointerCapture(e.pointerId);
+  });
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up);
+  grip.addEventListener('pointercancel', up);
 }
 
 let toastTimer;
@@ -289,6 +341,13 @@ export async function copyText(text) {
     ta.remove();
     return ok;
   }
+}
+
+/** A language's name in English ("Español" → "Spanish"), for labels like "Spanish → English". */
+export function langEn(l) {
+  if (!l) return '';
+  if (l.signed) return l.name;
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(l.code || l.id) || l.name; } catch { return l.name; }
 }
 
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;

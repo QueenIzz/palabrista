@@ -59,7 +59,7 @@ export function tenseToggles(app, l) {
       } else {
         q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && c.suspended), () => ({ suspended: false }));
         const n = ensureConjCards(store, l);
-        toast(n ? `${n} ${name.toLowerCase()} cards made for your verbs.` : `Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
+        toast(n ? `${n} ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made for your verbs.` : `Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
       }
       draw();
     } }, name)));

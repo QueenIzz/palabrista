@@ -62,7 +62,12 @@ export function reviewView(app, params, query) {
   const typing = () => !!q.settings(store).typeAnswers;
   const LEECH = 4; // forgotten this many times: it needs a new angle, not more of the same
   const root = h('div');
-  const back = langId ? (query.practice ? `#/l/${langId}/study` : `#/l/${langId}`) : '#/';
+  // Where the session ends: back where it started (Study or Today). A review of every language
+  // ends on the last language's Today, never on the language list.
+  const from = query.from || (query.practice ? 'study' : 'today');
+  const homeLang = langId || localStorage.getItem('palabrista.lastLang');
+  const back = homeLang && q.lang(store, homeLang) ? (from === 'study' ? `#/l/${homeLang}/study` : `#/l/${homeLang}`) : '#/';
+  const backLabel = back === '#/' ? 'Home' : from === 'study' ? 'Study' : 'Today';
 
   const next = () => {
     player?.destroy();
@@ -212,7 +217,7 @@ export function reviewView(app, params, query) {
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : ((shown = true), draw())) }),
           canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
-    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), cl.fsrs?.state === 'new' && store.get(cl.wordKey)?.priority === 'later' && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new cards were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean)), panel);
+    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new cards were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean)), panel);
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
@@ -270,7 +275,7 @@ export function reviewView(app, params, query) {
     const soonest = q.cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     return screen({
-      back: { href: back, label: l ? (practice ? 'Study' : 'Today') : 'Languages' }, tag: l?.name,
+      back: { href: back, label: backLabel }, tag: l?.name,
       title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
       body: h('section', { class: 'card pad stack' },
         practice && !done && h('p', { style: { margin: 0 } }, 'No cards match that. Try a wider filter on the Study page.'),
@@ -278,7 +283,7 @@ export function reviewView(app, params, query) {
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
         !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
-      foot: l ? roseButton('Back to Study →', { href: `#/l/${l.id}/study` }) : roseButton('Back to your languages', { href: '#/languages' }),
+      foot: roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }
 

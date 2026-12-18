@@ -9,7 +9,7 @@ import { fileArrivals, langs } from '../data/queries.js';
 import { loadLists } from '../data/wordlists.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
-import { h, bindApp } from './ui.js';
+import { h, bindApp, closeSheets } from './ui.js';
 import { signInView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
@@ -58,7 +58,7 @@ function draw() {
     current = needsSignIn(h0) || (h0.startsWith('#/signin') && !app.cloud?.user()) ? signInView(app, query) : h0.startsWith('#/reset') && app.cloud?.user() ? signInView(app, { mode: 'reset' }) : view(app, params, query);
   } catch (e) {
     console.error(e);
-    current = { el: h('div', { class: 'col' }, h('div', { class: 'card pad' }, h('h2', null, 'Something broke on this screen'), h('p', { class: 'muted' }, String(e.message || e)), h('a', { href: '#/' }, 'Back to your languages'))) };
+    current = { el: h('div', { class: 'col' }, h('div', { class: 'card pad' }, h('h2', null, 'Something broke on this screen'), h('p', { class: 'muted' }, String(e.message || e)), h('a', { href: localStorage.getItem('palabrista.lastLang') ? `#/l/${localStorage.getItem('palabrista.lastLang')}` : '#/' }, 'Back to Today'))) };
   } finally {
     drawing = false;
   }
@@ -98,6 +98,7 @@ document.addEventListener('focusout', () => setTimeout(() => pending && refresh(
 new MutationObserver(() => pending && !document.querySelector('.sheet-wrap') && refresh()).observe(document.body, { childList: true });
 
 addEventListener('hashchange', () => {
+  closeSheets();
   scrollTo(0, 0);
   draw();
 });

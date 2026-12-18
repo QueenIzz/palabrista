@@ -329,3 +329,16 @@ test('a stage she sorts a word into is a floor: cards can only take it higher', 
   assert.equal(stageOf({ lemma: 'x', stageFloor: 2 }, [], true), 4);
   assert.equal(stageOf({ lemma: 'x', stageFloor: 4, knownAt: 1 }, []), 5);
 });
+
+test('review tags a new card of a "Later" word as low priority, from the card itself', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'luego', ['recognize'], T0);
+  q.addWordCards(store, 'es', 'ahora', ['recognize'], T0);
+  q.setPriority(store, 'es', 'luego', 'later', T0);
+  const [later] = store.list('card:').filter((c) => c.wordKey === 'word:es:luego');
+  const [normal] = store.list('card:').filter((c) => c.wordKey === 'word:es:ahora');
+  assert.equal(q.isLowPriority(store, later), true);
+  assert.equal(q.isLowPriority(store, normal), false);
+  q.recordReview(store, later, 3, T0);
+  assert.equal(q.isLowPriority(store, store.get(`card:${later.id}`)), false, 'once started it is just a card');
+});

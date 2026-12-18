@@ -406,7 +406,7 @@ function wordPane(app, l, w) {
 
   const tiles = h('div', { class: 'stage-tiles' }, STAGE.slice(1, 5).map((st, i) => {
     const k = i + 1;
-    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recognition holding' : 'Next step') : k === 3 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recall holding' : k === w.stage + 1 ? 'Next step' : 'Later') : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : 'Write it in your diario';
+    const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recognition holding' : 'Next step') : k === 3 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recall holding' : k === w.stage + 1 ? 'Next step' : 'Later') : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : l.signed ? 'Sign it to someone, then tap I’ve used it' : 'Write it in your diario';
     return h('div', { class: `stile${k < w.stage ? ' past' : ''}${k === w.stage ? ' now' : ''}`, style: k <= w.stage ? { background: st.bg, color: k === 4 ? '#fff' : 'var(--ink)' } : null },
       h('b', null, st.name), h('span', { class: 'tiny' }, k === w.stage && k !== 2 && k !== 3 ? 'You are here' : why));
   }));

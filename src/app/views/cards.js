@@ -81,7 +81,7 @@ export function cardsView(app, { lang: id }, query) {
   const toggle = (label, on, patch) => h('button', { class: `chip-s${on ? ' on' : ''}`, onclick: () => go(on ? Object.fromEntries(Object.keys(patch).map((k) => [k, ''])) : patch) }, label);
   const search = input({ class: 'inp search', type: 'search', placeholder: 'Search cards', value: f.q, onchange: (e) => go({ q: e.target.value }) });
   const canStudy = !f.state && !f.q && list.length > 0;
-  const studyHref = `#/review?${new URLSearchParams(Object.entries({ lang: id, practice: '1', kind: f.kind, src: f.src, limit: String(list.length) }).filter(([, v]) => v))}`;
+  const studyHref = `#/review?${new URLSearchParams(Object.entries({ lang: id, practice: '1', from: 'study', kind: f.kind, src: f.src, limit: String(list.length) }).filter(([, v]) => v))}`;
 
   const bar = h('div', { class: 'selbar' });
   const drawBar = () => {

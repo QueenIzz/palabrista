@@ -236,6 +236,9 @@ export function setPriority(store, langId, lemma, priority, now = Date.now()) {
   store.update(key, (w) => ({ ...w, priority: priority === 'normal' ? null : priority, laterUntil: priority === 'later' ? now + LATER_DAYS * DAY : null }));
 }
 
+/** A new card whose word she set to "Later": review tags it "Low priority". */
+export const isLowPriority = (store, card) => card.fsrs?.state === 'new' && !!card.wordKey && store.get(card.wordKey)?.priority === 'later';
+
 /**
  * Practice: cards picked by a filter, for a session that doesn't touch the schedule.
  * `f`: { src (source id), stage (1-4), kind, hardest (true: most forgotten / hardest first),
@@ -351,6 +354,11 @@ export function minutesSince(store, langId, since) {
 }
 
 export { startOfDay, DAY };
+/** "This week" everywhere: Monday (local) to now. */
+export function weekStart(now = Date.now()) {
+  const d0 = new Date(startOfDay(now));
+  return d0.getTime() - ((d0.getDay() + 6) % 7) * DAY;
+}
 
 /**
  * When `count` new cards made now would start: they wait behind the new cards already queued.

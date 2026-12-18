@@ -184,7 +184,7 @@ select.inp { appearance: none; }
 .sheet { position: absolute; left: 50%; bottom: 0; width: min(560px, 100%); max-height: 92vh; overflow-y: auto; transform: translate(-50%, 100%); transition: transform .24s cubic-bezier(.2, .8, .2, 1); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(30, 80, 96, .22); padding: 10px 22px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .sheet-wrap.open .scrim { opacity: 1; }
 .sheet-wrap.open .sheet { transform: translate(-50%, 0); }
-.grip { width: 40px; height: 5px; border-radius: 999px; background: var(--line); align-self: center; flex: none; }
+.grip { width: 40px; height: 5px; border-radius: 999px; background: var(--line); align-self: center; flex: none; box-sizing: content-box; padding: 10px 40px; margin: -10px 0 -6px; background-clip: content-box; touch-action: none; cursor: grab; }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .x { width: 40px; height: 40px; flex: none; border-radius: 999px; border: none; background: var(--soft); display: flex; align-items: center; justify-content: center; }
 .toast { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: 100px; width: min(500px, calc(100% - 48px)); border-radius: 16px; padding: 12px 14px; background: rgba(255, 255, 255, .94); line-height: 21px; }
@@ -244,7 +244,7 @@ button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
 .tok.picked { background: var(--rose-soft); color: var(--rose-ink); }
 .tok:hover { background: var(--rose-soft); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 4px 0; font-size: 12px; color: var(--muted); }
-.reader-grid { display: grid; gap: 14px; }
+.reader-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @media (min-width: 980px) {
   .reader-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
   .reader-grid .sticky { position: sticky; top: 20px; }
@@ -282,8 +282,7 @@ button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
   .title { font-size: 48px; }
 }
 
-/* Words tab: the field (every word as a square) and the known-by-thousand bars */
-.field { display: block; width: 100%; height: auto; cursor: pointer; image-rendering: pixelated; touch-action: manipulation; }
+/* Words tab: the known-by-thousand bars */
 .field-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; width: 26px; flex: none; }
 .bands { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; height: 120px; }
 .band { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 6px; overflow: hidden; background: #EEF3F5; border: none; padding: 0; cursor: pointer; }
@@ -480,8 +479,8 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .stage-link:hover { background: var(--sky3); }
 .t-goals { text-decoration: none; }
 .t-goals:hover { color: var(--ink); }
-.due-chart { display: flex; gap: 8px; align-items: flex-end; }
-.due-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.due-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.due-col { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .due-bar { width: 100%; max-width: 30px; border-radius: 6px 6px 3px 3px; background: var(--sky2); }
 .due-bar.now { background: var(--slate); }
 .qchip { padding: 8px 12px; border-radius: 999px; background: var(--soft); font-size: 13px; font-weight: 700; text-decoration: none; }
@@ -510,7 +509,7 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .chip-s { height: 30px; padding: 0 11px; border-radius: 999px; border: none; background: var(--soft); font-size: 13px; white-space: nowrap; }
 .chip-s:hover { background: var(--sky3); }
 .chip-s.on { background: var(--ink); color: #fff; font-weight: 700; box-shadow: var(--shadow-chip); }
-.mini-sel { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; }
+.mini-sel { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
 .mini-sel select { border: none; background: none; font-weight: 700; color: var(--ink); font-size: 13px; padding: 2px 0; cursor: pointer; max-width: 160px; }
 .wrows { display: flex; flex-direction: column; gap: 2px; }
 .wrow { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; text-decoration: none; }
@@ -539,7 +538,6 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
   .words-split { display: grid; grid-template-columns: minmax(340px, 500px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .words-list { position: sticky; top: 16px; max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); }
   .words-list .wrows { overflow-y: auto; min-height: 0; flex-shrink: 1; margin: 0 -8px; padding: 0 8px; }
-  .wp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 .inp.search { padding-left: 42px; background: var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235E6D73' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 16px center; }
@@ -1107,3 +1105,33 @@ textarea.dtext { overflow: hidden; height: auto; }
 .pl-row { display: grid; grid-template-columns: 1fr auto 72px; gap: 10px; align-items: center; }
 .pl-row .lvl-pill { cursor: default; padding: 3px 0; }
 .btn-rose:disabled { opacity: .5; cursor: default; }
+
+/* iPhone zooms the page when a field under 16 px gets focus: every field is at least 16 px on phones. */
+@media (max-width: 699px) {
+  :where(input:not([type=checkbox], [type=radio], [type=range]), textarea, select) { font-size: 16px; }
+  .inp:not(.typed), .filters select.inp, .level-sel.inp, .mini-sel select { font-size: 16px; }
+}
+
+/* 900–1050 px: the header's tabs tighten, the language shows as its code and "+ Add" as "+". */
+.lsw-code { display: none; }
+@media (min-width: 900px) and (max-width: 1050px) {
+  .apphead { gap: 6px; width: calc(100% - 40px); }
+  .hn { padding: 9px 10px; }
+  .apphead .lsw-name, .add-pill .add-w, .add-pill .caret { display: none; }
+  .apphead .lsw-code { display: inline; }
+  .add-pill { padding: 0 14px; }
+}
+
+/* Touch screens never hover: the × on own goals and "To learn" words always shows, with a 44 px target. */
+@media (hover: none) {
+  .gx { opacity: 1; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* Due this week: in a narrow card the day names go to two letters, so they never run together. */
+.due-chart { container-type: inline-size; }
+.dl-short { display: none; }
+@container (max-width: 250px) { .dl-full { display: none; } .dl-short { display: inline; } }
+
+/* The word pane splits Forms and Cards into two columns only when it has the room (not at 900–1100 px). */
+.word-pane { container-type: inline-size; }
+@container (min-width: 640px) { .wp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

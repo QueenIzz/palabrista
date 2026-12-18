@@ -1,7 +1,7 @@
 // Mistakes live with their words: one sheet to note one down or edit it, from Add, a word's page,
 // the card browser and review. Each mistake gets a "Fix it" card.
 
-import { h, sheet, field, input, smallButton, icon, toast, ago } from '../ui.js';
+import { h, sheet, focusSoon, field, input, smallButton, icon, toast, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newSchedule } from '../../model/fsrs.js';
 import { lemmaOfMistake } from '../../model/mistakes.js';
@@ -49,7 +49,7 @@ export function mistakeSheet(app, l, m = null, { lemma = '' } = {}) {
       smallButton(m ? 'Save' : 'Add it', { class: 'btn-small solid', onclick: save }),
       h('span', { class: 'grow' }),
       m && smallButton('Delete', { class: 'btn-small plain', onclick: () => { if (confirm('Delete this mistake and its card?')) { store.remove(`mistake:${m.id}`); store.remove(`card:fix-${m.id}`); s.close(); } } }))), { label: 'Mistake' });
-  setTimeout(() => (m ? right : wrong).focus(), 50);
+  focusSoon(m ? right : wrong);
   return s;
 }
 

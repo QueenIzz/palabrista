@@ -18,6 +18,7 @@ function playback(kind, blobId) {
 import { newSchedule } from '../../model/fsrs.js';
 
 const back = (id, label = 'Today') => ({ href: `#/l/${id}`, label });
+const toGoals = (id) => ({ href: `#/l/${id}/goals`, label: 'Goals' });
 
 /* ── Import ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -91,7 +92,7 @@ export function importView(app, { lang: id }) {
 
   return {
     el: screen({
-      back: back(id), tag: l.name, title: 'Import',
+      back: toGoals(id), tag: l.name, title: 'Import',
       body: [
         h('section', { class: 'card pad stack' }, modes, text,
           h('div', { class: 'row wrap' }, h('label', { class: 'btn-small' }, 'Load a file', file)),
@@ -209,13 +210,13 @@ export function timeView(app, { lang: id }, query) {
   const acts = h('div', { class: 'toggles' });
   const drawActs = () => acts.replaceChildren(...ACTIVITIES.map((a) => h('button', { type: 'button', class: `tog${st.activity === a ? ' on' : ''}`, onclick: () => { st.activity = a; drawActs(); } }, a)));
   drawActs();
-  const week = q.minutesSince(store, id, now - 7 * 86_400_000);
+  const week = q.minutesSince(store, id, q.weekStart(now));
   const total = logs.reduce((a, t) => a + (t.minutes || 0), 0);
   const goalText = input({ placeholder: 'I can order at a restaurant · Watch Valeria without subtitles…' });
 
   return {
     el: screen({
-      back: back(id), tag: l.name, title: 'Time',
+      back: toGoals(id), tag: l.name, title: 'Time',
       body: [
         h('div', { class: 'grid2' },
           h('div', { class: 'card s pad-s stack s' }, h('span', { class: 'small muted' }, 'This week'), h('span', { class: 'big-num' }, week), h('span', { class: 'small muted' }, 'minutes')),
@@ -287,7 +288,9 @@ export function capsuleView(app, { lang: id }) {
   const month = monthKey();
   const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => b.month.localeCompare(a.month));
   const thisMonth = caps.find((c) => c.month === month);
-  const topic = l.signed ? 'Sign for a minute about your week, and one thing you are looking forward to.' : 'Habla un minuto: ¿cómo fue tu semana, y qué estás esperando con ganas?';
+  // In the language she's learning when there's a prompt for it, else English.
+  const CAPSULE_TOPIC = { es: 'Habla un minuto: ¿cómo fue tu mes, y qué estás esperando con ganas?' };
+  const topic = l.signed ? 'Sign for a minute about this month, and one thing you are looking forward to.' : CAPSULE_TOPIC[(l.code || l.id).slice(0, 2)] || 'Talk for a minute about this month, and one thing you are looking forward to.';
   const rec = recorderWidget({
     kind: l.signed ? 'video' : 'audio', maxSec: 120, existing: thisMonth?.blob,
     onSaved: (blob) => store.put(`capsule:${id}:${month}`, { lang: id, month, blob, prompt: topic, at: Date.now() }),
@@ -295,7 +298,7 @@ export function capsuleView(app, { lang: id }) {
   const older = caps.filter((c) => c.month !== month);
   return {
     el: screen({
-      back: back(id), tag: l.name, title: 'Time capsule',
+      back: toGoals(id), tag: l.name, title: 'Time capsule',
       body: [
         h('section', { class: 'card pad stack' },
           h('span', { class: 'small muted' }, new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
