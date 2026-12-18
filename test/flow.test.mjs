@@ -377,3 +377,35 @@ test('undo: deleting, starting over and marking known all put the store back exa
   undo();
   assert.equal(snap(), withGoal);
 });
+
+test('Start today: comes up today even past the daily limit; This week goes first; undo clears both', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 2 });
+  for (const [i, w] of ['uno', 'dos', 'tres', 'cuatro', 'cinco'].entries()) q.addWordCards(store, 'es', w, ['recognize'], T0 + i);
+  // use up today's limit
+  for (const c of q.dueQueue(store, 'es', T0 + 10)) q.recordReview(store, c, 3, T0 + 10);
+  assert.equal(q.dueQueue(store, 'es', T0 + 20).filter((c) => c.fsrs.state === 'new').length, 0);
+  const st = q.wordStart(store, 'es', 'cinco', T0 + 20);
+  assert.equal(st.ahead, 2, 'tres and cuatro are ahead');
+  assert.equal(st.offset, 2);
+
+  q.startSooner(store, 'es', 'cinco', 'today', T0 + 20);
+  const queue = q.dueQueue(store, 'es', T0 + 30);
+  assert.deepEqual(queue.filter((c) => c.fsrs.state === 'new').map((c) => c.wordKey), ['word:es:cinco']);
+  assert.equal(q.wordStart(store, 'es', 'cinco', T0 + 30).today, true);
+
+  q.startSooner(store, 'es', 'cinco', null, T0 + 30);
+  assert.equal(q.dueQueue(store, 'es', T0 + 40).filter((c) => c.fsrs.state === 'new').length, 0, 'undo: back behind the limit');
+  assert.equal(store.get('word:es:cinco').priority, null);
+
+  q.startSooner(store, 'es', 'cinco', 'week', T0 + 40);
+  assert.equal(q.wordStart(store, 'es', 'cinco', T0 + 40).ahead, 0, 'This week: first in line');
+  assert.equal(q.dueQueue(store, 'es', T0 + DAY)[0].wordKey, 'word:es:cinco');
+
+  // once a card starts, the box goes and startOn clears
+  q.startSooner(store, 'es', 'cinco', 'today', T0 + DAY);
+  const [c5] = store.list('card:').filter((c) => c.wordKey === 'word:es:cinco');
+  q.recordReview(store, c5, 3, T0 + DAY + 5);
+  assert.equal(q.wordStart(store, 'es', 'cinco', T0 + DAY + 6), null);
+  assert.equal(store.get('word:es:cinco').startOn, null);
+});

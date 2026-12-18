@@ -437,10 +437,9 @@ function wordPane(app, l, w) {
         practice && h('a', { class: 'btn-outline', href: practice }, 'Study this word'),
         h('button', { class: 'btn-outline', onclick: () => editWordSheet(app, l, w) }, 'Edit'))),
     w.notes && h('p', { class: 'small', style: { margin: 0, whiteSpace: 'pre-wrap' } }, w.notes),
-    !known && priorityRow(app, l, w),
     known
       ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
-      : [tiles, nextStep(app, l, w)],
+      : [tiles, startRow(app, l, w), nextStep(app, l, w)],
     h('div', { class: 'wp-cols' },
       h('div', { class: 'stack' },
         verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean), { compact: true }),
@@ -471,14 +470,23 @@ function wordPane(app, l, w) {
 }
 
 /** Where the word's new cards sit in line: First jumps it, Later waits (two months, then behind the rest). */
-function priorityRow(app, l, w) {
-  const cur = w.priority || 'normal';
-  const back = w.priority === 'later' && w.laterUntil > Date.now() ? ` Back no sooner than ${new Date(w.laterUntil).toLocaleDateString('en', { month: 'long', day: 'numeric' })}.` : '';
-  return h('div', { class: 'prio-row' },
-    h('div', { class: 'stack', style: { gap: '2px' } }, h('b', null, 'Priority'),
-      h('span', { class: 'tiny muted' }, '“First” jumps the new-card line; “Later” waits behind it.', back, ' Cards already started keep their reviews either way.')),
-    h('div', { class: 'prio-seg', role: 'radiogroup', 'aria-label': 'Priority' }, [['first', 'First'], ['normal', 'Normal'], ['later', 'Later']].map(([k, t]) =>
-      h('button', { class: cur === k ? 'on' : '', role: 'radio', 'aria-checked': String(cur === k), onclick: () => q.setPriority(app.store, l.id, w.lemma, k) }, t))));
+/**
+ * Start a word sooner (replaces Priority): only while its new cards are waiting in line. Says how
+ * many words are ahead and when it would start; Start today / This week move it up, with Undo.
+ */
+function startRow(app, l, w) {
+  const st = q.wordStart(app.store, l.id, w.lemma);
+  if (!st) return null;
+  const cardsWord = plural(st.n, 'new card');
+  const set = (when) => q.startSooner(app.store, l.id, w.lemma, when);
+  const undo = h('button', { class: 'btn-link small', onclick: () => set(null) }, 'Undo');
+  if (st.today) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ Starting today. '), `${w.lemma} is first in today's new cards, even past your daily limit.`), undo);
+  if (st.first) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ First in line. '), `It starts ${q.dayText(st.offset)}.`), h('span', { class: 'row', style: { gap: '12px' } }, st.offset > 0 && smallButton('Start today', { onclick: () => set('today') }), undo));
+  return h('div', { class: 'start-row' },
+    h('span', null, h('b', null, `${cardsWord} waiting. `), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${q.dayText(st.offset)}. ` : `It starts ${q.dayText(st.offset)}. `, st.offset > 0 ? 'Want it sooner?' : ''),
+    st.offset > 0 && h('span', { class: 'row', style: { gap: '8px' } },
+      smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') }),
+      st.offset > 1 && smallButton('This week', { onclick: () => set('week') })));
 }
 
 /** What Claude filled in through the connector: example sentences, grammar notes, a picture. */

@@ -997,7 +997,8 @@ row. Also fixed: the Make cards bar sat on the tab bar since deploy E.
 - Reduce Motion: slide out, no spin, no bounce.
 - Check on her iPhone (Safari) before ticking it.
 
-**H. Start a word sooner (replaces Priority)**
+**H. Start a word sooner (replaces Priority)** **Deployed 2026-12-18, sw v52.** A word's sibling cards still wait a day
+apart (one new card per word per day), so the text says the word is first, not both cards.
 - Remove `priorityRow` from the word page and pane (`words.js:438`, `:471`). Common words keeps
   Later (low priority, two months) and its "Low priority" tag.
 - New box under the stages, only while the word has new cards that haven't started:

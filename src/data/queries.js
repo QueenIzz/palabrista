@@ -124,15 +124,17 @@ export function dueQueue(store, langId, now = Date.now()) {
   const fresh = [];
   // Priority (word page / Common words): "first" jumps the new-card line; "later" waits behind every
   // other new card and never before its laterUntil (two months after she chose it).
-  const prio = new Map(store.list('word:').filter((w) => w.priority && (!langId || w.lang === langId)).map((w) => [wordKey(w.lang, w.lemma), w]));
-  const rankOf = (c) => ({ first: 0, later: 2 })[prio.get(c.wordKey)?.priority] ?? 1;
+  const prio = new Map(store.list('word:').filter((w) => (w.priority || w.startOn) && (!langId || w.lang === langId)).map((w) => [wordKey(w.lang, w.lemma), w]));
+  // "Start today" (startOn, a day stamp) goes before everything and past the daily limit: it's a promise.
+  const startNow = (c) => { const w = prio.get(c.wordKey); return !!w?.startOn && w.startOn <= from; };
+  const rankOf = (c) => (startNow(c) ? -1 : ({ first: 0, later: 2 })[prio.get(c.wordKey)?.priority] ?? 1);
   const waitingLater = (c) => { const w = prio.get(c.wordKey); return w?.priority === 'later' && (w.laterUntil || 0) > now; };
   for (const id of ids) {
     let left = Math.max(0, limit - newStartedToday(store, id, now));
     const taken = new Set(seenToday);
     const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new' && !waitingLater(c)).sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
     for (const c of candidates) {
-      if (left <= 0) break;
+      if (left <= 0 && !startNow(c)) break;
       if (c.wordKey && taken.has(c.wordKey)) continue;
       if (c.wordKey) taken.add(c.wordKey);
       fresh.push(c);
@@ -307,6 +309,8 @@ export function resetCards(store, list, now = Date.now()) {
 /** Grade a card: updates its schedule and logs the review. */
 export function recordReview(store, card, grade, now = Date.now()) {
   const next = fsrsReview(card.fsrs, grade, now);
+  // Its first card has started: "Start today" has done its job.
+  if (card.fsrs.state === 'new' && card.wordKey && store.get(card.wordKey)?.startOn) store.update(card.wordKey, (w) => ({ ...w, startOn: null }));
   store.put(`card:${card.id}`, { ...card, fsrs: next });
   store.put(`review:${card.id}:${now}`, { cardId: card.id, lang: card.lang, at: now, grade, before: card.fsrs.state, device: store.meta.deviceId });
   return next;
@@ -396,6 +400,44 @@ export function newCardsStart(store, langId, now = Date.now()) {
   const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
   const offset = waiting < leftToday ? 0 : 1 + Math.floor((waiting - leftToday) / perDay);
   return { waiting, offset };
+}
+
+/**
+ * One word's place in the new-card line: { n (its new cards), ahead (words before it), offset (days
+ * until it starts), today (Start today is set), first (This week: first in line) }, or null when it
+ * has no new cards waiting (or one of its cards has started).
+ */
+export function wordStart(store, langId, lemma, now = Date.now()) {
+  const key = wordKey(langId, lemma);
+  const mine = cards(store, langId).filter((c) => c.wordKey === key && !c.suspended);
+  if (!mine.length || mine.some((c) => c.fsrs.state !== 'new')) return null;
+  const w = store.get(key) || {};
+  if (w.knownAt) return null;
+  const from = startOfDay(now);
+  const perDay = Math.max(1, settings(store).newPerDay);
+  const words = new Map(store.list('word:').filter((x) => x.lang === langId).map((x) => [wordKey(x.lang, x.lemma), x]));
+  const rank = (k) => { const x = words.get(k) || {}; return x.startOn && x.startOn <= from ? -1 : ({ first: 0, later: 2 })[x.priority] ?? 1; };
+  const firstAt = new Map();
+  const started = new Set();
+  for (const c of cards(store, langId)) {
+    if (!c.wordKey) continue;
+    if (c.fsrs.state !== 'new') { started.add(c.wordKey); continue; }
+    const x = words.get(c.wordKey);
+    if (c.suspended || x?.knownAt || (x?.priority === 'later' && (x.laterUntil || 0) > now)) continue;
+    firstAt.set(c.wordKey, Math.min(firstAt.get(c.wordKey) ?? Infinity, c.createdAt || 0));
+  }
+  const line = [...firstAt.keys()].filter((k) => !started.has(k)).sort((a, b) => rank(a) - rank(b) || firstAt.get(a) - firstAt.get(b));
+  const ahead = Math.max(0, line.indexOf(key));
+  const today = !!w.startOn && w.startOn <= from;
+  const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
+  const offset = today || ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / perDay);
+  return { n: mine.length, ahead, offset, today, first: w.priority === 'first' };
+}
+
+/** Start a word sooner: 'today' (first today, past the daily limit), 'week' (first in line), or null (undo both). */
+export function startSooner(store, langId, lemma, when, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  store.update(key, (w) => ({ ...w, startOn: when === 'today' ? startOfDay(now) : null, priority: when === 'week' || when === 'today' ? 'first' : w.priority === 'first' ? null : w.priority, laterUntil: when ? null : w.laterUntil }));
 }
 
 /** "today", "tomorrow", "Thursday", "Jan 3": a day `offset` days from now. */
