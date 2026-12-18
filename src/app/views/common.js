@@ -35,7 +35,7 @@ export function commonView(app, { lang: id }, query) {
   const bands = BANDS.filter(([a]) => a <= freq.length).map(([a, b]) => [a, Math.min(b, freq.length)]);
   const band = bands.find(([a]) => a === Number(query.b)) || bands[0];
   const show = { unsorted: true, mine: false, later: false, ...JSON.parse(localStorage.getItem(SHOW_KEY) || '{}') };
-  const sess = { known: [], learn: [], later: [], use: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
+  const sess = { known: [], learn: [], practice: [], later: [], use: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
   const save = () => sessionStorage.setItem(sessionKey(id), JSON.stringify(sess));
   const peeked = new Set();
   const signs = !!l.signed;
@@ -50,22 +50,33 @@ export function commonView(app, { lang: id }, query) {
   // saved at once), or Later. A stage is a floor: the word still moves up as its cards hold.
   const LEARN = ['seen', 'recognize', 'recall'];
   const FLOOR = { seen: 1, recognize: 2, recall: 3, use: 4 };
-  const listOf = (kind) => (LEARN.includes(kind) ? 'learn' : kind);
-  const choice = (lemma) => (sess.learn.includes(lemma) ? sess.lv[lemma] || 'seen' : sess.known.includes(lemma) ? 'known' : sess.use.includes(lemma) ? 'use' : sess.later.includes(lemma) ? 'later' : null);
+  const LISTS = ['learn', 'practice', 'known', 'use', 'later'];
+  const choice = (lemma) => (sess.learn.includes(lemma) || sess.practice.includes(lemma) ? sess.lv[lemma] || 'seen' : sess.known.includes(lemma) ? 'known' : sess.use.includes(lemma) ? 'use' : sess.later.includes(lemma) ? 'later' : null);
   const meaningOf = (w, lemma) => wordOf(lemma)?.meaning || meanings[w] || meanings[lemma] || '';
 
   /* ── Actions ── */
-  const act = (w, kind) => {
+  // `practice` (phones): the cards are made at once, starting at `lv` (Seen, Recognize, Recall).
+  const act = (w, kind, lv = 'seen') => {
     const lemma = lem(w);
     const was = choice(lemma);
     undoChoice(lemma, false);
-    if (was === kind) return redraw();
+    if (was === kind && kind !== 'practice') return redraw();
     const key = `word:${id}:${fold(lemma)}`;
     const prev = store.get(key) || null;
     const step = { lemma, kind, prev, cards: [] };
     if (kind === 'known') { q.markKnown(store, id, lemma); sess.known.push(lemma); }
     if (LEARN.includes(kind)) { sess.learn.push(lemma); sess.lv[lemma] = kind; }
     if (kind === 'use') { q.ensureWord(store, id, lemma); store.update(key, (x) => ({ ...x, stageFloor: 4 })); sess.use.push(lemma); }
+    if (kind === 'practice') {
+      const before = new Set(store.keys('card:'));
+      const wk = q.ensureWord(store, id, lemma);
+      if (FLOOR[lv] > 1) store.update(wk, (x) => ({ ...x, stageFloor: FLOOR[lv] }));
+      const [rec, prod] = signs ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
+      q.addWordCards(store, id, lemma, lv === 'seen' ? (wordOf(lemma)?.meaning || signs ? [rec, prod] : [rec]) : [prod]);
+      step.cards = store.keys('card:').filter((k) => !before.has(k));
+      sess.practice.push(lemma);
+      sess.lv[lemma] = lv;
+    }
     if (kind === 'later') {
       q.ensureWord(store, id, lemma);
       const before = new Set(store.keys('card:'));
@@ -83,7 +94,7 @@ export function commonView(app, { lang: id }, query) {
     const i = sess.undo.map((s) => s.lemma).lastIndexOf(lemma);
     const was = choice(lemma);
     if (!was) return;
-    sess[listOf(was)] = sess[listOf(was)].filter((x) => x !== lemma);
+    for (const k of LISTS) sess[k] = sess[k].filter((x) => x !== lemma);
     delete sess.lv[lemma];
     if (i >= 0) {
       const st = sess.undo.splice(i, 1)[0];
@@ -209,79 +220,104 @@ export function commonView(app, { lang: id }, query) {
   };
 
   /* ── Phone: one word at a time ── */
+  // A card on a small stack; swipe right (or →) to practise it, left (or ←) if you know it, Later
+  // between. After Practice a slim bar asks where to start (Seen picked); otherwise one line, with
+  // Undo either way. The first few visits the card wiggles once to show it moves.
   const phoneEl = h('div', { class: 'cw-phone' });
+  const LV = [['seen', 'Seen', 'new cards'], ['recognize', 'Recognize', 'I get it when I see it'], ['recall', 'Recall', 'I can say it']];
+  const SAID = { known: 'you know it', later: 'for later', use: 'you use it' };
+  const WIGGLE = 'palabrista.cwWiggle';
+  let wiggle = !matchMedia('(prefers-reduced-motion: reduce)').matches && Number(localStorage.getItem(WIGGLE) || 0) < 3;
+  let showAll = false;
   const drawPhone = () => {
     rows = inBand();
     const todo = rows.filter((r) => !r.c && !r.mine);
     const cur = todo[0];
-    const n = sess.learn.length;
     const m = cur ? meaningOf(cur.w, cur.lemma) : '';
+    const tally = h('p', { class: 'cw-tally small' }, `${todo.length} left here · `, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, sess.practice.length + sess.learn.length), ' to practise · ', h('b', null, sess.later.length), ' later');
     const card = cur
-      ? h('section', { class: 'card pad stack cw-focus' },
-        h('span', { class: 'cw-stamp learn', 'aria-hidden': 'true' }, 'LEARN'), h('span', { class: 'cw-stamp know', 'aria-hidden': 'true' }, 'I KNOW IT'),
-        h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')} · ${todo.length} left here`),
-        fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code }),
-        peeked.has(cur.lemma)
-          ? h('div', { class: 'cw-mbox' }, m || h('i', { class: 'muted' }, 'no meaning yet'), h('span', { class: 'tiny muted' }, 'you peeked'))
-          : h('button', { class: 'cw-mbox peek', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to peek at the meaning'),
-        // The swipe pair at the edges with Later between them; Recognize / Recall under them.
-        h('div', { class: 'cw-pbtns' },
-          h('button', { class: 'cw-pb known', onclick: () => fling(-1, 'known') }, h('b', null, 'I know it'), h('span', { class: 'tiny' }, '← swipe')),
-          h('button', { class: 'cw-pb later', onclick: () => act(cur.w, 'later') }, h('b', null, 'Later'), h('span', { class: 'tiny' }, 'not now')),
-          h('button', { class: 'cw-pb seen', onclick: () => fling(1, 'seen') }, h('b', null, 'Learn'), h('span', { class: 'tiny' }, 'swipe →'))),
-        h('div', { class: 'cw-pbtns two' },
-          STAGE_BTNS.filter(([k]) => k === 'recognize' || k === 'recall').map(([k, t, sub]) => h('button', { class: `cw-pb ${k}`, onclick: () => act(cur.w, k) }, h('b', null, `Already ${t.toLowerCase()}`), h('span', { class: 'tiny' }, signs ? sub.replace('L', 'sign').replace('English', 'meaning') : sub.replace('L', langEn(l)))))))
-      : h('section', { class: 'card pad stack' }, h('b', null, `Every ${unit.slice(0, -1)} in ${bandLabel(band)} is sorted.`), (() => { const nx = bands[bands.indexOf(band) + 1]; return nx && h('a', { href: `#/l/${id}/common?b=${nx[0]}`, style: { fontWeight: 800 } }, `On to ${bandLabel(nx)} →`); })());
+      ? h('div', { class: 'cw-stack' },
+        h('div', { class: 'cw-plate p2', 'aria-hidden': 'true' }), h('div', { class: 'cw-plate p1', 'aria-hidden': 'true' }),
+        h('section', { class: 'card cw-focus' },
+          h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')}`),
+          h('div', { class: 'cw-wordbox' }, fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code })),
+          peeked.has(cur.lemma)
+            ? h('p', { class: 'cw-meaning' }, m || h('i', { class: 'muted' }, 'No meaning yet'))
+            : h('button', { class: 'cw-peek2', onclick: () => { peeked.add(cur.lemma); drawPhone(); } }, 'Tap to see the meaning · swipe to sort')))
+      : h('section', { class: 'card pad stack' }, h('b', null, `Every ${unit.slice(0, -1)} in ${bandLabel(band)} is sorted.`), (() => { const nx = bands[bands.indexOf(band) + 1]; return nx && h('a', { href: `#/l/${id}/common?b=${nx[0]}`, style: { fontWeight: 800 } }, `Next: ${bandLabel(nx)} →`); })());
+    const btns = cur && h('div', { class: 'cw-circles' },
+      h('button', { class: 'cw-cbtn know', onclick: () => fling(-1, 'known') }, h('span', { class: 'cw-rb' }, '←'), 'I know it'),
+      h('button', { class: 'cw-later', onclick: () => fling(0, 'later') }, 'Later'),
+      h('button', { class: 'cw-cbtn prac', onclick: () => fling(1, 'practice') }, h('span', { class: 'cw-rb' }, '→'), 'Practice'));
+    // What the last sort did, with Undo; after Practice, where to start.
+    const last = sess.undo.at(-1);
+    const undo = () => { const d = lastSort?.dir || 0; lastSort = null; undoLast(); flyBack = d; drawPhone(); };
+    const after = lastSort && last?.lemma === lastSort.lemma && (last.kind === 'practice'
+      ? h('div', { class: 'cw-choose', role: 'status' },
+        h('div', { class: 'row between' }, h('span', null, h('b', null, label(last.lemma)), ' · start it at'), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo')),
+        h('div', { class: 'cw-segs', role: 'radiogroup', 'aria-label': 'Start it at' }, LV.map(([k, t, d]) => h('button', {
+          class: `cw-seg${(sess.lv[last.lemma] || 'seen') === k ? ' on' : ''}`, role: 'radio', 'aria-checked': String((sess.lv[last.lemma] || 'seen') === k),
+          onclick: () => { if ((sess.lv[last.lemma] || 'seen') !== k) { act(last.lemma, 'practice', k); lastSort = { ...lastSort }; drawPhone(); } },
+        }, h('b', null, t), h('small', null, signs ? d.replace('see it', 'see the sign') : d)))))
+      : h('div', { class: 'cw-choose line', role: 'status' }, h('span', null, h('b', null, label(last.lemma)), ' · ', SAID[last.kind] || ''), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo')));
+    const next = rows.filter((r) => r !== cur && !r.c && !r.mine);
     fill(phoneEl,
+      tally,
       card,
-      h('div', { class: 'row between cw-upnext' }, h('b', null, 'Up next'),
-        h('span', { class: 'small' }, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, n), ' to learn · ', h('b', null, sess.later.length), ' later ', sess.undo.length > 0 && h('button', { class: 'btn-link small', onclick: undoLast }, 'undo'))),
-      h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 8).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
+      btns,
+      after,
+      cur && next.length > 0 && h('p', { class: 'cw-next small' }, 'Up next: ', next.slice(0, 3).map((r) => label(r.w)).join(' · '), ' · ', h('button', { class: 'btn-link small', onclick: () => { showAll = !showAll; drawPhone(); } }, showAll ? 'hide' : 'see all')),
+      showAll && h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 30).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
-        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'to learn · New', recognize: 'to learn · Recognize', recall: 'to learn · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours, skipped') : null))),
-      n > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${n} to learn`), ' · ', h('span', { class: 'small muted' }, `start ${q.dayText(q.newCardsStart(store, id).offset)}`)),
-        h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))),
-      // After every sort: what just happened, with Undo, until the next one.
-      lastSort && sess.undo.at(-1)?.lemma === lastSort.lemma && h('div', { class: 'undo-bar cw-sorted', role: 'status' },
-        h('span', { class: 'grow' }, h('b', null, label(lastSort.lemma)), ' · ', { known: 'I know it', seen: 'to learn', later: 'later', recognize: 'Recognize', recall: 'Recall' }[lastSort.kind] || ''),
-        h('button', { class: 'undo-btn', onclick: () => { const d = lastSort.dir; lastSort = null; undoLast(); flyBack = d; drawPhone(); } }, 'Undo')));
+        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'practise · Seen', recognize: 'practise · Recognize', recall: 'practise · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours') : null))),
+      // Words collected on the desktop list still need making into cards.
+      sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))));
     wireSwipe();
+    // Keep the start-it-at bar clear of the tab bar on short phones.
+    if (after) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
     const el = phoneEl.querySelector('.cw-focus');
     if (el && flyBack && !still) {
       el.style.transition = 'none';
-      el.style.transform = `translateX(${flyBack * innerWidth}px) rotate(${flyBack * 18}deg)`;
+      el.style.transform = `translateX(${flyBack * innerWidth}px) rotate(${flyBack * 14}deg)`;
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .35s cubic-bezier(.3, 1.3, .5, 1)'; el.style.transform = ''; }));
-    } else if (el && !still) el.classList.add('rise');
+    } else if (el && wiggle) {
+      wiggle = false;
+      localStorage.setItem(WIGGLE, String(Number(localStorage.getItem(WIGGLE) || 0) + 1));
+      el.classList.add('wiggle');
+    } else if (el && !still && lastSort) el.parentElement.classList.add('rise');
     flyBack = null;
   };
   let flyBack = null;
 
-  // The swipe (phones): the card follows the finger, a stamp fades in, and past a third of its
-  // width (or a flick) it flies off; short of that it springs back. Vertical drags still scroll.
+  // The swipe: only the card moves. It tilts and blushes rose toward Practice (grey toward I know
+  // it), and that button deepens. Past a third of its width (or a flick) it flies off; short of
+  // that it springs back. Vertical drags still scroll.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let flingTo = null;
+  let lastSort = null;
   function fling(dir, kind) {
     const card = phoneEl.querySelector('.cw-focus');
     const w = card && rows.find((r) => !r.c && !r.mine)?.w;
     if (!card || !w) return;
+    const done = () => { act(w, kind); lastSort = { lemma: lem(w), kind, dir }; drawPhone(); };
+    if (!dir) { card.style.transition = 'transform .22s, opacity .22s'; card.style.transform = 'translateY(16px) scale(.96)'; card.style.opacity = '0'; return setTimeout(done, 200); }
     card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
-    card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 18}deg)`}`;
+    card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 14}deg)`}`;
     card.style.opacity = '0';
-    flingTo = setTimeout(() => { act(w, kind); lastSort = { lemma: lem(w), kind, dir }; drawPhone(); }, still ? 180 : 240);
+    setTimeout(done, still ? 180 : 240);
   }
-  let lastSort = null;
   function wireSwipe() {
     const card = phoneEl.querySelector('.cw-focus');
     if (!card) return;
-    const stamps = { learn: card.querySelector('.cw-stamp.learn'), know: card.querySelector('.cw-stamp.know') };
+    const know = phoneEl.querySelector('.cw-cbtn.know'), prac = phoneEl.querySelector('.cw-cbtn.prac');
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, mode = null; // mode: null (undecided) | 'x' (swiping) | 'y' (scrolling)
     const set = () => {
-      card.style.transform = `translateX(${dx}px) rotate(${still ? 0 : dx / 20}deg)`;
+      card.style.transform = `translateX(${dx}px) rotate(${still ? 0 : dx / 22}deg)`;
       const k = Math.min(1, Math.abs(dx) / (card.offsetWidth / 3));
-      stamps.learn.style.opacity = dx > 0 ? k : 0;
-      stamps.know.style.opacity = dx < 0 ? k : 0;
+      card.style.background = dx > 0 ? `linear-gradient(90deg, #fff 45%, rgba(251, 227, 222, ${k}))` : dx < 0 ? `linear-gradient(270deg, #fff 45%, rgba(228, 233, 234, ${k}))` : '';
+      prac.classList.toggle('hot', dx > 0 && k > 0.5);
+      know.classList.toggle('hot', dx < 0 && k > 0.5);
     };
-    const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; card.style.transition = 'none'; };
+    const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; card.style.transition = 'none'; card.classList.remove('wiggle'); };
     const move = (x, y, e) => {
       if (mode === 'y') return;
       const mx = x - x0, my = y - y0;
@@ -298,7 +334,7 @@ export function commonView(app, { lang: id }, query) {
       if (mode !== 'x') { mode = null; return; }
       mode = null;
       const fast = Math.abs(dx) / Math.max(1, performance.now() - t0) > 0.6 && Math.abs(dx) > 40;
-      if (Math.abs(dx) > card.offsetWidth / 3 || fast) return fling(dx > 0 ? 1 : -1, dx > 0 ? 'seen' : 'known');
+      if (Math.abs(dx) > card.offsetWidth / 3 || fast) return fling(dx > 0 ? 1 : -1, dx > 0 ? 'practice' : 'known');
       card.style.transition = still ? 'transform .15s' : 'transform .35s cubic-bezier(.3, 1.6, .5, 1)';
       dx = 0;
       set();
@@ -307,7 +343,7 @@ export function commonView(app, { lang: id }, query) {
     card.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
     card.addEventListener('touchend', end);
     card.addEventListener('touchcancel', end);
-    card.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; start(e.clientX, e.clientY); card.setPointerCapture(e.pointerId); });
+    card.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.target.closest('button')) return; start(e.clientX, e.clientY); card.setPointerCapture(e.pointerId); });
     card.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && e.buttons) move(e.clientX, e.clientY, e); });
     card.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(); });
   }

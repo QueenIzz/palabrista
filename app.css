@@ -1288,3 +1288,41 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .dfixes h3 { margin: 0; }
 .dfix { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
 .dfix s { color: var(--muted); }
+
+/* Common words on a phone, redesign (G2): a card on a stack, flat circles, the "start it at" bar. */
+.cw-phone { gap: 14px; }
+.cw-tally { margin: -6px 0 0; color: #44555D; }
+.cw-stack { position: relative; padding-bottom: 14px; }
+.cw-plate { position: absolute; left: 0; right: 0; top: 0; bottom: 14px; border-radius: 22px; background: #fff; box-shadow: 0 6px 18px rgba(30, 80, 96, .08); }
+.cw-plate.p1 { transform: translateY(8px) scale(.96); opacity: .75; }
+.cw-plate.p2 { transform: translateY(16px) scale(.92); opacity: .45; }
+.cw-focus { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 16px; min-height: min(290px, 38dvh); border-radius: 22px; touch-action: pan-y; user-select: none; -webkit-user-select: none; transform-origin: 50% 130%; will-change: transform; }
+.cw-wordbox { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.cw-focus .cw-big { font-size: 56px; text-align: center; }
+.cw-peek2 { align-self: stretch; text-align: left; background: none; border: 0; padding: 8px 0 0; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+.cw-meaning { margin: 0; padding-top: 6px; font-size: 17px; text-align: center; }
+.cw-circles { display: flex; align-items: flex-start; justify-content: space-between; padding: 0 22px; }
+.cw-cbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 650; color: var(--ink); cursor: pointer; }
+.cw-rb { width: 56px; height: 56px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; transition: transform .15s, background .15s; }
+.cw-cbtn.know .cw-rb { background: #EDF1F2; }
+.cw-cbtn.prac .cw-rb { background: var(--rose); color: #fff; }
+.cw-cbtn.know.hot .cw-rb { background: #DDE4E6; transform: scale(1.08); }
+.cw-cbtn.prac.hot .cw-rb { background: #D86A5E; transform: scale(1.08); }
+.cw-later { margin-top: 10px; height: 38px; padding: 0 16px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .6); font: inherit; font-size: 14px; font-weight: 650; color: #44555D; cursor: pointer; }
+.cw-choose { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 18px; background: #fff; box-shadow: 0 8px 22px rgba(30, 80, 96, .14); font-size: 15px; }
+.cw-choose.line { flex-direction: row; align-items: center; justify-content: space-between; }
+.cw-undo { height: 32px; padding: 0 12px; border-radius: 999px; border: 0; background: #F5F6F4; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.cw-segs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #F5F6F4; }
+.cw-seg { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px; border: 0; border-radius: 11px; background: none; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; min-height: 44px; }
+.cw-seg small { font-size: 10.5px; line-height: 1.2; color: var(--muted); }
+.cw-seg.on { background: #fff; box-shadow: 0 1px 4px rgba(30, 80, 96, .14); }
+.cw-seg.on b { color: #B4483C; }
+.cw-next { margin: 0; text-align: center; color: #44555D; }
+.cw-focus.wiggle { animation: cw-wiggle 1.1s .5s ease-in-out 1; }
+@keyframes cw-wiggle { 0%, 100% { transform: none; } 25% { transform: translateX(-14px) rotate(-1.5deg); } 60% { transform: translateX(12px) rotate(1.2deg); } }
+.cw-stack.rise .cw-focus { animation: cw-rise .28s cubic-bezier(.2, .9, .3, 1.1); }
+@media (prefers-reduced-motion: reduce) { .cw-focus.wiggle, .cw-stack.rise .cw-focus { animation: none; } }
+@media (max-width: 380px) { .cw-focus .cw-big { font-size: 46px; } .cw-circles { padding: 0 10px; } .cw-rb { width: 52px; height: 52px; } }
+@media (max-height: 720px) and (max-width: 899px) { .cw-focus { min-height: 190px; } .cw-focus .cw-big { font-size: 46px; } .cw-phone { gap: 10px; } }
+.cw-choose { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (max-height: 720px) and (max-width: 899px) { .cw-seg small { display: none; } .cw-focus { min-height: 170px; } }

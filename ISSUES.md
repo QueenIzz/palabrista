@@ -1006,6 +1006,9 @@ row. Also fixed: the Make cards bar sat on the tab bar since deploy E.
 
 **G2. Common words swipe, redesign** (her round 3, 2026-12-18; boards "Common words swipe,
 redesign" and "Common words on desktop: the whole flow" on the canvas)
+- **Phone deployed 2026-12-18, sw v59.** Checked at 375×667, 390, 393 and 430 wide with emulated
+  touch; on short screens the start-it-at bar scrolls into view and drops its small lines. Still
+  to try on her iPhone.
 - Phone (approved): the card on a small stack (two cards peeking behind); no speaker, no stamps.
   - Card foot: "Tap to see the meaning · swipe to sort".
   - Under the card, close: two flat circles (no shadow) with arrows, ← I know it (grey) and
@@ -1136,3 +1139,48 @@ chart. "Log time" shows on Today's Continue line for items that aren't YouTube v
 Order: A → B → C → E → D → F → G → H → I → J → L → K (asks her first) → M (with her phone) → N.
 (The word-list questions, 12 to 14 in the first draft, were left to Claude: decided above, in
 "Word list overhaul".)
+
+## Goals: a way to practise each can-do, and PDFs in Library (planned 2026-12-18, NOT built yet)
+Isabel's idea: each CEFR can-do on Goals should lead somewhere: a list of things to read for a
+reading goal, the diario for a writing one. Wait until the work in progress on the live app is
+done. Mock desktop and phone on the main canvas before building.
+- [ ] **A "try it" action on each can-do row.** One small action next to the checkbox ("Find
+  something", "Write one"), not a menu. It opens a sheet with 2–4 choices that fit that can-do
+  and her level in that skill. Ticking works the same as now: the action is how she practises,
+  the tick is her own call.
+  - Note: "read long, complex texts" is a C1 can-do. The B2 reading ones are "articles about
+    current events" and "a novel for pleasure".
+- [ ] **Writing → the diario with a matching prompt.** E.g. B2 writing: "Write a formal
+  complaint about…". Needs a way to pass a prompt in (`#/l/es/diario?prompt=…`) and a few prompts
+  per writing can-do in `src/model/cefr.js`.
+- [ ] **Reading → things to read, by level and can-do.** News (BBC Mundo, El País), and
+  public-domain stories and novels (Wikisource, Project Gutenberg, Biblioteca Virtual Cervantes;
+  many have PDF or EPUB downloads), each with "Add to Library" so the words she saves get filed
+  under it. Links only: never put PDFs in the repo (it's public, and some texts are still under
+  copyright).
+- [ ] **Listening → the Library starter list** (`src/data/discover.js`), filtered by level, e.g.
+  Radio Ambulante for B2–C2.
+- [ ] **Speaking → a short voice practice** with a topic from the can-do ("argue for a view"),
+  plus minutes spoken this week if that's tracked.
+- [ ] **One list of outside links.** Tag the `discover.js` items with can-do keys
+  (`B2.reading.1`), so Library's "Find something new" and Goals share them, instead of a
+  separate `try` list in `CAN_DO`.
+- [ ] Maybe later: her own goals can carry a link too (a URL or a Library item).
+- [ ] **Upload a PDF to a Library source and pull its text.**
+  - Why: today the transcript/text card only takes pasted text or .txt/.srt/.vtt files
+    (`addTranscriptCard` in `src/app/views/library.js`). A PDF has to be opened, selected and
+    copied by hand.
+  - How: bring in Mozilla's pdf.js as a file (no build step). Read the text page by page into the
+    same card, so the lines are tappable as now. The page numbers can feed the book's page
+    progress (`capture.page`).
+  - Size: the text is saved as a record and synced. A whole novel is much bigger than a
+    transcript, so load a chapter or a page range at a time.
+  - Text-based PDFs only. Scanned PDFs need OCR, which is the separate "photo of a page → text"
+    item in MEDIA-PLAN.md (step 8).
+- Questions for Isabel:
+  - Is a link to a free PDF download enough, or should it open inside Palabrista? With the PDF
+    upload above, it could be "download, then add to Library".
+  - Should ASL get the same thing (ASL-LEX, videos), or Spanish only for now?
+- Order: 1. diario prompt link + writing prompts; 2. tag discover items, add the reading list;
+  3. the row action and sheet on Goals; 4. PDF upload. Mocks first; one deploy each, with tests
+  for the logic and a sw.js VERSION bump.
