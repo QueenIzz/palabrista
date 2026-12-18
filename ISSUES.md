@@ -1004,6 +1004,23 @@ row. Also fixed: the Make cards bar sat on the tab bar since deploy E.
 - Reduce Motion: slide out, no spin, no bounce.
 - Check on her iPhone (Safari) before ticking it.
 
+**G2. Common words swipe, redesign** (her round 3, 2026-12-18; boards "Common words swipe,
+redesign" and "Common words on desktop: the whole flow" on the canvas)
+- Phone (approved): the card on a small stack (two cards peeking behind); no speaker, no stamps.
+  - Card foot: "Tap to see the meaning · swipe to sort".
+  - Under the card, close: two flat circles (no shadow) with arrows, ← I know it (grey) and
+    → Practice (rose), Later as a small pill between them. Learn is renamed Practice.
+  - Dragging moves only the card: it tilts and blushes rose toward Practice (grey toward I know
+    it), and that circle deepens.
+  - The first few visits, the card wiggles once instead of a hint tag.
+  - After Practice, a slim "<word> · start it at Seen · Recognize · Recall" bar, Seen picked,
+    with Undo; sorting the next word keeps Seen. After I know it / Later, one line with Undo.
+    The dark undo bar, the tally's undo link and the Make cards bar go (Practice makes cards).
+  - Check the spacing on an iPhone (375, 390, 393 and 430 px wide; Safari's bars).
+- Desktop (waiting on her comments on the flow board): one card at a time instead of the row
+  list; Jump to on the left; This session on the right (counts and the words sorted, newest first);
+  K / Space / L, then 1 / 2 / 3, P to peek, Z to undo; an "All sorted" card at the end of a band.
+
 **H. Start a word sooner (replaces Priority)** **This week removed 2026-12-18 (v57):** it put the word first in line, which
 meant today whenever today had room, so it looked the same as Start today (her note). **Deployed 2026-12-18, sw v52.** A word's sibling cards still wait a day
 apart (one new card per word per day), so the text says the word is first, not both cards.
