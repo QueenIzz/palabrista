@@ -9,6 +9,7 @@ import { parseImport } from '../../model/importer.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
 import { SKILLS, skillLevels } from '../../model/cefr.js';
 import { recorderWidget, getBlob } from '../recorder.js';
+import { activeTimer, activeWithin, timeCarry } from '../timer.js';
 
 function playback(kind, blobId) {
   const box = h('div', { class: 'small muted' }, '…');
@@ -115,6 +116,8 @@ export function placementView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
   const now0 = skillLevels(l);
+  // The chat with Claude is study time (5 minutes from the last touch: she's off in the Claude app).
+  const clock = activeTimer(activeWithin(5 * 60_000), (s) => { q.logAutoTime(store, id, 'Study', s, { carry: timeCarry }); });
   const prompt = placementPrompt(l.code === 'es' ? 'Spanish' : l.name, l.signed);
   const reply = textarea({ class: 'inp pl-reply', placeholder: 'When you’re done with Claude, paste its last reply here (the one with the JSON block).' });
   const preview = h('div', { class: 'stack s' });
@@ -191,12 +194,13 @@ export function placementView(app, { lang: id }) {
     }),
     // Typing in the reply box mustn't be redrawn away by a sync.
     update: () => {},
+    destroy: () => clock.stop(),
   };
 }
 
 /* ── Time & goals ─────────────────────────────────────────────────────────────────────────── */
 
-const ACTIVITIES = ['Watching', 'Listening', 'Reading', 'Class', 'Conversation', 'Review', 'Writing', 'Other'];
+const ACTIVITIES = ['Watching', 'Listening', 'Reading', 'Class', 'Conversation', 'Review', 'Study', 'Writing', 'Other'];
 
 export function timeView(app, { lang: id }, query) {
   const { store } = app;

@@ -2,7 +2,7 @@
 
 import { h, undoToast, fitText, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, ago, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
-import { activeTimer } from '../timer.js';
+import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
 import { parseTranscript, formatTime } from '../../model/transcript.js';
@@ -384,8 +384,39 @@ export function sourceView(app, { lang: id, source: sid }) {
   }
 
   if (src.youtubeId) player = youtubePlayer(playerBox, src.youtubeId, { onTime });
-  // Time here logs itself: watching while the video plays, reading while she's active on a text.
-  const clock = activeTimer(src.youtubeId ? () => !!player?.playing() : undefined);
+  // Time here logs itself: watching while the video plays, reading while she's active on a text
+  // (5 minutes from the last touch, since reading is quiet). Not while her Start timer runs here.
+  const activity = src.youtubeId || ['show', 'video', 'podcast'].includes(src.type) ? (src.type === 'podcast' ? 'Listening' : 'Watching') : 'Reading';
+  const ownTimer = () => sourceTimer()?.sid === sid;
+  const reading = activeWithin(5 * 60_000);
+  const clock = activeTimer(src.youtubeId ? () => !!player?.playing() : () => !ownTimer() && reading(),
+    (s) => { q.logAutoTime(store, id, activity, s, { sourceId: sid, carry: timeCarry }); });
+  // The Start timer, for a show on the TV, a book or a podcast.
+  const timerBox = h('div', { class: 'src-timer row' });
+  let timerTick = null;
+  const drawTimer = () => {
+    clearInterval(timerTick);
+    const t = sourceTimer();
+    const mine = t?.sid === sid;
+    const el = h('b', { class: 'src-clock' });
+    const show = () => { el.textContent = formatTime((Date.now() - t.startedAt) / 1000); };
+    if (mine) { show(); timerTick = setInterval(show, 1000); }
+    fill(timerBox,
+      mine ? [h('span', { class: 'small' }, `${activity} · `, el),
+        smallButton('Stop and log', { class: 'btn-small solid', onclick: () => {
+          const done = stopSourceTimer();
+          const add = done ? q.logAutoTime(store, done.lang, done.activity, done.seconds, { sourceId: done.sid, carry: timeCarry }) : 0;
+          toast(add ? `Logged ${add} min of ${done.activity.toLowerCase()}` : 'Under a minute: it joins your next session');
+          drawTimer();
+        } })]
+        : [smallButton(t ? 'Start timer here' : 'Start timer', { onclick: () => {
+          const prev = t && stopSourceTimer();
+          if (prev) q.logAutoTime(store, prev.lang, prev.activity, prev.seconds, { sourceId: prev.sid, carry: timeCarry });
+          startSourceTimer({ sid, lang: id, activity });
+          drawTimer();
+        } }), t && h('span', { class: 'tiny muted' }, 'stops the one running elsewhere')]);
+  };
+  if (!src.youtubeId) drawTimer();
 
   const header = h('div', { class: 'stack s' },
     src.youtubeId ? [playerBox, h('div', { class: 'player-bar' },
@@ -400,7 +431,9 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('div', { class: 'row wrap' },
           !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
           l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
-          smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` }))));
+          smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
+        timerBox,
+        h('span', { class: 'tiny muted' }, 'The timer keeps going with the phone locked or the app closed.')));
 
   const layout = h('div', { class: 'reader-grid' }, h('div', { class: 'sticky stack' }, header, src.youtubeId && h('div', { class: 'row wrap' },
     !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
@@ -423,7 +456,8 @@ export function sourceView(app, { lang: id, source: sid }) {
       drawSaved();
     },
     destroy: () => {
-      q.logAutoTime(store, id, src.youtubeId || ['show', 'video', 'podcast'].includes(src.type) ? 'Watching' : 'Reading', clock.stop(), { sourceId: sid });
+      clock.stop();
+      clearInterval(timerTick);
       player?.destroy();
     },
   };

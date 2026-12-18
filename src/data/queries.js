@@ -337,12 +337,18 @@ export function fileArrivals(store, now = Date.now()) {
 /** Minutes logged per language for the last `days` days (Today's time card). */
 /**
  * Time the app measured itself (review, watching, writing): added to that day's record for the
- * same activity and source, so the log doesn't fill with one line per session. Under 30 seconds
- * isn't logged. Returns the minutes added.
+ * same activity and source, so the log doesn't fill with one line per session. Only whole minutes
+ * are logged; the seconds left over wait in `carry` (a Map, or the app's localStorage-backed one)
+ * and join the next save, so short visits add up instead of vanishing. Returns the minutes added.
  */
-export function logAutoTime(store, langId, activity, seconds, { sourceId = null, now = Date.now() } = {}) {
-  if (!langId || seconds < 30) return 0;
-  const add = Math.max(1, Math.round(seconds / 60));
+const carryMem = new Map();
+export function logAutoTime(store, langId, activity, seconds, { sourceId = null, now = Date.now(), carry = carryMem } = {}) {
+  if (!langId || !(seconds > 0)) return 0;
+  const k = `${langId}|${activity}|${sourceId || ''}`;
+  const total = (carry.get(k) || 0) + seconds;
+  const add = Math.floor(total / 60);
+  carry.set(k, total - add * 60);
+  if (!add) return 0;
   const from = startOfDay(now);
   const same = store.list('time:').find((t) => t.auto && t.lang === langId && t.activity === activity && (t.sourceId || null) === sourceId && t.at >= from);
   if (same) store.put(`time:${same.id}`, { ...same, minutes: (same.minutes || 0) + add, at: now });

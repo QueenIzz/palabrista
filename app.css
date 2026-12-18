@@ -1275,3 +1275,8 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .lq-ticks span { position: absolute; top: 0; white-space: nowrap; }
 .lq-ticks .lq-cefr { top: 18px; transform: translateX(-50%); color: #24323A; font-weight: 700; cursor: help; }
 @media (max-width: 599px) { .lq-ticks { font-size: 11px; } .lq-edge span { font-size: 11px; } }
+
+/* Time that counts itself: Today's "Log time", the Start timer on a Library item. */
+.plan-act { flex: none; align-self: center; font-size: 14px; font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; padding: 10px 4px; }
+.src-timer { gap: 10px; align-items: center; flex-wrap: wrap; }
+.src-clock { font-variant-numeric: tabular-nums; }

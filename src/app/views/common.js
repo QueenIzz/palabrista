@@ -8,6 +8,7 @@ import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { BANDS, bandLabel, stageBar } from './goals.js';
 import { coverage } from './words.js';
+import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 
 const SHOW_KEY = 'palabrista.commonShow';
 const sessionKey = (id) => `palabrista.common.${id}`;
@@ -19,6 +20,8 @@ const STAGE_BTNS = [['seen', 'New', 'learn it'], ['recognize', 'Recognize', 'L â
 const KEYS = { seen: 'New: 1 or L', recognize: 'Recognize (2): you know what it means when you see it, but couldnâ€™t come up with it', recall: 'Recall (3): you can come up with it from the English', known: 'Know it: 4 or K', later: 'Later: Space' };
 
 export function commonView(app, { lang: id }, query) {
+  // Sorting words is study time; it logs itself.
+  const clock = activeTimer(recentlyActive, (s) => { q.logAutoTime(app.store, id, 'Study', s, { carry: timeCarry }); });
   const { store } = app;
   const l = q.lang(store, id);
   const freqList = q.frequencyList(store, id);
@@ -349,6 +352,6 @@ export function commonView(app, { lang: id }, query) {
       : screen({ back: { href: `#/l/${id}/goals`, label: 'Goals' }, title: `Common ${unit}`, right: bandPick, body: phoneEl }),
     // Sorting writes records; this screen redraws its own parts, so a sync mustn't redraw it under her.
     update: () => {},
-    destroy: () => { removeEventListener('keydown', onKey); io.disconnect(); },
+    destroy: () => { removeEventListener('keydown', onKey); io.disconnect(); clock.stop(); },
   };
 }

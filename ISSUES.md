@@ -1089,6 +1089,10 @@ size goes by the panel's width. Checked with 4,000 throwaway words; speed on her
 - She tests on her iPhone; tick only after that.
 
 **N. Time that counts itself** (from her 2026-12-18 note)
+**Deployed 2026-12-18, sw v56.** Leftover seconds wait in localStorage (per language, activity
+and item), so they carry across visits and reloads. The Start timer caps at 6 hours in case it's
+left running; starting one elsewhere logs and stops the first. Study joins Review in the Goals week
+chart. "Log time" shows on Today's Continue line for items that aren't YouTube videos.
 - Save as it goes: every minute, and on `visibilitychange` (hidden) and `pagehide`, add what's
   been counted (`timer.take()`) to today's auto log; `destroy` only adds the rest. Seconds carry
   over between saves, so short visits add up instead of vanishing under 30 s.

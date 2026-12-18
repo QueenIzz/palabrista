@@ -3,7 +3,7 @@
 
 import { h, undoToast, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
-import { activeTimer } from '../timer.js';
+import { activeTimer, activeWithin, timeCarry } from '../timer.js';
 import { mistakesOf, mistakeCard } from './mistakes.js';
 import { newId } from '../../data/keys.js';
 import { tokenize } from '../../model/text.js';
@@ -416,7 +416,8 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
 
   // Phones: the writing page. Close, the day and "saved", Done; the page; a tray of hints.
   const tryList = tryListFor(store, id, query);
-  const clock = activeTimer(); // writing time logs itself
+  // Writing time logs itself (5 minutes from the last keystroke: thinking counts too).
+  const clock = activeTimer(activeWithin(5 * 60_000), (s) => { q.logAutoTime(store, id, 'Writing', s, { carry: timeCarry }); });
   const w = writer(app, l, { entry: old, use: tryList });
   const { pastMistake, tense } = hintParts(store, l);
   const chipsEl = h('div', { class: 'tray-chips' });
@@ -440,7 +441,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     destroy: () => {
       w.stop();
       edits.delete(eid);
-      q.logAutoTime(store, id, 'Writing', clock.stop());
+      clock.stop();
     },
   };
 }

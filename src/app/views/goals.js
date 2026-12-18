@@ -208,7 +208,7 @@ export function goalsView(app, { lang: id }) {
   const d0 = new Date(q.startOfDay(now));
   const monday = q.weekStart(now);
   const logs = store.list('time:').filter((t) => t.lang === id && t.at >= monday);
-  const kindOf = (a) => (a === 'Review' ? 0 : a === 'Writing' ? 2 : 1);
+  const kindOf = (a) => (a === 'Review' || a === 'Study' ? 0 : a === 'Writing' ? 2 : 1);
   const days = Array.from({ length: 7 }, () => [0, 0, 0]);
   for (const t of logs) days[Math.min(6, Math.floor((t.at - monday) / q.DAY))][kindOf(t.activity)] += t.minutes || 0;
   const tot = days.map((d) => d[0] + d[1] + d[2]);
@@ -223,8 +223,8 @@ export function goalsView(app, { lang: id }) {
     h('div', { class: 'tbars' }, days.map((d, i) => h('div', { class: 'tbar' },
       h('div', { class: 'tstack', title: `${hm(tot[i])}` }, [2, 1, 0].map((k) => d[k] ? h('span', { style: { height: `${(100 * d[k]) / Math.max(30, best)}%`, background: TCOL[k] } }) : null)),
       h('span', { class: 'tiny muted' }, 'MTWTFSS'[i])))),
-    h('div', { class: 'glegend' }, ['Review', 'Watching & more', 'Writing'].map((t, k) => h('span', null, h('i', { style: { background: TCOL[k] } }), t))),
-    h('span', { class: 'small muted' }, 'Logs itself while you review, watch and write. ', h('a', { href: `#/l/${id}/time`, style: { fontWeight: 800 } }, 'Add time by hand')));
+    h('div', { class: 'glegend' }, ['Review & study', 'Watching & more', 'Writing'].map((t, k) => h('span', null, h('i', { style: { background: TCOL[k] } }), t))),
+    h('span', { class: 'small muted' }, 'Logs itself while you review, study, watch and write. ', h('a', { href: `#/l/${id}/time`, style: { fontWeight: 800 } }, 'Add time by hand')));
 
   // Time capsule
   const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => a.month.localeCompare(b.month));

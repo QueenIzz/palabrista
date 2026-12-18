@@ -127,6 +127,8 @@ function sourceRow(store, l, src, now) {
     done: saved || timed || ticked,
     href: `#/l/${l.id}/source/${src.id}`,
     toggle: saved || timed ? null : () => store.update(`source:${src.id}`, (x) => ({ ...x, doneOn: ticked ? null : dayKey(now) })),
+    // Hand-logging is one tap from Today (a show on the TV doesn't log itself).
+    action: !src.youtubeId && { label: 'Log time', href: `#/l/${l.id}/time?new=1&source=${src.id}` },
   };
 }
 
@@ -171,6 +173,7 @@ function planItem(p, isNext) {
     h(p.href ? 'a' : 'div', { class: 'plan-txt', href: p.href },
       h('b', null, p.title),
       h('span', { class: 'small muted' }, p.meta)),
+    p.action && h('a', { class: 'plan-act', href: p.action.href }, p.action.label),
     isNext && h('span', { class: 'next-tag' }, 'Next'));
 }
 
