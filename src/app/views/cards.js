@@ -8,7 +8,7 @@ import { addSheet } from './add.js';
 import { mistakeSheet } from './mistakes.js';
 import { studyTabs } from './study.js';
 
-export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake (fix it)', conj: 'Conjugation' };
+export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
 const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgotten'], ['az', 'A–Z']];
 

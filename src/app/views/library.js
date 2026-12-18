@@ -38,7 +38,9 @@ export const rememberMake = (signed, m) => localStorage.setItem(MAKE_KEY + (sign
 
 /* ── Library list ─────────────────────────────────────────────────────────────────────────── */
 
-const STATUS = { using: 'Going', want: 'Want', done: 'Finished' };
+const STATUS = { using: 'Now', want: 'Want', done: 'Finished' };
+// "Now" said by type: Watching now, Reading now, Listening now.
+const nowLabel = (type) => ({ Watch: 'Watching now', Read: 'Reading now', Listen: 'Listening now' })[(TYPES[type] || TYPES.other).verb] || 'Doing now';
 const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'article'], listen: ['audio'] };
 const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
 const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
@@ -149,7 +151,7 @@ export function libraryView(app, { lang: id }, query) {
   const filters = h('div', { class: 'row lib-filters' },
     h('div', { class: 'chips nowrap' },
       ...(wide ? [chip('All', !t, { t: '' }), chip('Watch', t === 'watch', { t: 'watch' }), chip('Read', t === 'read', { t: 'read' }), chip('Listen', t === 'listen', { t: 'listen' }), h('span', { class: 'vsep' })] : []),
-      chip('Going', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }), chip('Everything', f === 'all', { f: 'all' }),
+      chip('Now', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }), chip('Everything', f === 'all', { f: 'all' }),
       ...(wide ? [] : [chip('Watch', t === 'watch', { t: t === 'watch' ? '' : 'watch' }), chip('Read', t === 'read', { t: t === 'read' ? '' : 'read' }), chip('Listen', t === 'listen', { t: t === 'listen' ? '' : 'listen' })])),
     wide && h('label', { class: 'mini-sel', style: { marginLeft: 'auto' } }, h('span', { class: 'muted' }, 'Sort: '),
       h('select', { onchange: (e) => app.go(href({ sort: e.target.value })) }, [['opened', 'Last opened'], ['saved', 'Most saved'], ['az', 'A–Z']].map(([v, x]) => h('option', { value: v, selected: v === sort }, x)))));
@@ -161,7 +163,7 @@ export function libraryView(app, { lang: id }, query) {
       h('a', { class: 'btn-white', href: `#/l/${id}/library/new` }, '+ Add your first one'),
       h('button', { class: 'btn-link small', onclick: () => findSheet() }, 'or find something new'));
 
-  const kicker = [h('b', null, `${going.length} going`), ` · ${plural(thisMonth, 'word')} ${wide ? 'saved from here ' : ''}this month`];
+  const kicker = [h('b', null, `${going.length} in progress`), ` · ${plural(thisMonth, 'word')} ${wide ? 'saved from here ' : ''}this month`];
   if (wide) {
     return {
       el: screen({
@@ -207,7 +209,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const detected = h('span', { class: 'small muted' });
   const drawChoices = () => {
     typeRow.replaceChildren(...Object.entries(TYPES).map(([k, t]) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); } }, t.label)));
-    statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, t)));
+    statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
   drawChoices();
   link.addEventListener('input', () => {
@@ -468,7 +470,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   let b = picked.end;
   const tapped = () => seg.text.slice(a, b);
   const suggest = () => (toks.filter((t) => t.start >= a && t.end <= b).length === 1 ? lem(tapped()) : fold(tapped()));
-  const lemma = input({ value: suggest(), 'aria-label': 'Filed as' });
+  const lemma = input({ value: suggest(), 'aria-label': 'Saved under' });
   const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
   const meaning = input({ value: word()?.meaning || '', placeholder: 'optional, add it later or ask Claude in a batch' });
   const make = lastMake(l.signed);
@@ -535,7 +537,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' },
       h('div', { class: 'grow stack', style: { gap: '2px' } },
-        h('label', { class: 'field-l', style: { fontSize: '12px', color: 'var(--muted)' } }, 'Filed as'),
+        h('label', { class: 'field-l', style: { fontSize: '12px', color: 'var(--muted)' } }, 'Saved under'),
         fitText(Object.assign(lemma, { className: 'inp', style: 'font-size:26px;font-weight:800;letter-spacing:-.03em;height:48px;background:transparent;padding:0' }), { lang: l.code }),
         info),
       h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),

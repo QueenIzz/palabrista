@@ -27,7 +27,7 @@ const KIND = {
   listen: ['Listening', () => 'Hear it, then check'],
   'sign-recognize': ['Recognize', () => 'Sign → meaning'],
   'sign-produce': ['Recall', () => 'Meaning → sign'],
-  fix: ['Fix it', () => 'From your mistake bank'],
+  fix: ['Mistake', () => 'One you noted'],
   conj: ['Conjugate', () => 'Say the form'],
 };
 const NUDGE = {
@@ -150,7 +150,6 @@ export function reviewView(app, params, query) {
 
     const answer = [];
     if (shown) {
-      answer.push(h('span', { class: 'small muted' }, 'Answer'));
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
         const form = t?.[card.tense]?.[conjPerson(card)] || '?';

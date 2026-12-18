@@ -1,6 +1,6 @@
 // B: your languages, and A: a language's Today.
 
-import { h, screen, langNav, roseButton, ghostButton, stageBar, sheet, field, input, icon, plural, toast, STAGE } from '../ui.js';
+import { h, screen, langNav, roseButton, ghostButton, stageBar, sheet, field, input, icon, plural, toast, langEn, STAGE } from '../ui.js';
 import { LEVELS, SKILLS, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
 import { coverage } from './words.js';
 import { goalsView } from './goals.js';
@@ -89,7 +89,7 @@ export function addLang(app, preset) {
 export function addLangSheet(app, existing) {
   const name = input({ placeholder: 'Italiano, LSM, Deutsch…', value: existing?.name || '' });
   const code = input({ placeholder: 'it, de, lsm…', value: existing?.code || '' });
-  const goal = input({ placeholder: 'B1 by August', value: existing?.goal || '' });
+  const goal = input({ placeholder: 'Watch Valeria without subtitles', value: existing?.goal || '' });
   const signed = h('input', { type: 'checkbox', checked: existing?.signed });
   const have = new Set(q.langs(app.store).map((l) => l.id));
   const s = sheet(h('div', { class: 'stack' },
@@ -233,7 +233,7 @@ export function today(app, { lang: id }) {
   const goalsCard = h('a', { class: 'card pad stack s t-goals', href: `#/l/${id}/goals` },
     h('div', { class: 'row between' }, h('h2', null, 'Goals'), h('span', { class: 'more-a' }, 'Open →')),
     pct != null
-      ? h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, `${pct}%`), h('span', { class: 'small muted' }, `of everyday ${l.name}`))
+      ? h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, `${pct}%`), h('span', { class: 'small muted' }, `of everyday ${langEn(l)}`))
       : h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, (counts[4] + counts[5]).toLocaleString()), h('span', { class: 'small muted' }, 'you use or know')),
     pct != null && h('div', { class: 'progress thin' }, h('div', { style: { width: `${pct}%` } })),
     cando && h('span', { class: 'small' }, 'Next: ', h('b', null, cando.text)));
@@ -241,7 +241,7 @@ export function today(app, { lang: id }) {
   // The phone's way to Goals: one line under the title.
   const goalLine = h('a', { class: 'goal-line glass', href: `#/l/${id}/goals` },
     h('span', { class: 'grow stack', style: { gap: '5px' } },
-      h('span', { class: 'small' }, pct != null ? [h('b', null, `${pct}%`), ` of everyday ${l.name}`] : [h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know']),
+      h('span', { class: 'small' }, pct != null ? [h('b', null, `${pct}%`), ` of everyday ${langEn(l)}`] : [h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know']),
       cando && h('span', { class: 'tiny muted ellipsis' }, 'Next: ', cando.text),
       pct != null && h('span', { class: 'progress thin' }, h('span', { style: { width: `${pct}%` } }))),
     h('b', { class: 'small', style: { whiteSpace: 'nowrap' } }, 'Goals ›'));

@@ -455,7 +455,7 @@ function wordPane(app, l, w) {
       !l.signed && smallButton('Note a mistake', { class: 'btn-small plain', onclick: () => import('./mistakes.js').then((m) => m.mistakeSheet(app, l, null, { lemma })) }),
       !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
       !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
-      !known && w.stageOverride != null && smallButton('Unpin the stage', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
+      !known && w.stageOverride != null && smallButton('Let it move again', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
         onclick: () => {

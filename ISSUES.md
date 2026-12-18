@@ -1023,7 +1023,7 @@ now also says "Saved · n palabras".
   columns as now.
 - "Done for today" (desktop) moves to the entry view with a short "Saved · n palabras" line.
 
-**J. Words on screen**
+**J. Words on screen** **Deployed 2026-12-18, sw v54.** The Library count says "n in progress".
 - Filed as → Saved under (`library.js:466`, `:533`).
 - Lapses → Forgot (All cards, sort "Most forgotten" stays).
 - Going → by type: Watching now / Reading now / Listening now; the filter chip says "Now".

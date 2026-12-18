@@ -84,7 +84,7 @@ function everydayCard(app, l) {
     const then = coverage(freq, (w) => { const x = byLemma.get(lem(w)); return x && (x.createdAt || 0) < monthAgo ? x.stage : 0; });
     const up = Math.round((now - then) * 100);
     headline = h('div', { class: 'ev-big' }, h('span', { class: 'ev-num' }, `${Math.round(now * 100)}%`),
-      h('span', { class: 'muted' }, 'of everyday speech', h('br'), up > 0 ? `up ${up}% this month` : 'over the last month'));
+      h('span', { class: 'muted' }, 'of everyday speech', h('br'), up > 0 ? `up ${up}% this month` : ''));
   }
   const bands = BANDS.filter(([a]) => a <= Math.min(freq.length, 3000));
   const pct = ([a, b]) => { const s = stageAt.slice(a - 1, b); return Math.round((100 * s.filter(Boolean).length) / (s.length || 1)); };

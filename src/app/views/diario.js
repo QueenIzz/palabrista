@@ -304,7 +304,7 @@ export function diarioView(app, { lang: id }, query = {}) {
         tryList.length > 0 && h('section', { class: 'hint-card stack s' }, h('div', { class: 'row between' }, h('h3', null, 'Try these words'), count), checks, h('span', { class: 'tiny muted' }, 'Hover a word to see where you met it.')),
         tense && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Tense to try'), h('span', { class: 'small' }, 'The ', h('b', null, TENSE_PROMPT[tense][0]), ': ', TENSE_PROMPT[tense][1], '.')),
         pastMistake && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Get this one right today'), h('span', null, h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right)), pastMistake.where && h('span', { class: 'tiny muted' }, `From your ${String(pastMistake.where).toLowerCase()}`)),
-        h('section', { class: 'hint-card stack s' }, h('h3', null, "When you're done"), h('span', { class: 'small muted' }, 'Get corrections from your AI assistant. Each fix goes into your mistake bank with a card.'),
+        h('section', { class: 'hint-card stack s' }, h('h3', null, "When you're done"), h('span', { class: 'small muted' }, 'Get corrections from your AI assistant. Each fix becomes a Mistake card.'),
           h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start', fontWeight: 800, textDecoration: 'none' }, onclick: () => { const e = store.get(`entry:${w.eid}`); e ? correctSheet(app, l, e) : toast('Write a few lines first.'); } }, 'Ask for corrections →')),
         hideBtn);
   }
@@ -468,7 +468,7 @@ function correctSheet(app, l, entry) {
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into Claude, then paste the reply here. Each mistake goes on its word, with a card to practice the fix.'),
     smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied.' : 'Copy failed.') }),
     reply,
-    roseButton('Add to my mistake bank', {
+    roseButton('Add to my mistakes', {
       onclick: () => {
         const list = extractJson(reply.value);
         if (!Array.isArray(list) || !list.length) return toast("Couldn't find the list of mistakes in that.");

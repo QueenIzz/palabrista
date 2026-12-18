@@ -46,7 +46,7 @@ export function studyView(app, { lang: id }) {
   const ready = [
     lastSrc && { title: lastSrc.title, sub: 'Words you saved from it', f: { src: lastSrc.id } },
     { title: 'Hardest 20', sub: 'The ones you forget most', f: { hardest: '1' } },
-    { title: 'Past mistakes', sub: 'From your mistake bank', f: { kind: 'fix' } },
+    { title: 'Past mistakes', sub: 'Mistakes you’ve noted', f: { kind: 'fix' } },
     { title: 'New this week', sub: 'Added in the last 7 days', f: { recent: '7' } },
     !l.signed && { title: 'Conjugation', sub: 'Your verbs, the tenses you drill', f: { kind: 'conj' } },
   ].filter(Boolean).map((r) => ({ ...r, n: count(r.f) }));
