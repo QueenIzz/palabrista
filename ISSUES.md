@@ -1439,9 +1439,17 @@ for her yes.
     Kind: Pattern in All cards. Typed answers: both genders count (`alts`), and her own sentence
     counts if it uses the pattern. Hint hidden until asked. Connector: list_patterns,
     add_patterns, update_pattern (mark_used, pause), weak patterns in get_weak_words.
-  - [ ] **Add a pattern sheet** (board A): + Add a pattern under Kind: Pattern in All cards (where
-    + Note a mistake sits): name, meaning, hint (hidden on the card), sentences with English. Also
-    "Practise this as a pattern" from a saved sentence or a mistake. Mock it first.
+  - [ ] **Add a pattern sheet**: mocked 2026-12-19 on board A2 (ConnPatternAdd, under board A),
+    waiting for her OK. + Add a pattern under Kind: Pattern in All cards (where + Note a mistake
+    sits): the pattern as written ("tan … como", "acabar de + infinitive") is also the diario rule
+    (… = a gap, grammar words = slots), each sentence shows ✓ when the rule finds it, + another way
+    to say it (alts), hint optional and hidden on the card. "Practise this as a pattern" on a saved
+    sentence or a mistake opens it with that sentence in.
+- [ ] **Rework the Study page UI** (her note 2026-12-19: "a little all over the place"). Review,
+  Practice tiles, Build your own, This week, Conjugation and Patterns are stacked in two uneven
+  columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
+  does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
+  builder tucked behind one button. Later, not now.
   - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
     Me cuesta / Mejorando / Ya lo domino (the data is there once the connector is deployed).
   - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.
