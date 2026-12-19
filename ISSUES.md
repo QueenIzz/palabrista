@@ -529,7 +529,7 @@ is step 3, the frequency-list source.
       contrast (her note).
     - Chapters only on multi-chapter texts (her call): with one part, no Contents list, no
       "Chapter 1 of 5", no ‹ Back / Chapter › buttons, no phone chapter picker; just progress.
-    - No chapters: the left column is This story (progress, minutes left, word count, where it
+    - No chapters: the left column is This document (her word: it could be an article; progress, minutes left, word count, where it
       came from) + Saved from here (words saved from this text, each with its sentence; tap to
       jump) + Your time; the footer is the word count and % read. Saved from here also goes
       under Contents on books (board 2c, second desktop frame).
