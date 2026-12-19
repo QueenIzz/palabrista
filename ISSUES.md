@@ -1394,7 +1394,10 @@ for her yes.
 - [x] `fill_words`: `clear: [examples, grammar, image, region]` (never her fields), `region`.
 - [x] Every write returns before/after; `dry_run` on fill_words, add_words, add_cards, set_status,
   save_corrections, update_mistake_categories. Still nothing deleted (refile_word aside).
-- Needs app screens, so **mocked on the main canvas (desktop + phone) and OK'd before building**:
+**Deployed 2026-12-19 (she said yes): connector live.**
+- Needs app screens, so **mocked on the main canvas (desktop + phone) and OK'd before building**.
+  Mocked 2026-12-19 in the row "Connector, round 2" (boards A ConnPatterns, B ConnMistakes,
+  C ConnRegion); waiting for her OK. The Library session leaves comments on those three to this work.
   - [ ] **Pattern cards** (lo + adj + que, tan… como): a card not tied to one word. Not offered
     through the connector until the app can draw it, or they'd show as blank cards in review.
   - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
