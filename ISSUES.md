@@ -1406,9 +1406,20 @@ for her yes.
 **Deployed 2026-12-19 (she said yes): connector live.**
 - Needs app screens, so **mocked on the main canvas (desktop + phone) and OK'd before building**.
   Mocked 2026-12-19 in the row "Connector, round 2" (boards A ConnPatterns, B ConnMistakes,
-  C ConnRegion); waiting for her OK. The Library session leaves comments on those three to this work.
-  - [ ] **Pattern cards** (lo + adj + que, tan… como): a card not tied to one word. Not offered
-    through the connector until the app can draw it, or they'd show as blank cards in review.
+  C ConnRegion). Her notes: UI copy never names the AI assistant or voice/chat as a source; mistakes
+  get + Note a mistake with an example and a kind (incl. her own kind); region is optional, off by
+  default. The Library session leaves comments on those three to this work.
+  - [x] **Pattern cards** (built 2026-12-19, her OK on board A): `pattern:<lang>:<id>` records
+    with two cards (pattern-recognize, pattern-produce) in normal review, one a day like a word's.
+    Same ladder: Seen → Recognize → Recall → Use; Use when the app finds it in a diario entry
+    (match steps in `model/patterns.js`; copied from the prompt doesn't count) or `usedAt`. 22
+    common Spanish starters to add on Study (+ Add / Add all), a Patterns practice tile, and
+    Kind: Pattern in All cards. Typed answers: both genders count (`alts`), and her own sentence
+    counts if it uses the pattern. Hint hidden until asked. Connector: list_patterns,
+    add_patterns, update_pattern (mark_used, pause), weak patterns in get_weak_words.
+  - [ ] **Add a pattern sheet** (board A): + Add a pattern under Kind: Pattern in All cards (where
+    + Note a mistake sits): name, meaning, hint (hidden on the card), sentences with English. Also
+    "Practise this as a pattern" from a saved sentence or a mistake. Mock it first.
   - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
     Me cuesta / Mejorando / Ya lo domino (the data is there once the connector is deployed).
   - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.

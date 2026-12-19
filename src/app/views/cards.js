@@ -8,11 +8,13 @@ import { addSheet } from './add.js';
 import { mistakeSheet } from './mistakes.js';
 import { studyTabs } from './study.js';
 
-export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation' };
+export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
+export const PATTERN_Q = 'pattern-recognize,pattern-produce';
 const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgotten'], ['az', 'A–Z']];
 
 const lemmaOf = (c) => (c.wordKey ? c.wordKey.split(':').slice(2).join(':') : '');
+const patternOf = (store, c) => (c.patternKey ? q.patterns(store, c.lang).find((p) => p.key === c.patternKey) : null);
 const dateShort = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 export const cardWhen = (c, now = Date.now()) => (c.suspended ? 'paused' : c.fsrs.state === 'new' ? 'new' : c.fsrs.due <= now ? 'due now' : `next ${dateShort(c.fsrs.due)}`);
 
@@ -24,6 +26,7 @@ function frontText(store, c, caps, words) {
   const lemma = lemmaOf(c);
   const w = words.get(c.wordKey);
   if (c.kind === 'fix') return store.get(`mistake:${c.mistakeId}`)?.wrong || 'a mistake';
+  if (c.patternKey) { const p = patternOf(store, c); return c.kind === 'pattern-produce' ? p?.meaning || p?.name || 'a pattern' : p?.name || 'a pattern'; }
   if (c.kind === 'cloze') {
     const cap = caps.get(c.captureId);
     return cap?.sentence && cap.span ? `${cap.sentence.slice(0, cap.span[0])}____${cap.sentence.slice(cap.span[1])}` : lemma;
@@ -50,7 +53,7 @@ export function cardsView(app, { lang: id }, query) {
   const all = q.cards(store, id);
   const match = (c) => {
     const lemma = lemmaOf(c);
-    if (f.kind && c.kind !== f.kind) return false;
+    if (f.kind && !f.kind.split(',').includes(c.kind)) return false;
     if (fromSource && !fromSource.has(c.wordKey)) return false;
     if (f.state === 'due' && (c.suspended || c.fsrs.state === 'new' || c.fsrs.due > now)) return false;
     if (f.state === 'paused' && !c.suspended) return false;
@@ -59,7 +62,8 @@ export function cardsView(app, { lang: id }, query) {
     if (f.q) {
       const s = fold(f.q);
       const w = words.get(c.wordKey);
-      const hay = [lemma, w?.meaning, c.front, c.back, caps.get(c.captureId)?.sentence].filter(Boolean).map((x) => fold(x));
+      const pt = c.patternKey && patternOf(store, c);
+      const hay = [lemma, w?.meaning, c.front, c.back, caps.get(c.captureId)?.sentence, pt?.name, pt?.meaning].filter(Boolean).map((x) => fold(x));
       if (!hay.some((x) => x.includes(s))) return false;
     }
     return true;
@@ -115,7 +119,7 @@ export function cardsView(app, { lang: id }, query) {
         h('td', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
         h('td', { class: 'small' }, dueText(c)),
         h('td', { class: 'small num' }, c.fsrs.lapses || 0),
-        h('td', { class: 'small' }, c.kind === 'fix' ? '' : l.signed ? lemma.toUpperCase() : lemma));
+        h('td', { class: 'small' }, c.kind === 'fix' ? '' : c.patternKey ? patternOf(store, c)?.name || '' : l.signed ? lemma.toUpperCase() : lemma));
     })))
     // Phones: rows. Line 1 the front, line 2 "kind · due"; the tick box has a 44 px target.
     : h('div', { class: 'crows' }, shown.map((c) => h('div', { class: 'crow crow-m', tabindex: '0', onclick: () => open(c), onkeydown: (e) => e.key === 'Enter' && open(c) },
@@ -133,10 +137,12 @@ export function cardsView(app, { lang: id }, query) {
       sel(SORTS, f.sort, 'sort', 'Sort:'),
       toggle('Keep slipping', f.state === 'slipping', { state: 'slipping' }),
       toggle('Paused', f.state === 'paused', { state: 'paused' }),
-      toggle('Mistakes', f.kind === 'fix', { kind: 'fix' })),
+      toggle('Mistakes', f.kind === 'fix', { kind: 'fix' }),
+      all.some((c) => c.patternKey) && toggle('Patterns', f.kind === PATTERN_Q, { kind: PATTERN_Q })),
     h('div', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', 'aria-label': 'Pick all shown', onchange: (e) => { shown.forEach((c) => (e.target.checked ? selected.add(c.id) : selected.delete(c.id))); table.querySelectorAll('.tick').forEach((t) => (t.checked = e.target.checked)); drawBar(); } }), bar),
     legend,
     shown.length ? (wide ? h('div', { class: 'ctable-wrap' }, table) : table) : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
+    f.kind === PATTERN_Q && h('a', { class: 'small', href: `#/l/${id}/study`, style: { fontWeight: 700 } }, 'Add common patterns on Study →'),
     f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
     list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) }),
     h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'),
@@ -169,6 +175,19 @@ export function cardEditor(app, c, done = () => {}) {
   if (c.kind === 'fix') {
     const m = store.get(`mistake:${c.mistakeId}`);
     return h('div', { class: 'stack' }, h('h2', null, 'Mistake'), m && h('p', { style: { margin: 0 } }, h('s', { class: 'muted' }, m.wrong), ' → ', h('b', null, m.right)), smallButton('Edit the mistake', { class: 'btn-small solid', onclick: () => m && mistakeSheet(app, q.lang(store, c.lang), m) }));
+  }
+  if (c.patternKey) {
+    const p = patternOf(store, c) || { name: 'A pattern', examples: [] };
+    return h('div', { class: 'stack' },
+      h('h2', null, KIND_NAME[c.kind]),
+      h('div', { class: 'cpreview' }, h('span', { class: 'tiny muted' }, 'Pattern'), h('b', null, p.name), p.meaning && h('span', { class: 'small muted' }, p.meaning)),
+      p.hint && h('p', { class: 'small muted', style: { margin: 0 } }, p.hint),
+      h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Its sentences (a different one each time)'), p.examples.map((e) => h('div', { class: 'small' }, '“', e.text, '”', e.en && h('span', { class: 'muted' }, ' · ', e.en)))),
+      h('span', { class: 'tiny muted' }, `Stage: ${['New', 'Seen', 'Recognize', 'Recall', 'Use'][p.stage] || 'Seen'} · ${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}`),
+      h('div', { class: 'row wrap editor-actions' },
+        h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
+        h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
+        h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The pattern stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete')));
   }
   const lemma = lemmaOf(c);
   const w = c.wordKey ? store.get(c.wordKey) : null;

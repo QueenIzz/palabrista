@@ -5,7 +5,8 @@ import { h, undoToast, fill, screen, langNav, roseButton, smallButton, plural, S
 import { newId } from '../../data/keys.js';
 import * as q from '../../data/queries.js';
 import { addSheet } from './add.js';
-import { KIND_NAME } from './cards.js';
+import { KIND_NAME, PATTERN_Q } from './cards.js';
+import { patternsSection } from './patterns.js';
 import { ensureConjCards, tenseToggles } from './conjugation.js';
 
 /** Study's three parts, as glass tabs under the header: Review, Build a session, All cards. */
@@ -47,6 +48,7 @@ export function studyView(app, { lang: id }) {
     lastSrc && { title: lastSrc.title, sub: 'Words you saved from it', f: { src: lastSrc.id } },
     { title: 'Hardest 20', sub: 'The ones you forget most', f: { hardest: '1' } },
     { title: 'Past mistakes', sub: 'Mistakes you’ve noted', f: { kind: 'fix' } },
+    { title: 'Patterns', sub: 'Structures you’re practising', f: { kind: PATTERN_Q } },
     { title: 'New this week', sub: 'Added in the last 7 days', f: { recent: '7' } },
     !l.signed && { title: 'Conjugation', sub: 'Your verbs, the tenses you drill', f: { kind: 'conj' } },
   ].filter(Boolean).map((r) => ({ ...r, n: count(r.f) }));
@@ -123,10 +125,12 @@ export function studyView(app, { lang: id }) {
       title: 'Study', wide: true,
       body: [studyTabs(store, id, 'build'), h('div', { class: 'study-grid' },
         reviewCard, practice, build, recap,
-        !l.signed && h('section', { class: 'card pad stack s-conj' },
-          h('h2', null, 'Conjugation'),
-          h('p', { class: 'small muted', style: { margin: 0 } }, 'Pick the tenses to drill. Each of your verbs gets a card per tense once you recognize it; every review asks a different person.'),
-          tenseToggles(app, l)))],
+        !l.signed && h('div', { class: 'stack s-conj', style: { gap: '14px' } },
+          h('section', { class: 'card pad stack' },
+            h('h2', null, 'Conjugation'),
+            h('p', { class: 'small muted', style: { margin: 0 } }, 'Pick the tenses to drill. Each of your verbs gets a card per tense once you recognize it; every review asks a different person.'),
+            tenseToggles(app, l)),
+          patternsSection(app, l)))],
       nav: langNav(id, 'study', () => addSheet(app, l)),
     }),
   };

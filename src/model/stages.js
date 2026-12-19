@@ -47,3 +47,15 @@ export function usedInEntry(entry, lemmatize) {
   if (entry?.prompt) for (const l of lemmasIn(entry.prompt, lemmatize)) out.delete(l);
   return out;
 }
+
+/**
+ * A pattern's stage, on the same ladder: Seen once added, Recognize / Recall when its
+ * pattern-recognize / pattern-produce card holds, Use once found in a diario entry (or marked used).
+ */
+export function patternStage(pattern, cards = [], used = false) {
+  if (!pattern) return 0;
+  if (used || pattern.usedAt) return 4;
+  if (cards.some((c) => c.kind === 'pattern-produce' && holding(c))) return 3;
+  if (cards.some((c) => c.kind === 'pattern-recognize' && holding(c))) return 2;
+  return 1;
+}

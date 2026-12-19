@@ -2,7 +2,8 @@
 // words, fills in example sentences, grammar notes and pictures, adds new words and cards, sets a
 // word's status (known / learning / paused), fixes words filed under the wrong base word, saves
 // mistakes from her diario or a conversation (with a category, counted when repeated), reads them
-// back by category, lists the words she keeps missing, and saves and reads her level.
+// back by category, lists the words she keeps missing, adds and changes patterns (structures with
+// their own cards), and saves and reads her level.
 // Every write returns what changed; bulk writes take dry_run. Nothing is ever deleted except by
 // refile_word (the misfiled word and a duplicate card).
 // DOM-free, so the tests run it against a fake database.
@@ -21,10 +22,13 @@
 //   region:   'spain' | 'latam' | 'any' (also on each example)
 //   filledAt: when Claude last filled it
 // Words it adds carry addedVia: 'connector', cards it makes via: 'connector'.
+// Patterns (pattern:<lang>:<id>, model/patterns.js): structures with their own two cards; Claude
+// adds them, edits their sentences, and can mark one used (usedAt: the Use stage).
 
 import { fold, tokenize } from '../model/text.js';
 import { newSchedule } from '../model/fsrs.js';
 import { newId } from '../data/keys.js';
+import { STARTERS, PATTERN_KINDS, makePattern, patternKey, findPattern } from '../model/patterns.js';
 
 export class ToolError extends Error {}
 
@@ -82,6 +86,13 @@ Mistakes, from her diario or from a conversation:
 - get_mistakes reads them back by category: how many times, when last seen, how her Mistake cards are going, and her status for it. update_mistake_categories tags older mistakes with a category and sets a category's status: struggling (Me cuesta), improving (Mejorando) or mastered (Ya lo domino). Change a status when she says so, or suggest one from the counts and cards and ask.
 - Then tell her in a line how many you saved; they show in the app at its next sync.
 
+Patterns: a structure rather than one word ("lo + adjective + que", "acabar de + infinitive", "ojalá + subjunctive"). Each has two cards (pattern-recognize: a Spanish sentence → its meaning; pattern-produce: English → say it with the pattern) and climbs Seen → Recognize → Recall → Use, showing a different example sentence each review. The app finds a pattern in her diario by its match steps and moves it to Use.
+- list_patterns shows hers with their stage and cards, and the common starters she hasn't added. When a structure keeps tripping her up, or she asks to practise one, offer to add it: add_patterns with starter (one of the starters) or your own: name ("tan … como"), meaning ("as … as"), hint (one short line, shown only when she asks), 3-5 examples ({ text, en }, short, natural, everyday, each using the pattern), and match.
+- match: the steps that find the pattern in her writing, so it reaches Use. Each step is a word ("que"), alternatives ("me|te|se"), any form of a word ("@acabar"), "*" (any one word), "~" (0-3 words), "+" (1-3 words), "INF" (infinitive), "GER" (gerund) or "SUBJ" (subjunctive). E.g. ["@acabar", "de", "INF"], ["ojalá", "~", "SUBJ"], ["tan", "*", "como"]. Keep it tight enough not to match ordinary sentences.
+- Gender: the app doesn't know her gender. When the English doesn't say who (I, you), give the other form in alts (text "¡Qué cansada estoy!", alts ["¡Qué cansado estoy!"]), so both count.
+- update_pattern changes a pattern's meaning, hint, examples or match, pauses or resumes its cards, or marks it used (mark_used: true) when she uses it correctly and unprompted in a conversation.
+- get_weak_words also lists the patterns she keeps missing.
+
 Aiming practice: get_weak_words lists the words she keeps missing (lapses, misses lately, when last reviewed, when due). In a conversation, work a few of them in naturally, and the categories she struggles with from get_mistakes.
 
 Finding her level (save_level), when she asks you to place her or "find my level": talk with her in the language about everyday things, a few turns, harder as it goes; ask what she can read, watch and say. Then save one CEFR level (A1-C2) per skill she showed (listening, reading, speaking, writing), a two-line summary, and the next thing to work on. Say what you saved. get_level reads it back, with the levels saved before.
@@ -92,6 +103,7 @@ Manners: after a batch, say in a line or two what you filled or fixed. Never del
 
 const DRY = { type: 'boolean', description: 'true: check and show what would change, save nothing.' };
 const EXAMPLE = { type: 'object', properties: { text: { type: 'string' }, en: { type: 'string' }, form: { type: 'string' }, region: { type: 'string', enum: REGIONS } }, required: ['text', 'en', 'form'] };
+const PEXAMPLE = { type: 'object', properties: { text: { type: 'string' }, en: { type: 'string' }, alts: { type: 'array', items: { type: 'string' }, description: 'Other right ways to say it (the other gender).' } }, required: ['text', 'en'] };
 const IMAGE = { type: 'object', properties: { url: { type: 'string' }, thumb: { type: 'string' }, credit: { type: 'string' }, page: { type: 'string' } }, required: ['url'] };
 const CATEGORY = { type: 'string', enum: MISTAKE_CATEGORIES };
 const RO = { readOnlyHint: true, openWorldHint: false };
@@ -327,6 +339,51 @@ const TOOLS = [
     annotations: RW,
   },
   {
+    name: 'list_patterns',
+    title: 'List patterns',
+    description: 'Her patterns (structures she practises, like "lo + adjective + que") with meaning, hint, example sentences, match steps, stage (seen / recognize / recall / use) and cards; and the common starter patterns she has not added yet.',
+    inputSchema: { type: 'object', properties: { lang: { type: 'string' } }, required: ['lang'] },
+    annotations: RO,
+  },
+  {
+    name: 'add_patterns',
+    title: 'Add patterns',
+    description: 'Add patterns, each with its two cards (pattern-recognize, pattern-produce). Pass starter: the id of a common one from list_patterns, or your own: name, meaning, hint, 3-5 examples and match. A pattern already there (same starter or name) is skipped.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string' },
+        patterns: { type: 'array', maxItems: 30, items: { type: 'object', properties: {
+          starter: { type: 'string', description: 'A starter id from list_patterns; nothing else needed.' },
+          name: { type: 'string' }, meaning: { type: 'string' }, hint: { type: 'string' },
+          examples: { type: 'array', items: PEXAMPLE },
+          match: { type: 'array', items: { type: 'string' }, description: 'Steps: a word, "a|b", "@lemma", "*", "~", "+", "INF", "GER", "SUBJ".' },
+        } } },
+        dry_run: DRY,
+      },
+      required: ['lang', 'patterns'],
+    },
+    annotations: RW,
+  },
+  {
+    name: 'update_pattern',
+    title: 'Change a pattern',
+    description: 'Change one pattern: meaning, hint, examples (replaces them all) or add_examples, match; paused (true pauses its cards, false resumes); mark_used: true when she used it correctly on her own (it reaches Use), false to undo that.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string' }, id: { type: 'string', description: 'The pattern id from list_patterns.' },
+        meaning: { type: 'string' }, hint: { type: 'string' },
+        examples: { type: 'array', items: PEXAMPLE }, add_examples: { type: 'array', items: PEXAMPLE },
+        match: { type: 'array', items: { type: 'string' } },
+        paused: { type: 'boolean' }, mark_used: { type: 'boolean' },
+        dry_run: DRY,
+      },
+      required: ['lang', 'id'],
+    },
+    annotations: RW,
+  },
+  {
     name: 'get_weak_words',
     title: 'Words she keeps missing',
     description: 'The words whose cards she keeps forgetting, weakest first: lapses, misses in the last `days` days, last reviewed, when due, and how many days each card holds. For steering a conversation toward what she is actually forgetting.',
@@ -436,6 +493,7 @@ async function getOverview(db) {
       with_cards: carded.length,
       need_filling: carded.filter((r) => !r.value?.examples?.length).length,
       no_meaning: words.filter((r) => !r.value?.meaning).length,
+      patterns: (await db.list(`pattern:${l.id}:`)).filter((r) => r.value).length,
     });
   }
   return { languages: out };
@@ -1124,10 +1182,158 @@ async function getWeakWords(db, args) {
     out.push({ lemma: w.lemma, meaning: w.meaning || '', score: Math.max(...rows.map((x) => x.score)), keeps_slipping: rows.some((x) => x.lapses >= 4), cards: rows.map(({ score, ...x }) => x) });
   }
   out.sort((a, b) => b.score - a.score);
+  // Patterns: the same score, from their own cards.
+  const pats = new Map((await db.list(`pattern:${lang}:`)).filter((r) => r.value).map((r) => [r.key, r.value]));
+  const weakPats = [];
+  const pcards = pats.size ? (await db.list('card:')).map((r) => r.value).filter((c) => c?.patternKey) : [];
+  for (const [key, p] of pats) {
+    const rows = pcards.filter((c) => c.patternKey === key && !c.suspended && c.fsrs && c.fsrs.state !== 'new')
+      .map((c) => ({ kind: c.kind, lapses: c.fsrs.lapses || 0, missed: recent.get(c.id)?.missed || 0, last_reviewed: dateOf(c.fsrs.last), due: c.fsrs.due <= now ? 'now' : dateOf(c.fsrs.due), score: (c.fsrs.lapses || 0) + 2 * (recent.get(c.id)?.missed || 0) + (c.fsrs.state === 'relearning' ? 2 : 0) }))
+      .filter((x) => x.score > 0);
+    if (rows.length) weakPats.push({ id: p.id, name: p.name, meaning: p.meaning || '', score: Math.max(...rows.map((x) => x.score)), cards: rows.map(({ score, missed, ...x }) => ({ ...x, [`missed_last_${days}_days`]: missed })) });
+  }
+  weakPats.sort((a, b) => b.score - a.score);
   return {
     words: out.slice(0, limit).map(({ score, ...x }) => x),
+    patterns: weakPats.length ? weakPats.slice(0, limit).map(({ score, ...x }) => x) : undefined,
     total_weak: out.length,
     note: out.length ? undefined : `No struggling cards in the last ${days} days.`,
+  };
+}
+
+/* ── patterns ─────────────────────────────────────────────────────────────────────────────── */
+
+const MATCH_STEP = /^(\*|~|\+|INF|GER|SUBJ|@?[\p{L}]+(\|@?[\p{L}]+)*)$/u;
+function cleanMatch(m, name) {
+  if (m == null) return null;
+  if (!Array.isArray(m) || !m.length || m.length > 10) throw new ToolError(`"${name}": match must be 1-10 steps.`);
+  const steps = m.map((x) => str(x, 200));
+  const bad = steps.find((x) => !MATCH_STEP.test(x));
+  if (bad != null) throw new ToolError(`"${name}": "${bad}" isn't a match step (a word, "a|b", "@lemma", "*", "~", "+", "INF", "GER", "SUBJ").`);
+  if (['~', '+'].includes(steps[0]) || ['~', '+'].includes(steps.at(-1))) throw new ToolError(`"${name}": match can't start or end with a gap.`);
+  return steps;
+}
+function cleanPExamples(list, name) {
+  if (list == null) return null;
+  if (!Array.isArray(list)) throw new ToolError(`"${name}": examples must be a list.`);
+  return list.map((e) => ({ text: str(e?.text, 300), en: str(e?.en, 300), alts: Array.isArray(e?.alts) ? e.alts.map((a) => str(a, 300)).filter(Boolean).slice(0, 4) : [] }))
+    .filter((e) => e.text).map(({ alts, ...e }) => (alts.length ? { ...e, alts } : e)).slice(0, 8);
+}
+// Without the app's form table a step like "@acabar" or "SUBJ" can't be checked here; plain words can.
+const checkable = (m) => m && m.every((x) => !x.includes('@') && x !== 'SUBJ');
+const pStage = (p, cards) => {
+  const hold = (k) => cards.some((c) => c.kind === k && !c.suspended && c.fsrs?.state === 'review' && (c.fsrs.stability || 0) >= 3);
+  return p.usedAt ? 'use' : hold('pattern-produce') ? 'recall' : hold('pattern-recognize') ? 'recognize' : 'seen';
+};
+const pCards = (cards) => cards.map((c) => ({ kind: c.kind, reviews: c.fsrs?.reps || 0, lapses: c.fsrs?.lapses || 0, state: c.fsrs?.state || 'new', due: c.fsrs?.due ? dateOf(c.fsrs.due) : '', paused: !!c.suspended }));
+
+async function patternData(db, lang) {
+  const [rows, cards] = await Promise.all([db.list(`pattern:${lang}:`), db.list('card:')]);
+  const by = new Map();
+  for (const r of cards) if (r.value?.patternKey) (by.get(r.value.patternKey) || by.set(r.value.patternKey, []).get(r.value.patternKey)).push(r.value);
+  return { rows: rows.filter((r) => r.value), by };
+}
+
+async function listPatterns(db, args) {
+  const lang = str(args.lang, 40);
+  const l = await loadLang(db, lang);
+  const { rows, by } = await patternData(db, lang);
+  const have = new Set(rows.map((r) => r.value.starter).filter(Boolean));
+  return {
+    patterns: rows.sort((a, b) => (b.value.createdAt || 0) - (a.value.createdAt || 0)).map((r) => {
+      const p = r.value, cs = by.get(r.key) || [];
+      return { id: p.id, name: p.name, meaning: p.meaning || '', hint: p.hint || '', examples: p.examples || [], match: p.match || null, starter: p.starter || undefined, stage: pStage(p, cs), used_at: p.usedAt ? dateOf(p.usedAt) : undefined, cards: pCards(cs), added: dateOf(p.createdAt) };
+    }),
+    starters_not_added: (l.signed ? [] : STARTERS[l.code] || []).filter((s) => !have.has(s.starter)).map((s) => ({ starter: s.starter, name: s.name, meaning: s.meaning })),
+  };
+}
+
+async function addPatterns(db, args) {
+  const lang = str(args.lang, 40);
+  const l = await loadLang(db, lang);
+  if (!Array.isArray(args.patterns) || !args.patterns.length) throw new ToolError('patterns is empty.');
+  if (args.patterns.length > 30) throw new ToolError('At most 30 patterns at a time.');
+  const dry = !!args.dry_run;
+  const now = Date.now();
+  const starters = new Map((STARTERS[l.code] || []).map((s) => [s.starter, s]));
+  const { rows } = await patternData(db, lang);
+  const haveStarter = new Set(rows.map((r) => r.value.starter).filter(Boolean));
+  const haveName = new Set(rows.map((r) => fold(r.value.name || '')));
+  const added = [], skipped = [];
+  for (const item of args.patterns) {
+    let spec;
+    if (item?.starter) {
+      spec = starters.get(str(item.starter, 60));
+      if (!spec) throw new ToolError(`No starter "${item.starter}". list_patterns lists them.`);
+    } else {
+      const name = str(item?.name, 120);
+      if (!name) throw new ToolError('Each pattern needs a starter, or a name.');
+      const examples = cleanPExamples(item.examples, name) || [];
+      if (examples.length < 2) throw new ToolError(`"${name}": give at least 2 examples (3-5 is best).`);
+      const match = cleanMatch(item.match, name);
+      if (checkable(match)) {
+        const miss = examples.find((e) => !findPattern(match, e.text));
+        if (miss) throw new ToolError(`"${name}": the match steps don't find the pattern in "${miss.text}".`);
+      }
+      spec = { name, meaning: str(item.meaning, 200), hint: str(item.hint, 300), examples, match };
+    }
+    if ((spec.starter && haveStarter.has(spec.starter)) || haveName.has(fold(spec.name))) { skipped.push({ name: spec.name, why: 'already there: update_pattern changes it' }); continue; }
+    haveName.add(fold(spec.name));
+    if (spec.starter) haveStarter.add(spec.starter);
+    const id = newId(now);
+    const key = patternKey(lang, id);
+    const rec = { ...makePattern(lang, spec, { id, now }), addedVia: 'connector' };
+    await update(db, key, (p) => (p ? undefined : rec), dry);
+    for (const kind of PATTERN_KINDS) {
+      const cid = newId(now);
+      await update(db, `card:${cid}`, (c) => c || { id: cid, lang, kind, wordKey: null, patternKey: key, captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now, via: 'connector' }, dry);
+    }
+    added.push({ id, name: rec.name, meaning: rec.meaning, examples: rec.examples.length, cards: [...PATTERN_KINDS] });
+  }
+  return {
+    ...(dry ? { dry_run: true } : {}),
+    added, skipped: skipped.length ? skipped : undefined,
+    note: dry ? dryNote : added.length ? 'They show under Study › Patterns, and their cards join her new-card line.' : undefined,
+  };
+}
+
+async function updatePattern(db, args) {
+  const lang = str(args.lang, 40);
+  await loadLang(db, lang);
+  const id = str(args.id, 80);
+  const key = patternKey(lang, id);
+  const dry = !!args.dry_run;
+  const before = (await db.get(key))?.value;
+  if (!before) throw new ToolError(`No pattern "${id}". list_patterns lists them.`);
+  const examples = cleanPExamples(args.examples, before.name);
+  const more = cleanPExamples(args.add_examples, before.name);
+  const match = args.match !== undefined ? cleanMatch(args.match, before.name) : undefined;
+  const next = { ...before };
+  if (args.meaning !== undefined) next.meaning = str(args.meaning, 200);
+  if (args.hint !== undefined) next.hint = str(args.hint, 300);
+  if (examples) next.examples = examples;
+  if (more) next.examples = [...(next.examples || []), ...more].slice(0, 8);
+  if (match !== undefined) next.match = match;
+  if (args.mark_used !== undefined) next.usedAt = args.mark_used ? before.usedAt || Date.now() : null;
+  if (!(next.examples || []).length) throw new ToolError('A pattern needs at least one example.');
+  if (checkable(next.match)) {
+    const miss = next.examples.find((e) => !findPattern(next.match, e.text));
+    if (miss) throw new ToolError(`The match steps don't find the pattern in "${miss.text}".`);
+  }
+  const changed = ['meaning', 'hint', 'examples', 'match', 'usedAt'].filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(next[k] ?? null));
+  if (changed.length) await update(db, key, (p) => (p ? { ...p, ...Object.fromEntries(changed.map((k) => [k, next[k]])) } : undefined), dry);
+  let cards;
+  if (typeof args.paused === 'boolean') {
+    const rows = (await db.list('card:')).filter((r) => r.value?.patternKey === key && !!r.value.suspended !== args.paused);
+    for (const r of rows) await update(db, r.key, (c) => (c ? { ...c, suspended: args.paused } : undefined), dry);
+    cards = `${rows.length} card${rows.length === 1 ? '' : 's'} ${args.paused ? 'paused' : 'resumed'}`;
+  }
+  return {
+    ...(dry ? { dry_run: true } : {}),
+    id, name: before.name,
+    changes: Object.fromEntries(changed.map((k) => [k === 'usedAt' ? 'used' : k, { before: k === 'usedAt' ? !!before.usedAt : before[k] ?? null, after: k === 'usedAt' ? !!next.usedAt : next[k] ?? null }])),
+    cards,
+    note: dry ? dryNote : !changed.length && !cards ? 'Nothing to change.' : undefined,
   };
 }
 
@@ -1187,6 +1393,9 @@ export async function callTool(db, name, args = {}, { fetchFn = globalThis.fetch
     case 'get_mistakes': return getMistakes(db, args);
     case 'update_mistake_categories': return updateMistakeCategories(db, args);
     case 'get_weak_words': return getWeakWords(db, args);
+    case 'list_patterns': return listPatterns(db, args);
+    case 'add_patterns': return addPatterns(db, args);
+    case 'update_pattern': return updatePattern(db, args);
     default: throw new ToolError(`No tool "${name}".`);
   }
 }

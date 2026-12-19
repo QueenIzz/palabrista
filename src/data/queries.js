@@ -2,7 +2,8 @@
 // Pure apart from the store, so the tests run it against the memory store.
 
 import { makeLemmatizer, wordKey, fixesFrom } from '../model/lemma.js';
-import { stageOf, usedInEntry } from '../model/stages.js';
+import { stageOf, usedInEntry, patternStage } from '../model/stages.js';
+import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../model/patterns.js';
 import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
 import { review as fsrsReview, newSchedule } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
@@ -12,7 +13,9 @@ import { builtInForms, builtInFrequency } from './wordlists.js';
 
 const DAY = 86_400_000;
 // Easier kinds first: recognizing a word before producing it.
-const KINDS_EASY_FIRST = ['recognize', 'sign-recognize', 'listen', 'cloze', 'produce', 'sign-produce', 'fix'];
+const KINDS_EASY_FIRST = ['recognize', 'sign-recognize', 'pattern-recognize', 'listen', 'cloze', 'produce', 'sign-produce', 'pattern-produce', 'fix'];
+// Cards of one word (or one pattern) are siblings: one a day, so one doesn't give the other away.
+const sib = (c) => c.wordKey || c.patternKey || null;
 const KIND_ORDER = (c) => KINDS_EASY_FIRST.indexOf(c.kind);
 
 // Everything below is computed from the records; cache it until the store changes.
@@ -64,6 +67,46 @@ export function usedLemmas(store, langId) {
     for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem)) out.add(l);
     return out;
   });
+}
+
+/** Her patterns with their cards and stage: [{ key, ...pattern, cards, stage }], newest first. */
+export function patterns(store, langId) {
+  return cached(store, `patterns:${langId}`, () => {
+    const byKey = new Map();
+    for (const c of cards(store, langId)) if (c.patternKey) (byKey.get(c.patternKey) || byKey.set(c.patternKey, []).get(c.patternKey)).push(c);
+    const lem = lemmatizer(store, langId);
+    const forms = builtInForms(lang(store, langId));
+    const isForm = (f, v) => forms[f] === v;
+    const ents = entries(store, langId);
+    return store.keys(`pattern:${langId}:`).map((key) => {
+      const p = store.get(key);
+      const cs = byKey.get(key) || [];
+      const used = !!p.match && ents.some((e) => usedIn(p, e, lem, isForm));
+      return { key, ...p, cards: cs, used, stage: patternStage(p, cs, used) };
+    }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  });
+}
+
+/** Where a pattern sits in a sentence: { start, end } or null. */
+export function patternSpan(store, langId, pattern, text) {
+  const forms = builtInForms(lang(store, langId));
+  return findPattern(pattern?.match, text, lemmatizer(store, langId), (f, v) => forms[f] === v);
+}
+
+/** Add a pattern (a starter or her own) with its two cards. Returns its key; an added starter isn't added twice. */
+export function addPattern(store, langId, spec, now = Date.now()) {
+  if (spec.starter) {
+    const had = store.list(`pattern:${langId}:`).find((p) => p.starter === spec.starter);
+    if (had) return patternKey(langId, had.id);
+  }
+  const id = newId(now);
+  const key = patternKey(langId, id);
+  store.put(key, makePattern(langId, spec, { id, now }));
+  for (const kind of PATTERN_KINDS) {
+    const cid = newId(now);
+    store.put(`card:${cid}`, { id: cid, lang: langId, kind, wordKey: null, patternKey: key, captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now });
+  }
+  return key;
 }
 
 /** Every word of a language with its stage: [{ key, ...word, stage, cards }]. */
@@ -120,7 +163,7 @@ export function dueQueue(store, langId, now = Date.now()) {
   // A word's other cards wait for another day once one of them has been seen today, so the
   // reverse card doesn't give away the answer (Anki calls this burying siblings).
   const from = startOfDay(now);
-  const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && c.wordKey).map((c) => c.wordKey));
+  const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && sib(c)).map(sib));
   const fresh = [];
   // Priority (word page / Common words): "first" jumps the new-card line; "later" waits behind every
   // other new card and never before its laterUntil (two months after she chose it).
@@ -135,8 +178,8 @@ export function dueQueue(store, langId, now = Date.now()) {
     const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new' && !waitingLater(c)).sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
     for (const c of candidates) {
       if (left <= 0 && !startNow(c)) break;
-      if (c.wordKey && taken.has(c.wordKey)) continue;
-      if (c.wordKey) taken.add(c.wordKey);
+      if (sib(c) && taken.has(sib(c))) continue;
+      if (sib(c)) taken.add(sib(c));
       fresh.push(c);
       left--;
     }
@@ -257,13 +300,14 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
   const fromSrc = srcs ? new Set(captures(store, langId).filter((c) => srcs.has(c.sourceId)).map((c) => wordKey(langId, c.lemma))) : null;
   const since = f.recent ? now - f.recent * 864e5 : null;
   const wordsBy = new Map(words(store, langId).map((w) => [w.key, w]));
+  const pstage = new Map(patterns(store, langId).map((p) => [p.key, p.stage]));
   let list = cards(store, langId).filter((c) => {
     if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
     if (kinds && !kinds.has(c.kind)) return false;
     if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
     if (fromSrc && !fromSrc.has(c.wordKey)) return false;
     const lemma = c.wordKey?.split(':').slice(2).join(':');
-    if (stages && !stages.has(String(stage.get(lemma) ?? 1))) return false;
+    if (stages && !stages.has(String((c.patternKey ? pstage.get(c.patternKey) : stage.get(lemma)) ?? 1))) return false;
     if (since && (wordsBy.get(c.wordKey)?.createdAt || 0) < since) return false;
     if (f.hardest && c.fsrs.state === 'new') return false;
     return true;
@@ -403,10 +447,10 @@ export function newCardsStart(store, langId, now = Date.now()) {
   const resting = new Set(store.list('word:').filter((w) => w.lang === langId && w.priority === 'later' && (w.laterUntil || 0) > now).map((w) => wordKey(w.lang, w.lemma)));
   for (const c of cards(store, langId)) {
     if (c.suspended || c.fsrs.state !== 'new' || (c.wordKey && (known.has(c.wordKey) || resting.has(c.wordKey)))) continue;
-    queued.add(c.wordKey || c.id);
+    queued.add(sib(c) || c.id);
   }
   // A word with a card already under way isn't waiting as new.
-  for (const c of cards(store, langId)) if (c.fsrs.state !== 'new' && c.wordKey) queued.delete(c.wordKey);
+  for (const c of cards(store, langId)) if (c.fsrs.state !== 'new' && sib(c)) queued.delete(sib(c));
   const waiting = queued.size;
   const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
   const offset = waiting < leftToday ? 0 : 1 + Math.floor((waiting - leftToday) / perDay);

@@ -261,3 +261,45 @@ test('get_level reads back what save_level saved, with the history', async () =>
   const l = await callTool(db, 'get_level', { lang: 'es' });
   assert.deepEqual([l.levels.speaking, l.summary, l.history.length, l.history[0].levels.speaking, l.history[0].summary], ['B2', 'second', 1, 'B1', 'first']);
 });
+
+test('patterns: list the starters, add one and one of her own, skip repeats, change and mark used', async () => {
+  const db = fakeDb(seed());
+  const first = await callTool(db, 'list_patterns', { lang: 'es' });
+  assert.equal(first.patterns.length, 0);
+  assert.ok(first.starters_not_added.some((s) => s.starter === 'acabar-de'));
+  const dry = await callTool(db, 'add_patterns', { lang: 'es', patterns: [{ starter: 'acabar-de' }], dry_run: true });
+  assert.equal(dry.added.length, 1);
+  assert.equal((await db.list('pattern:es:')).length, 0);
+  const mine = { name: 'tan … como', meaning: 'as … as', hint: 'tan + adjective + como', match: ['tan', '*', 'como'], examples: [{ text: 'Es tan alto como yo.', en: 'He is as tall as me.' }, { text: 'No es tan fácil como parece.', en: 'It isn’t as easy as it looks.' }] };
+  const r = await callTool(db, 'add_patterns', { lang: 'es', patterns: [{ starter: 'acabar-de' }, mine] });
+  assert.equal(r.added.length, 2);
+  const cards = (await db.list('card:')).map((x) => x.value).filter((c) => c.patternKey);
+  assert.equal(cards.length, 4);
+  assert.ok(cards.every((c) => c.wordKey === null && ['pattern-recognize', 'pattern-produce'].includes(c.kind)));
+  const again = await callTool(db, 'add_patterns', { lang: 'es', patterns: [{ starter: 'acabar-de' }, mine] });
+  assert.equal(again.added.length, 0);
+  assert.equal(again.skipped.length, 2);
+  await assert.rejects(callTool(db, 'add_patterns', { lang: 'es', patterns: [{ ...mine, name: 'otro', match: ['tan', 'como'] }] }), /don't find/);
+  await assert.rejects(callTool(db, 'add_patterns', { lang: 'es', patterns: [{ ...mine, name: 'otro2', match: ['~', 'tan'] }] }), /gap/);
+  const list = await callTool(db, 'list_patterns', { lang: 'es' });
+  const tan = list.patterns.find((p) => p.name === 'tan … como');
+  assert.equal(tan.stage, 'seen');
+  assert.ok(!list.starters_not_added.some((s) => s.starter === 'acabar-de'));
+  const up = await callTool(db, 'update_pattern', { lang: 'es', id: tan.id, add_examples: [{ text: '¡Qué cansada estoy!', en: 'I’m so tired!', alts: ['¡Qué cansado estoy!'] }], mark_used: true, paused: true }).catch((e) => e);
+  assert.match(String(up.message), /don't find/); // the new example doesn't use tan … como
+  const ok = await callTool(db, 'update_pattern', { lang: 'es', id: tan.id, add_examples: [{ text: 'Corre tan rápido como su hermano.', en: 'He runs as fast as his brother.' }], mark_used: true, paused: true });
+  assert.equal(ok.changes.used.after, true);
+  assert.equal(ok.cards, '2 cards paused');
+  assert.equal((await callTool(db, 'list_patterns', { lang: 'es' })).patterns.find((p) => p.id === tan.id).stage, 'use');
+  assert.equal((await callTool(db, 'get_overview', {})).languages[0].patterns, 2);
+});
+
+test('get_weak_words lists the patterns she keeps missing', async () => {
+  const db = fakeDb({ ...seed(),
+    'pattern:es:p1': { id: 'p1', lang: 'es', name: 'ojalá + subjunctive', meaning: 'I hope', examples: [{ text: 'Ojalá llueva.', en: 'I hope it rains.' }], createdAt: 1 },
+    'card:p1r': { id: 'p1r', lang: 'es', kind: 'pattern-recognize', wordKey: null, patternKey: 'pattern:es:p1', fsrs: { state: 'relearning', reps: 6, lapses: 3, due: Date.now() - 1000, last: Date.now() - 86400000 } },
+  });
+  const r = await callTool(db, 'get_weak_words', { lang: 'es' });
+  assert.equal(r.patterns[0].name, 'ojalá + subjunctive');
+  assert.equal(r.patterns[0].cards[0].lapses, 3);
+});

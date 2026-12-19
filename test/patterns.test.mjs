@@ -1,0 +1,100 @@
+// Pattern cards: the starters are all found in their own sentences, a pattern climbs the ladder
+// through its two cards and reaches Use from the diario, and review handles its cards like the rest.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createStore } from '../src/data/store.js';
+import * as q from '../src/data/queries.js';
+import { setLists } from '../src/data/wordlists.js';
+import { makeLemmatizer } from '../src/model/lemma.js';
+import { STARTERS, findPattern, usedIn, patternExample } from '../src/model/patterns.js';
+
+const forms = JSON.parse(readFileSync(new URL('../data/es/forms.json', import.meta.url), 'utf8')).forms;
+const lem = makeLemmatizer(forms, {}, { lang: 'es' });
+const isForm = (f, v) => forms[f] === v;
+const T0 = Date.UTC(2026, 11, 19, 15);
+const DAY = 86_400_000;
+
+function setup() {
+  let t = T0;
+  setLists('es', { frequency: null, forms: { forms } });
+  const store = createStore({ deviceId: 'test', now: () => t++ });
+  store.put('lang:es', { id: 'es', name: 'Español', code: 'es', createdAt: 1 });
+  return store;
+}
+
+test('every starter pattern is found in each of its own example sentences', () => {
+  for (const s of STARTERS.es) for (const e of s.examples) assert.ok(findPattern(s.match, e.text, lem, isForm), `${s.starter}: ${e.text}`);
+});
+
+test('patterns are not found where they are not', () => {
+  const by = Object.fromEntries(STARTERS.es.map((s) => [s.starter, s.match]));
+  for (const [id, text] of [['lo-adj-que', 'Lo que dices es verdad.'], ['cuando-subj', 'Cuando llego a casa, ceno.'], ['aunque-subj', 'Aunque llueve, salgo.'], ['si-pasado', 'Si tengo tiempo, voy.'], ['acabar-de', 'Acabo el trabajo.']]) {
+    assert.equal(findPattern(by[id], text, lem, isForm), null, `${id}: ${text}`);
+  }
+});
+
+test('the match span covers the pattern, accents aside', () => {
+  const lo = STARTERS.es.find((s) => s.starter === 'lo-adj-que');
+  const text = 'No sabes lo cansada que estoy';
+  const hit = findPattern(lo.match, text, lem, isForm);
+  assert.equal(text.slice(hit.start, hit.end), 'lo cansada que');
+  assert.ok(findPattern(STARTERS.es.find((s) => s.starter === 'ojala').match, 'ojala tengas razon', lem, isForm));
+});
+
+test('a starter added once makes two cards; adding it again does nothing', () => {
+  const store = setup();
+  const lo = STARTERS.es[0];
+  const key = q.addPattern(store, 'es', lo, T0);
+  assert.equal(q.addPattern(store, 'es', lo, T0), key);
+  const cards = q.cards(store, 'es').filter((c) => c.patternKey === key);
+  assert.deepEqual(cards.map((c) => c.kind).sort(), ['pattern-produce', 'pattern-recognize']);
+  assert.ok(cards.every((c) => c.wordKey === null));
+  assert.equal(q.patterns(store, 'es')[0].stage, 1);
+});
+
+test('one card of a pattern a day: its sibling waits, like a word’s', () => {
+  const store = setup();
+  const key = q.addPattern(store, 'es', STARTERS.es[0], T0);
+  const queue = q.dueQueue(store, 'es', T0 + 1000).filter((c) => c.patternKey === key);
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].kind, 'pattern-recognize');
+});
+
+test('cards holding move a pattern to Recognize and Recall; the diario moves it to Use', () => {
+  const store = setup();
+  const key = q.addPattern(store, 'es', STARTERS.es[0], T0);
+  const hold = (kind) => { const c = q.cards(store, 'es').find((x) => x.patternKey === key && x.kind === kind); store.put(`card:${c.id}`, { ...c, fsrs: { ...c.fsrs, state: 'review', stability: 10, due: T0 + 10 * DAY, reps: 3 } }); };
+  hold('pattern-recognize');
+  assert.equal(q.patterns(store, 'es')[0].stage, 2);
+  hold('pattern-produce');
+  assert.equal(q.patterns(store, 'es')[0].stage, 3);
+  // Copied from the prompt: not Use.
+  store.put('entry:e1', { id: 'e1', lang: 'es', prompt: '¿Qué te sorprendió lo bueno que fue?', text: 'Me sorprendió lo bueno que fue.', createdAt: T0 });
+  assert.equal(q.patterns(store, 'es')[0].stage, 3);
+  store.put('entry:e2', { id: 'e2', lang: 'es', prompt: '¿Cómo estás?', text: 'Hoy no sabes lo cansada que estoy.', createdAt: T0 + 1 });
+  assert.equal(q.patterns(store, 'es')[0].stage, 4);
+});
+
+test('practice can pick pattern cards by kind and by stage', () => {
+  const store = setup();
+  q.addPattern(store, 'es', STARTERS.es[0], T0);
+  q.addPattern(store, 'es', STARTERS.es[1], T0);
+  assert.equal(q.practiceCards(store, 'es', { kind: 'pattern-recognize,pattern-produce', limit: 99 }, T0).length, 4);
+  assert.equal(q.practiceCards(store, 'es', { stage: '1', kind: 'pattern-produce', limit: 99 }, T0).length, 2);
+});
+
+test('each review shows another sentence; the two cards start on different ones', () => {
+  const p = { examples: STARTERS.es[0].examples };
+  const a = patternExample({ kind: 'pattern-recognize', fsrs: { reps: 0 } }, p);
+  const b = patternExample({ kind: 'pattern-produce', fsrs: { reps: 0 } }, p);
+  const c = patternExample({ kind: 'pattern-recognize', fsrs: { reps: 1 } }, p);
+  assert.notEqual(a.text, b.text);
+  assert.equal(c.text, b.text);
+});
+
+test('usedIn ignores a pattern copied from the prompt', () => {
+  const lo = STARTERS.es[0];
+  assert.equal(usedIn(lo, { prompt: 'Mira lo bien que baila.', text: 'Mira lo bien que baila.' }, lem, isForm), false);
+  assert.equal(usedIn(lo, { prompt: '', text: 'Mira lo bien que baila.' }, lem, isForm), true);
+});

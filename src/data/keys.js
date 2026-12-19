@@ -23,10 +23,13 @@
 //   capsule:<lang>:<yyyy-mm>      a month's time-capsule recording (the recording itself stays on the device)
 //   conjdrill:<lang>              the tenses she drills: { lang, tenses: ['pres', 'pret', …] }
 //                                 (conj cards: { …card, kind: 'conj', tense }; mistakes may carry `lemma`)
+//   pattern:<lang>:<id>           a structure to practise (model/patterns.js): { id, lang, name, meaning,
+//                                   hint, match, examples [{ text, en, alts }], starter, usedAt, createdAt }
+//                                 (its cards: { …card, kind: 'pattern-recognize' | 'pattern-produce', patternKey, wordKey: null })
 //
 // Ids are random and made on the device that creates the thing, so two devices never clash.
 
-export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill', 'mistakecats'];
+export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill', 'mistakecats', 'pattern'];
 
 export const kindOf = (key) => key.split(':')[0];
 

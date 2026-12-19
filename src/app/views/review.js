@@ -7,6 +7,7 @@ import { answerMatches, fold } from '../../model/text.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
 import { exampleFor, clozeParts } from '../../model/capture.js';
+import { patternExample } from '../../model/patterns.js';
 import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
@@ -29,6 +30,8 @@ const KIND = {
   'sign-produce': ['Recall', () => 'Meaning → sign'],
   fix: ['Mistake', () => 'One you noted'],
   conj: ['Conjugate', () => 'Say the form'],
+  'pattern-recognize': ['Pattern', (l) => `${l.name} → English`],
+  'pattern-produce': ['Pattern', (l) => `English → ${l.name}`],
 };
 const NUDGE = {
   recognize: 'Say what it means before you look.',
@@ -39,6 +42,8 @@ const NUDGE = {
   'sign-produce': 'Sign it first, then check.',
   fix: 'Say the right version out loud first.',
   conj: 'Say it out loud first.',
+  'pattern-recognize': 'Say what it means before you look.',
+  'pattern-produce': 'Say the whole sentence out loud first, with the pattern.',
 };
 
 export function reviewView(app, params, query) {
@@ -89,7 +94,12 @@ export function reviewView(app, params, query) {
     const caps = word.lemma ? q.captures(store, card.lang).filter((c) => c.lemma === word.lemma) : [];
     const cap = card.captureId ? store.get(`capture:${card.captureId}`) : exampleFor(card, caps, word);
     const src = cap?.sourceId ? store.get(`source:${cap.sourceId}`) : null;
-    const stage = q.stageMap(store, card.lang).get(word.lemma) ?? 1;
+    // Pattern cards: a structure, a different example sentence each time.
+    const pat = card.patternKey ? q.patterns(store, card.lang).find((p) => p.key === card.patternKey) || { name: '?', examples: [] } : null;
+    const pex = pat ? patternExample(card, pat) || { text: '', en: '' } : null;
+    const pspan = pex?.text ? q.patternSpan(store, card.lang, pat, pex.text) : null;
+    const pmarked = pex && (pspan ? marked(pex.text, [pspan.start, pspan.end]) : pex.text);
+    const stage = pat ? pat.stage : q.stageMap(store, card.lang).get(word.lemma) ?? 1;
     const meaning = cap?.meaning || word.meaning || '';
     const [kindName, dir] = KIND[card.kind] || ['Card', () => ''];
     const now = Date.now();
@@ -144,6 +154,12 @@ export function reviewView(app, params, query) {
     } else if (card.kind === 'conj') {
       front.push(h('span', { class: 'small muted' }, TENSES[card.tense], ' · ', TENSE_ES[card.tense]),
         fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
+    } else if (card.kind === 'pattern-recognize') {
+      front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, pmarked), speakButton(pex.text, cl)),
+        h('span', { class: 'tag', style: { alignSelf: 'flex-start', background: '#E4F3F7', color: '#1E5060', fontSize: '14px' } }, pat.name));
+    } else if (card.kind === 'pattern-produce') {
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}, with `, h('b', null, pat.name)), h('h1', { class: 'prompt' }, pex.en || '(no English for this sentence)'),
+        pat.hint && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', pat.hint) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'sign-produce') {
       front.push(h('span', { class: 'small muted' }, 'Sign it'), h('h1', { class: 'prompt' }, card.front || meaning || word.lemma.toUpperCase()));
     }
@@ -155,7 +171,11 @@ export function reviewView(app, params, query) {
         const form = t?.[card.tense]?.[conjPerson(card)] || '?';
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), speakButton(form, cl)),
           t && h('p', { class: 'small muted', style: { margin: 0 } }, t[card.tense].map((f, i) => (i === conjPerson(card) ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
-      } else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
+      } else if (card.kind === 'pattern-recognize') answer.push(h('div', { class: 'answer', style: { fontSize: '26px' } }, pex.en || '—'),
+        h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''), pat.hint && h('p', { class: 'small muted', style: { margin: 0 } }, pat.hint));
+      else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), speakButton(pex.text, cl)),
+        h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''));
+      else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
         store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
       else if (card.kind === 'recognize') answer.push(h('div', { class: 'abox' }, word.image?.url && word.pictureCue !== false && h('img', { class: 'abox-pic', src: word.image.thumb || word.image.url, alt: '' }),
         h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, fitText(h('div', { class: 'answer fit' }, card.back || meaning || '—')), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
@@ -169,19 +189,19 @@ export function reviewView(app, params, query) {
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
-      if (card.kind !== 'cloze' && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
+      if (card.kind !== 'cloze' && !pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
       const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by your AI assistant' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
-      if (card.kind !== 'fix' && card.kind !== 'conj') answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
+      if (card.kind !== 'fix' && card.kind !== 'conj' && !pat) answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 
     const track = card.kind === 'fix' || card.kind === 'conj' ? null : stageTrack(stage);
     const leech = (card.fsrs.lapses || 0) >= LEECH;
-    const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), 'Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.');
+    const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), pat ? 'Try writing it into your next diario entry: using it is what makes it stick.' : ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']);
 
     // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
-    const canType = typing() && ['produce', 'cloze', 'fix', 'conj'].includes(card.kind);
+    const canType = typing() && ['produce', 'cloze', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
     const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
-    const rights = card.kind === 'conj' ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[conjPerson(card)]] : card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma, card.back] : [card.back, word.lemma, ...caps.map((c) => c.text)];
+    const rights = pat ? [pex.text, ...(pex.alts || [])] : card.kind === 'conj' ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[conjPerson(card)]] : card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma, card.back] : [card.back, word.lemma, ...caps.map((c) => c.text)];
     let field = null;
     if (canType) {
       field = h('input', { class: 'inp typed', value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
@@ -190,13 +210,15 @@ export function reviewView(app, params, query) {
     function check() {
       if (!field) return;
       typed = { text: field.value, right: answerMatches(field.value, rights) };
+      // A pattern card: her own sentence counts if it uses the pattern (there's more than one right way).
+      if (pat && !typed.right && pat.match && q.patternSpan(store, card.lang, pat, field.value)) typed.close = true;
       shown = true;
       draw();
     }
 
     const grade = (g) => {
       undo = { card, reviewAt: Date.now() };
-      results.push({ lemma: word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
+      results.push({ lemma: pat ? pat.name : word.lemma, pattern: !!pat, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       if (practice) {
         practice.shift();
         if (g === 1) practice.push(card); // missed ones come round again before the end
@@ -206,9 +228,9 @@ export function reviewView(app, params, query) {
     };
     const labels = [['Again', 'again'], ['Hard', ''], ['Good', ''], ['Easy', '']];
     // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
-    const suggested = typed ? (typed.right ? 3 : 1) : 3;
+    const suggested = typed ? (typed.right || typed.close ? 3 : 1) : 3;
     const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)), h('i', { class: 'gkey' }, String(i + 1)))));
-    const verdict = typed && h('div', { class: `verdict${typed.right ? ' right' : ''}` }, typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
+    const verdict = typed && h('div', { class: `verdict${typed.right || typed.close ? ' right' : ''}` }, typed.close ? [h('b', null, 'You used the pattern'), ' · compare with the sentence below'] : typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
     const panel = h('section', { class: 'rpanel' },
       shown
         ? [verdict, ...answer.filter(Boolean), leechNote, grades]
@@ -264,7 +286,7 @@ export function reviewView(app, params, query) {
     const missed = [...new Map(results.filter((r) => r.grade === 1).map((r) => [r.lang + r.lemma, r])).values()];
     const leeches = [...new Map(results.filter((r) => r.leech).map((r) => [r.lang + r.lemma, r])).values()];
     if (!missed.length && !leeches.length) return done ? h('p', { class: 'muted', style: { margin: 0 } }, 'Nothing missed. Lovely.') : null;
-    const link = (r) => h('a', { class: 'pill', style: { fontSize: '14px', padding: '4px 10px' }, href: `#/l/${r.lang}/word/${encodeURIComponent(r.lemma)}` }, r.lemma);
+    const link = (r) => h('a', { class: 'pill', style: { fontSize: '14px', padding: '4px 10px' }, href: r.pattern ? `#/l/${r.lang}/study` : `#/l/${r.lang}/word/${encodeURIComponent(r.lemma)}` }, r.lemma);
     return h('div', { class: 'stack s' },
       missed.length > 0 && [h('span', { class: 'small muted' }, 'Look at these again'), h('div', { class: 'row wrap', style: { gap: '6px' } }, missed.map(link))],
       leeches.length > 0 && [h('span', { class: 'small muted' }, 'Keep slipping: give them a picture, a mnemonic or your own sentence'), h('div', { class: 'row wrap', style: { gap: '6px' } }, leeches.map(link))]);
