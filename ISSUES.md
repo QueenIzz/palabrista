@@ -469,6 +469,19 @@ is step 3, the frequency-list source.
   - Also: make "Link" read as optional, and show a "Paste a story or article" entry in Library's
     add menu and empty state.
   - Test: saving with text and no link makes a source plus a transcript with its lines.
+  - **Her round 1 comments (2026-12-19):** the choice reads "Add a link | Paste text | Add a file",
+    with more contrast. **PDF and EPUB ship with this, not later** (her call): Add a file takes
+    .txt, PDF and EPUB from the start. The file's text lands in a box to check before adding; a long
+    book comes a chapter (EPUB) or a page range (PDF) at a time. Text-based PDFs only; a scanned
+    page is the separate photo-to-text step (MEDIA-PLAN step 8).
+    - PDF: Mozilla's pdf.js as a file (no build step), text page by page; page numbers feed the
+      book's page progress (`capture.page`).
+    - EPUB: it's a zip of XHTML chapters. Unzip in the browser (a small vendored unzip, or
+      `DecompressionStream` over the zip entries), read the spine order from the OPF, and take each
+      chapter's paragraphs (`<p>`) as paragraphs. Title and author from the OPF metadata.
+    - Both are vendored files with their licenses noted in data/README.md (or a vendor/README).
+    - Tests: a small sample .epub and a text PDF (made by the test, not real books) give the right
+      paragraphs and chapter/page splits.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): a book or story has no proper reading view.** A
   pasted text gets the video layout: a left column that only holds Quick capture / Log time /
   Start timer (mostly empty space), and the text squeezed into a scrolling box on the right,
@@ -1253,7 +1266,8 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
   (`B2.reading.1`), so Library's "Find something new" and Goals share them, instead of a
   separate `try` list in `CAN_DO`.
 - [ ] Maybe later: her own goals can carry a link too (a URL or a Library item).
-- [ ] **Upload a PDF to a Library source and pull its text.**
+- [ ] **Upload a PDF to a Library source and pull its text.** (Moved up: ships with the Library
+  "Add a file" item above, with EPUB too.)
   - Why: today the transcript/text card only takes pasted text or .txt/.srt/.vtt files
     (`addTranscriptCard` in `src/app/views/library.js`). A PDF has to be opened, selected and
     copied by hand.
