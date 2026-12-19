@@ -508,6 +508,17 @@ is step 3, the frequency-list source.
       desktop, and mock both on the main canvas first.
   - Test: pasted text with blank lines between paragraphs keeps its paragraphs, and every
     sentence is still its own segment.
+  - **Her round 1 comments (2026-12-19), build exactly as the board shows:**
+    - The key sits at the top, under the title: new · seen · recognize · ★ learning. No
+      "plain = known".
+    - Its spacing: title (40 px desktop / 28 phone, line-height 1.15), 6 px (4 phone), the meta line
+      at 14/20 px (13/18 phone), 12 px (10 phone), the key at 13/20 px (12/18 phone, gaps 6×16 /
+      4×12), underline offset 3 px in the key; then 16 px (12 phone) and a 1 px #EEF1EF rule; then
+      18 px (14 phone) to the first paragraph. The key and meta must not inherit the story's 1.75
+      line height.
+    - No Quick capture in the reading view's bar (Timer, Log time, Edit). The margin dot for
+      one-new-word paragraphs is still undecided (her "not sure"; my pick was to drop it).
+    - Check in a real browser at 390, 1000 and 1440 px before deploying.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
   - **Mocked 2026-12-18:** board "3 · Save this word, clearer" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   can't tell what the buttons do, or whether they're what she wants.
