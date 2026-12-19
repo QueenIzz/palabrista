@@ -6,6 +6,7 @@ import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold, tokenize } from '../../model/text.js';
 import { parseImport } from '../../model/importer.js';
+import { practiseRows, WAYS } from './library.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
 import { SKILLS, skillLevels } from '../../model/cefr.js';
 import { recorderWidget, getBlob } from '../recorder.js';
@@ -47,7 +48,7 @@ export function importView(app, { lang: id }) {
   const file = h('input', { type: 'file', accept: '.txt,.csv,.tsv,.md,text/*', hidden: true, onchange: async (e) => { text.value = await e.target.files[0].text(); preview(); } });
   const out = h('div', { class: 'stack s' });
   const make = l.signed ? { 'sign-recognize': true } : { recognize: true, produce: true };
-  const kinds = l.signed ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']] : [['recognize', 'Word → meaning'], ['produce', 'Meaning → word']];
+  const kinds = l.signed ? [WAYS['sign-recognize'], WAYS['sign-produce']] : [WAYS.recognize, WAYS.produce];
   const modes = h('div', { class: 'toggles' });
   const drawModes = () => modes.replaceChildren(...[['words', 'Words to learn'], ['known', 'Words I already know'], ['freq', 'Frequency list']].map(([k, label]) => h('button', { type: 'button', class: `tog${st.mode === k ? ' on' : ''}`, onclick: () => { st.mode = k; drawModes(); preview(); } }, label)));
   drawModes();
@@ -87,7 +88,7 @@ export function importView(app, { lang: id }) {
       if (r.extra) store.update(`word:${id}:${fold(r.front)}`, (w) => (w.notes ? w : { ...w, notes: r.extra }));
       cards += q.addWordCards(store, id, r.front, r.back ? chosen : chosen.filter((k) => k.includes('recognize'))).length;
     }
-    toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : `${plural(rows.length, 'word')} in, ${plural(cards, 'card')} made. ${pace}`);
+    toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : cards ? `${plural(rows.length, 'word')} in, to practise. ${pace}` : `${plural(rows.length, 'word')} in.`);
     app.go(`#/l/${id}/words`);
   };
 
@@ -98,7 +99,7 @@ export function importView(app, { lang: id }) {
         h('section', { class: 'card pad stack' }, modes, text,
           h('div', { class: 'row wrap' }, h('label', { class: 'btn-small' }, 'Load a file', file)),
           out,
-          st.mode !== 'freq' && h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make))),
+          st.mode !== 'freq' && practiseRows(kinds, make)),
         h('section', { class: 'card pad-s small muted stack s' },
           h('span', null, h('b', null, 'Anki: '), 'File → Export → “Notes in Plain Text”, then load the .txt here.'),
           h('span', null, h('b', null, 'Google Sheets / Quizlet: '), 'copy the two columns and paste, or export as CSV.'),
