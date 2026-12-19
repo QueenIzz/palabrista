@@ -359,11 +359,12 @@ kbd { font: 700 12px var(--font); background: var(--soft); border-radius: 7px; p
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .filters select.inp { width: auto; min-width: 0; max-width: 100%; flex: 1 1 110px; height: 40px; padding: 0 12px; font-size: 14px; }
 .selbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; min-height: 34px; }
-.tick { width: 18px; height: 18px; accent-color: var(--slate); flex: none; margin: 0; }
+input[type=checkbox] { accent-color: var(--muted); }
+.tick { width: 18px; height: 18px; accent-color: var(--muted); flex: none; margin: 0; }
 .card-row { cursor: pointer; }
 .card-row:hover { background: var(--soft); }
 .pick-sentence { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: var(--soft); cursor: pointer; }
-.pick-sentence input { margin-top: 3px; accent-color: var(--slate); }
+.pick-sentence input { margin-top: 3px; accent-color: var(--muted); }
 .tok.star::after { content: '★'; font-size: 9px; vertical-align: super; color: var(--rose); margin-left: 1px; }
 
 /* desktop: Today as a dashboard, Words as two panes. Phones keep one column. */
