@@ -552,6 +552,13 @@ is step 3, the frequency-list source.
     - Meaning: "What it means (optional)" with "look it up" beside it. Drop the batch/AI wording.
     - Mock it on phone and desktop on the main canvas first. The same sheet opens from the
       Inbox and quick capture (check `Make:` near line ~642), so change them together.
+  - **Her round 1 comments (2026-12-19):**
+    - Phrase: "Save a phrase instead" opens the sentence as word chips; tap each word of the
+      phrase (picked ones rose), and "Filed under" fills in. Replaces ← / → (she OK'd: "looks good
+      for now").
+    - Learn it says "saves the word, with this sentence, to practise"; no card counts or kinds in
+      the sheet until the "cards" wording poll (see the POLL item).
+    - Tick boxes: the muted grey (#64747A) with a white tick, not black.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
 - [ ] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.**
