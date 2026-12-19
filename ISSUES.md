@@ -569,6 +569,24 @@ is step 3, the frequency-list source.
   episode and the time, to sort later." Dismissed with "Got it" (remembered per device and synced
   as a setting), and reachable again from the ? tips. **Mock first** (phone and desktop, on a show
   item), then build. Pairs with the + menu rework's rename ("Save a word you heard").
+- [ ] **POLL ISABEL (2026-12-19, canvas comment): how the app talks about "cards".**
+  Her concerns, in her words: "I don't think it makes sense to treat those as different cards from
+  a user perspective even if they are from an app perspective. And this info just feels
+  unnecessary." Also: "keeps this sentence" makes it sound like the word itself isn't saved.
+  - Today one word becomes several cards (fill-in, word → meaning, meaning → word, listening), and
+    the app says so in many places: the save sheet ("3 cards made", the Make: row), All cards,
+    Review's card labels, the word page's Cards section, "Start over" on several cards, counts
+    like "23 cards due".
+  - Ask her, with mocks, how to put it:
+    1. One word, practised several ways: say "words" everywhere she sees counts ("12 words to
+       review"), show the way only on the review card itself ("Fill in the blank"), and keep
+       card-level detail on the word page and in All cards.
+    2. Keep "cards" only in All cards (the power-user list) and nowhere else.
+    3. Something she suggests.
+  - Also ask: should the save sheet show the practice choices at all, or set them in Settings
+    once (with a per-word change on the word page)?
+  - The board 3 mock already drops the cards line and says "saves the word, with this sentence,
+    to practise" until this is decided.
 - [ ] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
   - **Before building: mock it fully and accurately** (phone sheet and desktop dropdown) on the main
     canvas, and wait for her OK.
