@@ -647,7 +647,12 @@ is step 3, the frequency-list source.
     once (with a per-word change on the word page)?
   - The board 3 mock already drops the cards line and says "saves the word, with this sentence,
     to practise" until this is decided.
-- [ ] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
+- [x] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
+  - **Built 2026-12-19, as board 4:** three groups in `add.js` (popMenu takes `{ heading }` rows);
+    Library's + opens Add to library. Quick capture left the menu (it's on a show's page).
+    **Still to do:** board 4's merged "A word or phrase" form (`newWordView`, words.js): the word,
+    its meaning if she knows it, where she met it (filled from what she's watching); with a meaning
+    it starts practice, without one it waits in the Inbox.
   - **Before building: mock it fully and accurately** (phone sheet and desktop dropdown) on the main
     canvas, and wait for her OK.
   - Why (`src/app/views/add.js` `addOptions`): eight lines in one flat list that mix three kinds
