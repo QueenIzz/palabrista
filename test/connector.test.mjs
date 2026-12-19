@@ -127,3 +127,137 @@ test('save_level: keeps skills left out, refuses a made-up level', async () => {
   assert.deepEqual(db.rows.get('lang:es').value.placement.next, ['Past tenses when speaking']);
   await assert.rejects(callTool(db, 'save_level', { lang: 'es', levels: { reading: 'B5' } }), /not a level/);
 });
+
+/* ── round 2: creating, status, mistakes from conversations, review data ─────────────────── */
+
+const cardsOf = (db, key) => [...db.rows.values()].filter((r) => !r.deleted && r.key.startsWith('card:') && r.value.wordKey === key).map((r) => r.value);
+
+test('list_words: lemmas and exact search find just that word; status filters', async () => {
+  const db = fakeDb({ ...seed(), 'word:es:lo': { lang: 'es', lemma: 'lo', createdAt: 9 }, 'word:es:solo': { lang: 'es', lemma: 'solo', createdAt: 8 }, 'word:es:hermoso': { lang: 'es', lemma: 'hermoso', knownAt: 4, createdAt: 7 } });
+  assert.deepEqual((await callTool(db, 'list_words', { lang: 'es', search: 'lo', exact: true })).words.map((w) => w.lemma), ['lo']);
+  assert.deepEqual((await callTool(db, 'list_words', { lang: 'es', search: 'lo' })).words.map((w) => w.lemma), ['lo', 'solo'], 'exact match first, and search looks at every word');
+  assert.deepEqual((await callTool(db, 'list_words', { lang: 'es', lemmas: ['Hermoso', 'perro'] })).words.map((w) => w.lemma).sort(), ['hermoso', 'perro']);
+  assert.deepEqual((await callTool(db, 'list_words', { lang: 'es', status: 'no_cards' })).words.map((w) => w.lemma), ['lo', 'solo']);
+  assert.deepEqual((await callTool(db, 'list_words', { lang: 'es', status: 'known' })).words.map((w) => w.lemma), ['hermoso']);
+});
+
+test('fill_words: clear empties only Claude\'s fields, returns a diff, dry_run saves nothing', async () => {
+  const db = fakeDb({ ...seed(), 'word:es:hermoso': { lang: 'es', lemma: 'hermoso', meaning: 'beautiful', notes: 'mine', grammar: 'adj.', examples: [{ text: 'Qué día hermoso.', en: 'What a lovely day.', form: 'hermoso' }], createdAt: 1 } });
+  const dry = await callTool(db, 'fill_words', { lang: 'es', dry_run: true, words: [{ lemma: 'hermoso', clear: ['examples', 'grammar'] }] });
+  assert.equal(dry.dry_run, true);
+  assert.deepEqual(dry.filled[0].changes.map((c) => c.field), ['grammar', 'examples']);
+  assert.equal(db.rows.get('word:es:hermoso').value.grammar, 'adj.', 'dry run wrote nothing');
+  await callTool(db, 'fill_words', { lang: 'es', words: [{ lemma: 'hermoso', clear: ['examples', 'grammar'], region: 'any' }] });
+  const w = db.rows.get('word:es:hermoso').value;
+  assert.deepEqual([w.examples, w.grammar, w.meaning, w.notes, w.region], [[], '', 'beautiful', 'mine', 'any']);
+  await assert.rejects(callTool(db, 'fill_words', { lang: 'es', words: [{ lemma: 'hermoso', clear: ['notes'] }] }), /hers/);
+});
+
+test('add_words: new words with cards; existing ones skipped; her fixes followed', async () => {
+  const db = fakeDb({ ...seed(), 'lemmafix:es:grifos': { lang: 'es', form: 'grifos', lemma: 'grifo' } });
+  const out = await callTool(db, 'add_words', { lang: 'es', words: [
+    { lemma: 'grifos', meaning: 'tap, faucet', pos: 'noun, m.', region: 'spain', grammar: 'el grifo; in Latin America la llave' },
+    { lemma: 'perro', meaning: 'dog' },
+    { lemma: 'aprovechar', meaning: 'to make the most of', pos: 'verb, -ar', cards: ['recognize', 'conj'], tenses: ['pres', 'pret'] },
+  ] });
+  assert.deepEqual(out.added.map((a) => a.lemma), ['grifo', 'aprovechar']);
+  assert.equal(out.added[0].filed_from, 'grifos');
+  assert.deepEqual(out.skipped.map((s) => s.lemma), ['perro']);
+  const g = db.rows.get('word:es:grifo').value;
+  assert.deepEqual([g.meaning, g.region, g.addedVia], ['tap, faucet', 'spain', 'connector']);
+  assert.deepEqual(cardsOf(db, 'word:es:grifo').map((c) => c.kind).sort(), ['produce', 'recognize']);
+  assert.deepEqual(cardsOf(db, 'word:es:aprovechar').map((c) => c.tense || c.kind).sort(), ['pres', 'pret', 'recognize']);
+  assert.equal(cardsOf(db, 'word:es:aprovechar')[0].fsrs.state, 'new');
+  await assert.rejects(callTool(db, 'add_words', { lang: 'es', words: [{ lemma: 'mesa', meaning: 'table', pos: 'noun', cards: ['conj'] }] }), /verbs/);
+  assert.equal(db.rows.get('word:es:mesa'), undefined, 'checked before writing');
+});
+
+test('add_cards: makes only the cards a word lacks; dry run makes none', async () => {
+  const db = fakeDb({ ...seed(), 'word:es:tener': { lang: 'es', lemma: 'tener', pos: 'verb, -er', createdAt: 5 }, 'conjdrill:es': { lang: 'es', tenses: ['impf'] } });
+  const dry = await callTool(db, 'add_cards', { lang: 'es', dry_run: true, words: [{ lemma: 'tener', kinds: ['recognize', 'produce', 'conj'] }] });
+  assert.deepEqual(dry.words[0], { lemma: 'tener', made: ['produce', 'conj (impf)'], already_had: ['recognize'] });
+  assert.equal(cardsOf(db, 'word:es:tener').length, 1);
+  await callTool(db, 'add_cards', { lang: 'es', words: [{ lemma: 'tener', kinds: ['recognize', 'produce', 'conj'] }] });
+  assert.equal(cardsOf(db, 'word:es:tener').length, 3);
+  const again = await callTool(db, 'add_cards', { lang: 'es', words: [{ lemma: 'tener', kinds: ['produce'] }, { lemma: 'nada', kinds: ['produce'] }] });
+  assert.deepEqual([again.words[0].made, again.not_found], [[], ['nada']]);
+});
+
+test('set_status: learning brings a known word back with cards; paused and known', async () => {
+  const db = fakeDb({ ...seed(), 'word:es:hermoso': { lang: 'es', lemma: 'hermoso', knownAt: 4, stageOverride: 4, createdAt: 7 } });
+  const dry = await callTool(db, 'set_status', { lang: 'es', status: 'learning', lemmas: ['hermoso'], dry_run: true });
+  assert.deepEqual([dry.words[0].before, dry.words[0].after], ['known', 'learning']);
+  assert.equal(db.rows.get('word:es:hermoso').value.knownAt, 4);
+  const r = await callTool(db, 'set_status', { lang: 'es', status: 'learning', lemmas: ['hermoso', 'gato'] });
+  assert.equal(r.words[0].after, 'learning');
+  assert.deepEqual(r.not_found, ['gato']);
+  const w = db.rows.get('word:es:hermoso').value;
+  assert.deepEqual([w.knownAt, w.stageOverride], [null, null]);
+  assert.equal(cardsOf(db, 'word:es:hermoso').length, 2);
+  const p = await callTool(db, 'set_status', { lang: 'es', status: 'paused', lemmas: ['tienes'] });
+  assert.equal(p.words[0].after, 'paused');
+  assert.ok(cardsOf(db, 'word:es:tienes').every((c) => c.suspended));
+  await callTool(db, 'set_status', { lang: 'es', status: 'known', lemmas: ['perro'] });
+  assert.ok(db.rows.get('word:es:perro').value.knownAt);
+});
+
+test('save_corrections from a voice session: no entry, categories, a repeat is counted not duplicated', async () => {
+  const db = fakeDb(seed());
+  const fix = { wrong: 'la problema', right: 'el problema', why: 'problema is masculine', word: 'problema', category: 'Gender' };
+  await assert.rejects(callTool(db, 'save_corrections', { lang: 'es', mistakes: [fix] }), /source/);
+  await assert.rejects(callTool(db, 'save_corrections', { lang: 'es', source: 'voice', mistakes: [{ ...fix, category: 'vibes' }] }), /isn't one of/);
+  const r = await callTool(db, 'save_corrections', { lang: 'es', source: 'voice', mistakes: [fix, { wrong: 'pienso en ir', right: 'pienso ir', category: 'preposition' }] });
+  assert.equal(r.saved, 2);
+  const m = [...db.rows.values()].map((x) => x.value).find((v) => v?.wrong === 'la problema');
+  assert.deepEqual([m.category, m.source, m.where, m.entryId], ['gender', 'voice', 'Voice chat', undefined]);
+  const again = await callTool(db, 'save_corrections', { lang: 'es', source: 'chat', mistakes: [fix] });
+  assert.deepEqual([again.saved, again.repeats[0].times], [0, 2]);
+  assert.equal([...db.rows.keys()].filter((k) => k.startsWith('card:fix-')).length, 2, 'no second card for a repeat');
+
+  const g = await callTool(db, 'get_mistakes', { lang: 'es' });
+  assert.deepEqual(g.categories.map((c) => [c.category, c.times]), [['gender', 2], ['preposition', 1]]);
+  assert.deepEqual(g.categories[0].sources, { voice: 2 });
+  assert.equal(g.categories[0].practice.cards, 1);
+
+  const u = await callTool(db, 'update_mistake_categories', { lang: 'es', statuses: [{ category: 'gender', status: 'Me cuesta', note: 'la/el with -ma words' }] });
+  assert.deepEqual(u.statuses[0], { category: 'gender', before: null, after: 'struggling', label: 'Me cuesta' });
+  const g2 = await callTool(db, 'get_mistakes', { lang: 'es', category: 'gender' });
+  assert.deepEqual([g2.categories.length, g2.categories[0].label], [1, 'Me cuesta']);
+});
+
+test('update_mistake_categories: tags an old diario mistake', async () => {
+  const db = fakeDb({ ...seed(), 'mistake:m1': { id: 'm1', lang: 'es', wrong: 'soy aburrida', right: 'estoy aburrida', where: 'Diario', entryId: 'e1', createdAt: 1 } });
+  assert.equal((await callTool(db, 'get_mistakes', { lang: 'es' })).categories[0].category, 'uncategorized');
+  const r = await callTool(db, 'update_mistake_categories', { lang: 'es', tag: [{ mistake_id: 'm1', category: 'ser/estar' }, { mistake_id: 'nope', category: 'gender' }] });
+  assert.deepEqual([r.tagged[0].after, r.not_found], ['ser-estar', ['nope']]);
+  const g = await callTool(db, 'get_mistakes', { lang: 'es' });
+  assert.deepEqual([g.categories[0].category, g.categories[0].sources], ['ser-estar', { diario: 1 }]);
+});
+
+test('get_weak_words: lapses and recent misses, weakest first; known and new cards left out', async () => {
+  const now = Date.now();
+  const sched = (lapses, extra = {}) => ({ state: 'review', reps: 6, lapses, stability: 2, due: now - 1000, last: now - 86_400_000, ...extra });
+  const db = fakeDb({ ...seed(),
+    'card:a': { id: 'a', lang: 'es', kind: 'recognize', wordKey: 'word:es:tienes', fsrs: sched(1) },
+    'card:d': { id: 'd', lang: 'es', kind: 'recognize', wordKey: 'word:es:perro', fsrs: sched(6) },
+    'card:b': { id: 'b', lang: 'es', kind: 'recognize', wordKey: 'word:es:tener', fsrs: sched(0) },
+    [`review:a:${now - 5000}`]: { cardId: 'a', lang: 'es', at: now - 5000, grade: 1 },
+    [`review:a:${now - 9000}`]: { cardId: 'a', lang: 'es', at: now - 9000, grade: 1 },
+    [`review:b:${now - 9000}`]: { cardId: 'b', lang: 'es', at: now - 9000, grade: 3 },
+  });
+  const r = await callTool(db, 'get_weak_words', { lang: 'es' });
+  assert.deepEqual(r.words.map((w) => w.lemma), ['perro', 'tienes']);
+  assert.equal(r.words[0].keeps_slipping, true);
+  assert.equal(r.words[1].cards[0].missed_last_30_days, 2);
+  assert.equal(r.words[1].cards[0].due, 'now');
+});
+
+test('get_level reads back what save_level saved, with the history', async () => {
+  const db = fakeDb(seed());
+  assert.match((await callTool(db, 'get_level', { lang: 'es' })).note, /No level/);
+  await callTool(db, 'save_level', { lang: 'es', levels: { speaking: 'B1' }, summary: 'first' });
+  const r = await callTool(db, 'save_level', { lang: 'es', levels: { speaking: 'B2' }, summary: 'second' });
+  assert.deepEqual(r.changes, [{ skill: 'speaking', before: 'B1', after: 'B2' }]);
+  const l = await callTool(db, 'get_level', { lang: 'es' });
+  assert.deepEqual([l.levels.speaking, l.summary, l.history.length, l.history[0].levels.speaking, l.history[0].summary], ['B2', 'second', 1, 'B1', 'first']);
+});

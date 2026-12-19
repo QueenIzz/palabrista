@@ -1285,3 +1285,40 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
 - Order: 1. diario prompt link + writing prompts; 2. tag discover items, add the reading list;
   3. the row action and sheet on Goals; 4. PDF upload. Mocks first; one deploy each, with tests
   for the logic and a sw.js VERSION bump.
+
+## Connector, round 2 (from her practice chat's wish list, 2026-12-19)
+Her Spanish-practice Claude listed what it couldn't do through the connector. Connector-only parts
+are **built and tested (`test/connector.test.mjs`), NOT deployed yet**: a connector deploy waits
+for her yes.
+- [x] `add_words`: new words with meaning, pos, examples, grammar, region, picture, and cards
+  (recognize + produce by default, `cards: []` for none, `conj` with tenses). Existing words are
+  skipped; a form she filed under another word goes there (lemmafix).
+- [x] `add_cards`: recognize / produce / conj (per tense; default her drilled tenses) on existing
+  words, never twice. conj needs pos "verb" so the app can draw the table.
+- [x] `set_status`: known / learning / paused for up to 100 words. learning on a known word clears
+  knownAt and makes recognize + produce if it has no cards (her "these 50 are the ones to learn").
+- [x] `list_words`: `lemmas: [...]`, `exact: true`, `status` filter (known, learning, paused,
+  no_cards); a search looks at every word and puts the exact match first. Each word shows its status.
+- [x] `save_corrections` without a diario entry: `source: voice | chat | class | other` (the app shows
+  "Voice chat" etc. as where). `category` from a fixed list (gender, agreement, article, ser-estar,
+  por-para, preposition, verb-tense, subjunctive, conjugation, pronoun, word-choice, word-order,
+  false-friend, other). The same wrong → right again is counted on the one she has (`seen`,
+  `lastSeenAt`), no second card.
+- [x] `get_mistakes`: by category, most frequent first: times, first/last seen, sources, her Mistake
+  cards' reviews/lapses/holding, her status, the latest few (with ids).
+- [x] `update_mistake_categories`: tag old mistakes; set a category's status struggling (Me cuesta) /
+  improving (Mejorando) / mastered (Ya lo domino) + note, in a new `mistakecats:<lang>` record.
+- [x] `get_weak_words`: words whose cards keep lapsing or were missed lately (review records), with
+  lapses, misses, last reviewed, due, days each card holds.
+- [x] `get_level`, and `save_level` keeps the levels it replaces in `levelHistory` (last 20).
+- [x] `fill_words`: `clear: [examples, grammar, image, region]` (never her fields), `region`.
+- [x] Every write returns before/after; `dry_run` on fill_words, add_words, add_cards, set_status,
+  save_corrections, update_mistake_categories. Still nothing deleted (refile_word aside).
+- Needs app screens, so **mocked on the main canvas (desktop + phone) and OK'd before building**:
+  - [ ] **Pattern cards** (lo + adj + que, tan… como): a card not tied to one word. Not offered
+    through the connector until the app can draw it, or they'd show as blank cards in review.
+  - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
+    Me cuesta / Mejorando / Ya lo domino (the data is there once the connector is deployed).
+  - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.
+  - [ ] **An assigned diario prompt** (`set_diario_prompt`): today's prompt comes from her AI
+    assistant, aimed at her weak patterns, with a "from your AI assistant" line.

@@ -13,6 +13,10 @@
 //   review:<cardId>:<at>          one review (never edited): { cardId, at, grade, before, device }
 //   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
 //   mistake:<id>                  { id, lang, wrong, right, why, where, captureId, createdAt }
+//                                 from the connector also: lemma, category, source ('diario' | 'voice' |
+//                                 'chat' | 'class' | 'other'), entryId (diario only), seen (times made), lastSeenAt
+//   mistakecats:<lang>            her table of mistake kinds: { lang, categories: { gender: { status
+//                                   ('struggling' Me cuesta | 'improving' Mejorando | 'mastered' Ya lo domino), note, at } } }
 //   time:<id>                     minutes spent: { id, lang, activity, minutes, sourceId, at }
 //   goal:<id>, note:<id>          can-do goals; notebook pages
 //   freq:<lang>                   her frequency list: { lang, words: [most common first], at }
@@ -22,7 +26,7 @@
 //
 // Ids are random and made on the device that creates the thing, so two devices never clash.
 
-export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill'];
+export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill', 'mistakecats'];
 
 export const kindOf = (key) => key.split(':')[0];
 
