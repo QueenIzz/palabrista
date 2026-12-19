@@ -1450,6 +1450,14 @@ for her yes.
   columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
   does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
   builder tucked behind one button. Later, not now.
+- [ ] **Review/practice: a keyboard button that seems to do nothing** (her note 2026-12-19). The
+  "⌨ Type" toggle at the top of review and practice: it only changes Recall, Fill-in, Conjugation
+  and pattern-produce cards, so on any other card nothing happens, and its label is hard to read on
+  the glass. Show it only when the card can be typed, make the label readable, and say what it does.
+- [ ] **Pattern cards give the pattern away** (her note 2026-12-19). pattern-recognize shows the
+  pattern's name as a tag and highlights it in the sentence before she answers; pattern-produce
+  says "with lo + adjective + que" up front. Hide the name and the highlight until the answer
+  (keep them on the back), and on pattern-produce move the pattern into the hidden hint.
   - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
     Me cuesta / Mejorando / Ya lo domino (the data is there once the connector is deployed).
   - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.
