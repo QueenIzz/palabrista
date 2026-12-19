@@ -533,7 +533,8 @@ is step 3, the frequency-list source.
       came from) + Saved from here (words saved from this text, each with its sentence; tap to
       jump) + Your time; the footer is the word count and % read. Saved from here also goes
       under Contents on books (board 2c, both desktop frames). It never disappears: before anything
-      is saved it says "none yet" and how to save (tap a word), so the column doesn't jump.
+      is saved it says "none yet" and how to save (tap a word), so the column doesn't jump. A long list scrolls
+      inside its card (about 5 showing), so Your time stays in reach (her call).
     - No bulk "I know the rest" button (her call: "dangerous"). Asked whether to remove the live
       "Mark the N new as known" on video transcripts too.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
