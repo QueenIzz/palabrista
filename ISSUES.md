@@ -961,7 +961,7 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   (tapping one fills its chips), and the tense setting next to the conjugation choice (or on
   Settings) instead of its own card. Mock it on the canvas first, desktop and phone, before
   building.
-- [ ] **The quick capture episode timer resets** when the app reloads or the phone closes it.
+- [x] **The quick capture episode timer resets** when the app reloads or the phone closes it. (Done, sw v73: saved on the device; one left over from more than 6 hours ago starts again from zero.)
 - [ ] **"Continue" on Today and the Library** only knows "18:40 of 42:00" if she typed it in
   Edit. Watching inside the app never updates where she left off.
 
@@ -1503,7 +1503,7 @@ for her yes.
   columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
   does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
   builder tucked behind one button. Later, not now.
-- [ ] **Review/practice: a keyboard button that seems to do nothing** (her note 2026-12-19). The
+- [x] **Review/practice: a keyboard button that seems to do nothing** (Done, sw v73: typed answers are on by default, the ⌨ Type button and the Study builder's checkbox are gone, and Settings keeps the one off switch.) (her note 2026-12-19). The
   "⌨ Type" toggle at the top of review and practice. Her fix: **typed answers always on** (every
   card that can take one: Recall, Fill-in, Conjugation, Mistake, pattern-produce), the review
   button removed, and at most a Settings toggle to turn typing off.

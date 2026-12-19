@@ -20,8 +20,19 @@ function sourcePicker(store, id, selected, filterFn = () => true) {
 
 /* ── Quick capture ────────────────────────────────────────────────────────────────────────── */
 
-// The episode timer keeps running while she moves around the app (per tab).
-const timer = { startedAt: null, base: 0 };
+// The episode timer keeps running while she moves around the app, and survives a reload or the
+// phone closing the app (its start time is saved on the device). One left over from more than
+// 6 hours ago is a finished episode: it starts again from zero.
+const QT_KEY = 'palabrista.quickTimer';
+const STALE = 6 * 3600 * 1000;
+const timer = (() => {
+  try {
+    const t = JSON.parse(localStorage.getItem(QT_KEY));
+    if (t && Date.now() - (t.startedAt || t.pausedAt || 0) < STALE) return t;
+  } catch {}
+  return { startedAt: null, base: 0, pausedAt: null };
+})();
+const keepTimer = () => { try { localStorage.setItem(QT_KEY, JSON.stringify(timer)); } catch {} };
 const elapsed = () => timer.base + (timer.startedAt ? (Date.now() - timer.startedAt) / 1000 : 0);
 
 export function quickView(app, { lang: id }, query) {
@@ -39,11 +50,14 @@ export function quickView(app, { lang: id }, query) {
     if (timer.startedAt) {
       timer.base = elapsed();
       timer.startedAt = null;
+      timer.pausedAt = Date.now();
       startBtn.textContent = 'Resume';
     } else {
+      // A running timer counts from base, so its 6 hours start when it was last (re)started.
       timer.startedAt = Date.now();
       startBtn.textContent = 'Pause';
     }
+    keepTimer();
   };
 
   const save = () => {

@@ -64,7 +64,8 @@ export function reviewView(app, params, query) {
   let hint = false;
   let typed = null; // { text, right } once she checks a typed answer
   const results = []; // this session: { lemma, lang, grade, leech }
-  const typing = () => !!q.settings(store).typeAnswers;
+  // Typed answers are on unless she turns them off in Settings.
+  const typing = () => q.settings(store).typeAnswers !== false;
   const LEECH = 4; // forgotten this many times: it needs a new angle, not more of the same
   const root = h('div');
   // Where the session ends: back where it started (Study or Today). A review of every language
@@ -252,7 +253,6 @@ export function reviewView(app, params, query) {
           h('b', { class: 'rcount' }, `${done} / ${all}`),
           !langId && h('span', { class: 'tag glass rtag' }, cl.name),
           practice && h('span', { class: 'tag glass rtag', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice')),
-          h('button', { class: `pill-btn glass rtoggle${typing() ? ' on' : ''}`, 'aria-pressed': String(typing()), 'aria-label': 'Type answers', title: typing() ? 'Typing on: Recall, Fill-in and Conjugation cards ask you to type' : 'Type your answers on Recall, Fill-in and Conjugation cards', onclick: () => { store.put('settings', { ...(store.get('settings') || {}), typeAnswers: !typing() }); draw(); } }, h('span', { 'aria-hidden': 'true' }, '⌨'), ' Type'),
           undo && h('button', { class: 'pill-btn glass rtoggle', title: 'Undo the last answer', onclick: undoLast }, h('span', { 'aria-hidden': 'true' }, '↶'), ' Undo')),
         face),
       deepNav(langId || undefined)));

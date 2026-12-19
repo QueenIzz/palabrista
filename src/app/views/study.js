@@ -80,7 +80,6 @@ export function studyView(app, { lang: id }) {
   };
   drawSources();
   const howMany = h('div', { class: 'seg-even' }, [['10', '10'], ['20', '20'], ['50', '50'], ['9999', 'All']].map(([v, label]) => h('button', { type: 'button', class: `chip-p${f.limit === v ? ' on' : ''}`, onclick: (e) => { f.limit = v; howMany.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); update(); } }, label)));
-  const typeBox = h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) });
   const matchText = h('span');
   const startBtn = h('a', { class: 'start-go' }, 'Start →');
   const update = () => {
@@ -104,8 +103,7 @@ export function studyView(app, { lang: id }) {
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Stage'), chipRow('stage', [1, 2, 3, 4].map((k) => [String(k), STAGE[k].name]))),
     kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)),
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'How many'), howMany),
-    h('div', { class: 'row between wrap' },
-      h('label', { class: 'row', style: { gap: '10px' } }, typeBox, h('span', null, 'Type the answers')),
+    h('div', { class: 'row wrap', style: { justifyContent: 'flex-end' } },
       h('button', { type: 'button', class: 'btn-link small', style: { textDecoration: 'none' }, onclick: saveMix }, '☆ Save this mix')),
     h('div', { class: 'start-bar glass' }, matchText, startBtn));
   update();

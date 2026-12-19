@@ -163,7 +163,7 @@ export function settingsView(app, params, query) {
     you: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'You'), field('Name', name)),
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
       field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
-      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in and Conjugation cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
+      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
     account: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Account & sync'), account),
     languages: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Languages'),
       q.langs(store).map((l) => h('div', { class: 'row between lang-row' },
