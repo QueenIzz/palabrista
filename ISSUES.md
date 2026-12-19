@@ -521,7 +521,7 @@ is step 3, the frequency-list source.
       The "1 new" pill on video transcripts was removed 2026-12-19 (sw v63).
     - Check in a real browser at 390, 1000 and 1440 px before deploying.
   - **Round 2 (2026-12-19): the layout moved to boards 2b/2c.** The page follows the diario
-    redesign (board 2c, waiting for her OK): the whole chapter in one white card in the middle,
+    redesign (board 2c; she OK'd the desktop and the phone 2026-12-19): the whole chapter in one white card in the middle,
     Contents + Your time on the left, the words she's learning in this text on the right.
     - ⤢ Focus view = version C on board 2b (she picked it): big text on a light sky, the
       paragraph she's on bright, the others faded, a small glass bar (Timer, Log time, Aa). Esc
@@ -529,6 +529,10 @@ is step 3, the frequency-list source.
       contrast (her note).
     - Chapters only on multi-chapter texts (her call): with one part, no Contents list, no
       "Chapter 1 of 5", no ‹ Back / Chapter › buttons, no phone chapter picker; just progress.
+    - No chapters: the left column is This story (progress, minutes left, word count, where it
+      came from) + Saved from here (words saved from this text, each with its sentence; tap to
+      jump) + Your time; the footer is the word count and % read. Saved from here also goes
+      under Contents on books (board 2c, second desktop frame).
     - No bulk "I know the rest" button (her call: "dangerous"). Asked whether to remove the live
       "Mark the N new as known" on video transcripts too.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
