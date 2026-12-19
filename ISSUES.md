@@ -1499,7 +1499,7 @@ for her yes.
   alongside words (a Patterns filter or section in Words), each with a page like a word's: its
   stage, sentences, a short grammar note (the connector could fill it, like a word's grammar).
   Mock first.
-- [ ] **Rework the Study page UI** (her note 2026-12-19: "a little all over the place"). Review,
+- [ ] **Rework the Study page UI** (her note 2026-12-19: "a little all over the place"). **Mocked 2026-12-19, waiting for her OK:** board "Study, reworked" on the main canvas (review first; Practice more grouped by why; one session panel that Build your own, the tense setting and the tabs fold into). Review,
   Practice tiles, Build your own, This week, Conjugation and Patterns are stacked in two uneven
   columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
   does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
