@@ -155,11 +155,11 @@ export function reviewView(app, params, query) {
       front.push(h('span', { class: 'small muted' }, TENSES[card.tense], ' · ', TENSE_ES[card.tense]),
         fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'pattern-recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, pmarked), speakButton(pex.text, cl)),
-        h('span', { class: 'tag', style: { alignSelf: 'flex-start', background: '#E4F3F7', color: '#1E5060', fontSize: '14px' } }, pat.name));
+      // The pattern isn't named or marked until the answer: spotting it is part of the card.
+      front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, shown ? pmarked : pex.text), speakButton(pex.text, cl)));
     } else if (card.kind === 'pattern-produce') {
-      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}, with `, h('b', null, pat.name)), h('h1', { class: 'prompt' }, pex.en || '(no English for this sentence)'),
-        pat.hint && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', pat.hint) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, pex.en || '(no English for this sentence)'),
+        hint || shown ? h('span', { class: 'small muted' }, 'hint: ', h('b', null, pat.name), pat.hint ? ` · ${pat.hint}` : '') : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?'));
     } else if (card.kind === 'sign-produce') {
       front.push(h('span', { class: 'small muted' }, 'Sign it'), h('h1', { class: 'prompt' }, card.front || meaning || word.lemma.toUpperCase()));
     }

@@ -10,7 +10,6 @@ import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js
 import { captureFromSegment } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { youtubePlayer } from '../youtube.js';
-import { addSheet } from './add.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
 import { readBookFile, splitParagraphs } from '../books.js';
@@ -178,7 +177,7 @@ export function libraryView(app, { lang: id }, query) {
             h('div', { class: 'stack' }, heroCard, filters, shown.length ? h('div', { class: 'lib-cards' }, shown.map(card)) : !hero && empty),
             h('div', { class: 'stack' }, inboxCard, findCard, tip)),
         ],
-        nav: langNav(id, 'library', () => addSheet(app, l)),
+        nav: langNav(id, 'library', () => app.go(`#/l/${id}/library/new`)),
       }),
     };
   }
@@ -186,7 +185,7 @@ export function libraryView(app, { lang: id }, query) {
     el: screen({
       body: [h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')), h('div', { class: 'row', style: { gap: '8px' } }, h('button', { class: 'round glass', 'aria-label': 'Find something new', onclick: findSheet }, icon('search', 18)), h('a', { class: 'round add-round', href: `#/l/${id}/library/new`, 'aria-label': 'Add to library' }, icon('plus', 20)))),
         heroCard, inboxCard, filters, shown.length ? h('div', { class: 'stack s' }, shown.map(row)) : !hero && empty, findCard, tip],
-      nav: langNav(id, 'library', () => addSheet(app, l)),
+      nav: langNav(id, 'library', () => app.go(`#/l/${id}/library/new`)),
     }),
   };
 }

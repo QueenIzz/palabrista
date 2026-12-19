@@ -8,6 +8,7 @@ import { lemmaOfMistake } from '../../model/mistakes.js';
 import { fold } from '../../model/text.js';
 
 import { newId } from '../../data/keys.js';
+import { patternSheet } from './patterns.js';
 
 /** Every mistake in a language, with `lemma` filled in (hers, or the guess). */
 export function mistakesOf(store, langId) {
@@ -48,6 +49,7 @@ export function mistakeSheet(app, l, m = null, { lemma = '' } = {}) {
     h('div', { class: 'row wrap' },
       smallButton(m ? 'Save' : 'Add it', { class: 'btn-small solid', onclick: save }),
       h('span', { class: 'grow' }),
+      m && !l.signed && smallButton('Practise the fix as a pattern', { class: 'btn-small plain', onclick: () => { s.close(); patternSheet(app, l, null, { sentence: m.right }); } }),
       m && smallButton('Delete', { class: 'btn-small plain', onclick: () => { undoToast('Mistake and its card deleted.', store, () => { store.remove(`mistake:${m.id}`); store.remove(`card:fix-${m.id}`); }); s.close(); } }))), { label: 'Mistake' });
   focusSoon(m ? right : wrong);
   return s;

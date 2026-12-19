@@ -7,10 +7,12 @@ import { fold } from '../../model/text.js';
 import { addSheet } from './add.js';
 import { mistakeSheet } from './mistakes.js';
 import { studyTabs } from './study.js';
+import { patternSheet } from './patterns.js';
+import { PATTERN_Q } from '../../model/patterns.js';
 
 export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
-export const PATTERN_Q = 'pattern-recognize,pattern-produce';
+export { PATTERN_Q };
 const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgotten'], ['az', 'A–Z']];
 
 const lemmaOf = (c) => (c.wordKey ? c.wordKey.split(':').slice(2).join(':') : '');
@@ -142,7 +144,7 @@ export function cardsView(app, { lang: id }, query) {
     h('div', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', 'aria-label': 'Pick all shown', onchange: (e) => { shown.forEach((c) => (e.target.checked ? selected.add(c.id) : selected.delete(c.id))); table.querySelectorAll('.tick').forEach((t) => (t.checked = e.target.checked)); drawBar(); } }), bar),
     legend,
     shown.length ? (wide ? h('div', { class: 'ctable-wrap' }, table) : table) : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
-    f.kind === PATTERN_Q && h('a', { class: 'small', href: `#/l/${id}/study`, style: { fontWeight: 700 } }, 'Add common patterns on Study →'),
+    f.kind === PATTERN_Q && h('div', { class: 'row wrap', style: { gap: '12px' } }, smallButton('+ Add a pattern', { onclick: () => patternSheet(app, l, null, { onSaved: () => app.rerender() }) }), h('a', { class: 'small', href: `#/l/${id}/study`, style: { fontWeight: 700 } }, 'Common patterns on Study →')),
     f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
     list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) }),
     h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'),
@@ -185,6 +187,7 @@ export function cardEditor(app, c, done = () => {}) {
       h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Its sentences (a different one each time)'), p.examples.map((e) => h('div', { class: 'small' }, '“', e.text, '”', e.en && h('span', { class: 'muted' }, ' · ', e.en)))),
       h('span', { class: 'tiny muted' }, `Stage: ${['New', 'Seen', 'Recognize', 'Recall', 'Use'][p.stage] || 'Seen'} · ${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}`),
       h('div', { class: 'row wrap editor-actions' },
+        p.key && h('button', { class: 'btn-outline strong', onclick: () => { done(); patternSheet(app, q.lang(store, c.lang), p, { onSaved: () => app.rerender() }); } }, 'Edit the pattern'),
         h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
         h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
         h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The pattern stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete')));

@@ -98,3 +98,15 @@ test('usedIn ignores a pattern copied from the prompt', () => {
   assert.equal(usedIn(lo, { prompt: 'Mira lo bien que baila.', text: 'Mira lo bien que baila.' }, lem, isForm), false);
   assert.equal(usedIn(lo, { prompt: '', text: 'Mira lo bien que baila.' }, lem, isForm), true);
 });
+
+test('her own pattern: the way she writes it becomes the rule that finds it', async () => {
+  const { matchFromName } = await import('../src/model/patterns.js');
+  assert.deepEqual(matchFromName('tan … como'), ['tan', '+', 'como']);
+  assert.deepEqual(matchFromName('acabar de + infinitive'), ['@acabar', 'de', 'INF']);
+  assert.deepEqual(matchFromName('lo + adjective + que'), ['lo', '*', 'que']);
+  assert.deepEqual(matchFromName('ojalá + subjunctive'), ['ojalá', '~', 'SUBJ']);
+  assert.equal(matchFromName('adjective + infinitive'), null);
+  for (const [name, text] of [['tan … como', 'Es tan alto como su padre.'], ['acabar de + infinitive', 'Acabamos de comer.'], ['ojalá + subjunctive', 'Ojalá que llueva mañana.']]) {
+    assert.ok(findPattern(matchFromName(name), text, lem, isForm), `${name}: ${text}`);
+  }
+});

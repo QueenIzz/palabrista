@@ -94,7 +94,7 @@ export function popMenu(anchor, items, { rich = false, align = 'left' } = {}) {
   document.querySelector('.pop')?.remove();
   const r = anchor.getBoundingClientRect();
   const menu = h('div', { class: `pop${rich ? ' rich' : ''}`, role: 'menu', style: { top: `${r.bottom + 8}px`, left: '0px' } },
-    items.map((it) => h(it.href ? 'a' : 'button', { class: `pop-i${it.on ? ' on' : ''}`, role: 'menuitem', href: it.href, onclick: () => { close(); it.onclick?.(); } }, it.icon && icon(it.icon, 18), it.label)));
+    items.map((it) => it.heading ? h('div', { class: 'pop-h', role: 'presentation' }, it.heading) : h(it.href ? 'a' : 'button', { class: `pop-i${it.on ? ' on' : ''}`, role: 'menuitem', href: it.href, onclick: () => { close(); it.onclick?.(); } }, it.icon && icon(it.icon, 18), it.label)));
   const away = (e) => !menu.contains(e.target) && e.target !== anchor && close();
   const key = (e) => e.key === 'Escape' && close();
   function close() {

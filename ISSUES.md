@@ -1445,22 +1445,27 @@ for her yes.
     Kind: Pattern in All cards. Typed answers: both genders count (`alts`), and her own sentence
     counts if it uses the pattern. Hint hidden until asked. Connector: list_patterns,
     add_patterns, update_pattern (mark_used, pause), weak patterns in get_weak_words.
-  - [ ] **Add a pattern sheet**: mocked 2026-12-19 on board A2 (ConnPatternAdd, under board A),
-    waiting for her OK. + Add a pattern under Kind: Pattern in All cards (where + Note a mistake
-    sits): the pattern as written ("tan … como", "acabar de + infinitive") is also the diario rule
-    (… = a gap, grammar words = slots), each sentence shows ✓ when the rule finds it, + another way
-    to say it (alts), hint optional and hidden on the card. "Practise this as a pattern" on a saved
-    sentence or a mistake opens it with that sentence in.
+  - [x] **Add a pattern sheet** (board A2, her OK 2026-12-19): + Add your own on Study ›
+    Patterns, + Add a pattern in All cards (Kind: Patterns), "practise as a pattern" on a word's
+    saved sentence, "Practise the fix as a pattern" on a mistake. The pattern as written is the
+    diario rule (`matchFromName`: … = gap, grammar words = slots, a verb = any of its forms); each
+    sentence shows ✓ when the rule finds it; + another way to say it (alts). Edit the pattern from
+    its card in All cards (a common one keeps its hand-made rule until renamed).
+- [ ] **Patterns in Words, with grammar notes** (her idea 2026-12-19, "maybe"): list patterns
+  alongside words (a Patterns filter or section in Words), each with a page like a word's: its
+  stage, sentences, a short grammar note (the connector could fill it, like a word's grammar).
+  Mock first.
 - [ ] **Rework the Study page UI** (her note 2026-12-19: "a little all over the place"). Review,
   Practice tiles, Build your own, This week, Conjugation and Patterns are stacked in two uneven
   columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
   does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
   builder tucked behind one button. Later, not now.
 - [ ] **Review/practice: a keyboard button that seems to do nothing** (her note 2026-12-19). The
-  "⌨ Type" toggle at the top of review and practice: it only changes Recall, Fill-in, Conjugation
-  and pattern-produce cards, so on any other card nothing happens, and its label is hard to read on
-  the glass. Show it only when the card can be typed, make the label readable, and say what it does.
-- [ ] **Pattern cards give the pattern away** (her note 2026-12-19). pattern-recognize shows the
+  "⌨ Type" toggle at the top of review and practice. Her fix: **typed answers always on** (every
+  card that can take one: Recall, Fill-in, Conjugation, Mistake, pattern-produce), the review
+  button removed, and at most a Settings toggle to turn typing off.
+- [x] **Pattern cards give the pattern away** (her note 2026-12-19; fixed: no name or highlight on
+  the front, the pattern is in the hidden hint on pattern-produce). pattern-recognize shows the
   pattern's name as a tag and highlights it in the sentence before she answers; pattern-produce
   says "with lo + adjective + que" up front. Hide the name and the highlight until the answer
   (keep them on the back), and on pattern-produce move the pattern into the hidden hint.

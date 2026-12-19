@@ -14,6 +14,7 @@ import { addSheet } from './add.js';
 import { editCard, KIND_NAME, cardWhen } from './cards.js';
 import { wordMistakes } from './mistakes.js';
 import { verbSection } from './conjugation.js';
+import { patternSheet } from './patterns.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
@@ -425,7 +426,7 @@ function wordPane(app, l, w) {
       const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
       return h('div', { class: 'ctx' },
         c.sentence ? h('i', null, '“', marked(c.sentence, c.span), '”') : h('span', null, c.text),
-        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted, with the cards made from it.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
+        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', !l.signed && c.sentence ? [' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => patternSheet(app, l, null, { sentence: c.sentence }) }, 'practise as a pattern')] : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted, with the cards made from it.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
     }));
 
   return h('section', { class: 'card pad stack word-pane' },
