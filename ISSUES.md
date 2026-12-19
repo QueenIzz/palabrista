@@ -549,6 +549,14 @@ is step 3, the frequency-list source.
   (reading view) or in the transcript's header row (videos), and keep it visible while she reads
   (it scrolls with the header on a video's sticky column). Mocked in board 2 for the reading view;
   mock the video page too before building.
+- [ ] **(Isabel, 2026-12-19, canvas comment) Say what Quick capture is for, the first time it's useful.**
+  Decided with her: Quick capture leaves the reading view (a tap on a word does its job there) and
+  stays on items with nothing to tap: a show on the TV or Netflix, a podcast, a book on paper, a
+  video with no transcript. The first time she opens one of those, a small one-time note sits by
+  the button: "Heard a word? Type it here and keep going: it waits in your Inbox, with this
+  episode and the time, to sort later." Dismissed with "Got it" (remembered per device and synced
+  as a setting), and reachable again from the ? tips. **Mock first** (phone and desktop, on a show
+  item), then build. Pairs with the + menu rework's rename ("Save a word you heard").
 - [ ] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
   - **Before building: mock it fully and accurately** (phone sheet and desktop dropdown) on the main
     canvas, and wait for her OK.
