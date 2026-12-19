@@ -1,7 +1,8 @@
 // Turning a pasted transcript or subtitle file into segments: [{ t, end, text }].
 // `t` / `end` are seconds (null when the text has no times, like an article or a book page).
 // Formats: SubRip (.srt), WebVTT (.vtt), YouTube's "Show transcript" panel copied as text
-// (either "0:14\nline" or "0:14 line"), and plain text (split into sentences).
+// (either "0:14\nline" or "0:14 line"), and plain text (split into sentences, the first of
+// each paragraph marked `p: true`).
 
 import { sentences } from './text.js';
 
@@ -85,7 +86,8 @@ function parseText(raw) {
   const out = [];
   for (const para of String(raw).replace(/\r/g, '').split(/\n\s*\n/)) {
     const flat = para.replace(/\s*\n\s*/g, ' ').trim();
-    for (const s of sentences(flat)) out.push({ t: null, end: null, text: s.text });
+    // `p: true` marks the first sentence of a paragraph, so a reading view can keep her paragraphs.
+    sentences(flat).forEach((s, k) => out.push(k ? { t: null, end: null, text: s.text } : { t: null, end: null, text: s.text, p: true }));
   }
   return out;
 }
@@ -98,4 +100,16 @@ export function parseTranscript(raw, format = detectFormat(raw)) {
         : format === 'youtube' ? parseYouTube(raw)
           : parseText(raw);
   return { format, segments };
+}
+
+/** Group a text's segments into paragraphs: arrays of segment indexes. Texts saved before
+ * paragraphs were kept have no `p` marks: those read in groups of four sentences. */
+export function paragraphs(segments, from = 0, to = segments.length) {
+  const marked = segments.some((s) => s.p);
+  const out = [];
+  for (let i = from; i < to; i++) {
+    if (!out.length || (marked ? segments[i].p : (i - from) % 4 === 0)) out.push([]);
+    out.at(-1).push(i);
+  }
+  return out;
 }

@@ -12,6 +12,7 @@ import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { youtubePlayer } from '../youtube.js';
 import { addSheet } from './add.js';
 import { discoverFor } from '../../data/discover.js';
+import { readerView } from './reader.js';
 
 export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
@@ -277,6 +278,9 @@ export function sourceView(app, { lang: id, source: sid }) {
   const l = q.lang(store, id);
   const src = store.get(`source:${sid}`);
   if (!src) return { el: screen({ back: { href: `#/l/${id}/library`, label: 'Library' }, body: h('div', { class: 'card pad' }, 'This item is not in your Library any more.') }) };
+  // A text with no video and no times (a story, an article, a book) gets the reading view.
+  const tr0 = store.get(`transcript:${sid}`);
+  if (!src.youtubeId && tr0?.segments?.length && tr0.segments.every((x) => x.t == null)) return readerView(app, l, src);
 
   let player = null;
   let follow = true;
@@ -448,6 +452,8 @@ export function sourceView(app, { lang: id, source: sid }) {
     }),
     update() {
       if (!store.has(`source:${sid}`)) return app.rerender();
+      const t = transcript();
+      if (!src.youtubeId && t?.segments?.length && t.segments.every((x) => x.t == null)) return app.rerender();
       drawTranscript();
       drawSaved();
     },
@@ -476,7 +482,7 @@ function addTranscriptCard(app, l, src) {
 }
 
 /** A capitalized word that doesn't start a sentence: a name (Puebla, María). Not counted as new. */
-function isName(word, text, start) {
+export function isName(word, text, start) {
   if (word[0] === word[0].toLocaleLowerCase()) return false;
   const before = text.slice(0, start).trimEnd();
   return before.length > 0 && !/[.!?…¿¡:"«“—-]$/.test(before);

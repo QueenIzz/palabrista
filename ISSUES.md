@@ -482,7 +482,12 @@ is step 3, the frequency-list source.
     - Both are vendored files with their licenses noted in data/README.md (or a vendor/README).
     - Tests: a small sample .epub and a text PDF (made by the test, not real books) give the right
       paragraphs and chapter/page splits.
-- [ ] **URGENT (Isabel, 2026-12-18, screenshot): a book or story has no proper reading view.** A
+- [x] **URGENT (Isabel, 2026-12-18, screenshot): a book or story has no proper reading view.**
+  - **Built 2026-12-19 (sw v66), as boards 2c and 2b C:** `src/app/views/reader.js`. Paragraphs are
+    kept for text pasted from now on (`p: true` on a paragraph's first sentence); texts pasted
+    before read in groups of four sentences until she replaces the text. Chapters show once EPUB
+    import fills `transcript.chapters` ([{ title, start }]). Checked headless at 390, 1000 and
+    1440, Focus view included. A
   pasted text gets the video layout: a left column that only holds Quick capture / Log time /
   Start timer (mostly empty space), and the text squeezed into a scrolling box on the right,
   headed "Transcript".

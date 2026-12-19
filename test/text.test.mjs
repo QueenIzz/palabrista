@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize, fold, sentences, sentenceAround, neighbors } from '../src/model/text.js';
-import { parseTranscript, detectFormat, parseTime, formatTime } from '../src/model/transcript.js';
+import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs } from '../src/model/transcript.js';
 import { makeLemmatizer, wordKey, guessSpanish } from '../src/model/lemma.js';
 
 test('tokenize keeps accents, ñ and inner hyphens, drops ¿¡ and digits', () => {
@@ -71,6 +71,18 @@ test('plain text becomes sentences with no times', () => {
   assert.equal(format, 'text');
   assert.deepEqual(segments.map((s) => s.text), ['Era una noche fría.', 'Tita lloraba.', 'La cocina olía a canela.']);
   assert.equal(segments[0].t, null);
+});
+
+test('plain text keeps its paragraphs, and every sentence stays its own segment', () => {
+  const { segments } = parseTranscript('Era una noche fría. Tita lloraba.\n\nLa cocina olía a canela.\nY a chocolate.\n\n\nFin.');
+  assert.deepEqual(segments.map((s) => s.text), ['Era una noche fría.', 'Tita lloraba.', 'La cocina olía a canela. Y a chocolate.'.split(' Y')[0], 'Y a chocolate.', 'Fin.']);
+  assert.deepEqual(paragraphs(segments), [[0, 1], [2, 3], [4]]);
+  assert.deepEqual(paragraphs(segments, 2, 4), [[2, 3]]);
+});
+
+test('texts saved before paragraphs read in groups of four sentences', () => {
+  const segs = Array.from({ length: 6 }, (_, i) => ({ t: null, end: null, text: `Frase ${i}.` }));
+  assert.deepEqual(paragraphs(segs), [[0, 1, 2, 3], [4, 5]]);
 });
 
 test('Spanish forms find her words, and only her words', () => {

@@ -1349,3 +1349,109 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .cw-done h2 { margin: 0; font-family: var(--title); font-size: 34px; }
 .cw-done p { margin: 0 0 6px; max-width: 340px; }
 .cw-plate { transition: transform .2s, opacity .2s; }
+
+/* ── The reading view (board 2c) and its Focus view (board 2b, C) ─────────────────────────── */
+.reader .rgrid { display: block; }
+.reader .rleft, .reader .rright { display: none; }
+.rphone { margin-bottom: 14px; }
+.rptitle { margin: 2px 0 6px; font-family: 'Onest', sans-serif; font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+.rchip { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(255, 255, 255, .65); font: 500 15px 'Onest', sans-serif; color: var(--ink); cursor: pointer; }
+.rchip.on { background: #fff; font-weight: 700; }
+.rchip select { appearance: none; -webkit-appearance: none; border: none; background: transparent; font: inherit; color: inherit; padding: 0; max-width: 60vw; }
+.rpage { padding: 20px 20px 12px; }
+.rpage .rtop, .rpage .rtitle { display: none; }
+.rtop { display: flex; align-items: center; gap: 8px; }
+.reyebrow { font: 700 13px 'Onest', sans-serif; letter-spacing: .06em; color: var(--muted); }
+.rtitle { margin: 14px 0 0; font-size: 32px; line-height: 1.15; letter-spacing: -.03em; }
+.rhead { padding-bottom: 12px; border-bottom: 1px solid #EEF1EF; }
+.rkey { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; line-height: 18px; color: #44555D; }
+.rkey .tok { padding: 0 3px; line-height: 18px; font-size: inherit; pointer-events: none; text-underline-offset: 3px; }
+.rkey .tok.s0, .rkey .tok.s2 { padding: 0; }
+.rtext { display: flex; flex-direction: column; gap: 16px; padding-top: 14px; font-size: 18px; line-height: 1.75; overflow-wrap: break-word; }
+.rgrid[data-size="0"] .rtext { font-size: 17px; }
+.rgrid[data-size="2"] .rtext { font-size: 20px; }
+.rtext p { margin: 0; }
+.rtext .tok { font: inherit; line-height: inherit; padding: 0 1px; cursor: pointer; }
+.rtext .tok.s0 { font-weight: 650; }
+.rs { border-radius: 6px; }
+.rw { white-space: nowrap; }
+.rs.flash { animation: rflash 1.6s ease-out; }
+@keyframes rflash { 0%, 30% { background: var(--rose-soft); } 100% { background: transparent; } }
+.rleft-off { display: flex; align-items: center; gap: 10px; font: 600 13px 'Onest', sans-serif; color: #2F6F7E; scroll-margin-top: 90px; }
+.rleft-off::before, .rleft-off::after { content: ""; flex: 1; height: 1px; background: #BFE3EB; }
+.rfoot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.rfoot b { color: var(--ink); }
+.rfoot .rpct { color: #2F6F7E; }
+.rfoot2 { display: flex; justify-content: flex-end; padding-top: 6px; }
+.rfoot2 .btn-link { color: var(--muted); font-weight: 650; }
+.btn-small.rose { background: var(--rose); border-color: transparent; color: var(--rose-ink); font-weight: 700; }
+.btn-small.rstart { background: var(--sky3); border-color: transparent; font-weight: 700; }
+.rdcard { padding: 18px 20px; }
+.rdcard h3, .rright h3 { margin: 0; font-family: 'Onest', sans-serif; font-size: 17px; letter-spacing: -.01em; }
+.rprog { height: 6px; border-radius: 3px; background: #EEF1EF; overflow: hidden; }
+.rprog i { display: block; height: 100%; background: var(--sky1); }
+.rchs { display: flex; flex-direction: column; gap: 2px; max-height: 330px; overflow-y: auto; }
+.rch { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: none; border-radius: 14px; background: transparent; font-size: 15px; text-align: left; color: var(--ink); cursor: pointer; }
+.rch:hover { background: var(--soft); }
+.rch.on { background: var(--sky3); font-weight: 700; }
+.rch small { margin-left: auto; flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
+.rsaved { display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; }
+.rsv { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: none; border-radius: 14px; background: var(--soft); text-align: left; color: var(--ink); cursor: pointer; }
+.rsv b { font-family: 'Onest', sans-serif; font-size: 15px; }
+.rlearn { display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow-y: auto; }
+.rlw { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: none; border-radius: 14px; background: #fff; text-align: left; color: var(--ink); cursor: pointer; min-width: 0; }
+.rlw b { font-family: 'Onest', sans-serif; font-size: 15px; white-space: nowrap; }
+.rstage { flex: none; margin-left: auto; padding: 3px 9px; border-radius: 999px; background: var(--sky3); color: #2F6F7E; font-size: 12px; font-weight: 700; }
+.rnw { border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
+.rnew { line-height: 1.6; }
+.sheet .rdcard { padding: 0; box-shadow: none; background: transparent; }
+.rsky, .rhair, .rbar { display: none; }
+
+@media (min-width: 900px) {
+  .rphone { display: none; }
+  .reader .rgrid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .reader .rleft { display: flex; flex-direction: column; gap: 16px; align-items: stretch; position: sticky; top: 20px; }
+  .reader .rright { display: grid; grid-column: 2; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-items: start; }
+  .rpage { padding: 44px 56px 20px; }
+  .rpage .rtop { display: flex; }
+  .rpage .rtitle { display: block; }
+  .rhead { margin-top: 12px; padding-bottom: 16px; }
+  .rkey { font-size: 13px; line-height: 20px; gap: 6px 16px; }
+  .rkey .tok { line-height: 20px; }
+  .rtext { gap: 22px; padding-top: 18px; font-size: 20px; line-height: 1.8; }
+  .rgrid[data-size="0"] .rtext { font-size: 18px; }
+  .rgrid[data-size="2"] .rtext { font-size: 22px; }
+}
+@media (min-width: 1100px) {
+  .reader .rgrid { grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 20px; }
+  .reader .rright { display: flex; flex-direction: column; gap: 16px; align-items: stretch; grid-column: 3; position: sticky; top: 20px; }
+}
+
+/* Focus view: only the text, big, on a light sky. */
+.rfocus .apphead, .rfocus .navbar, .rfocus .cloud, .rfocus .rleft, .rfocus .rright, .rfocus .rphone, .rfocus .rpage .rtop, .rfocus .rfoot2 { display: none !important; }
+.rfocus.screen.has-nav { padding-bottom: 120px; }
+.rfocus .rsky { display: block; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, #A9D6E1 0, #DCEFF4 170px, #F5FAFB 400px); }
+.rfocus main.col { position: relative; z-index: 1; }
+.rfocus .rgrid { display: block !important; }
+.rfocus .rpage { display: block; max-width: 720px; margin: 0 auto; padding: 10px 0 40px; background: transparent; border: none; box-shadow: none; }
+.rfocus .rpage .rtitle { display: block; margin-top: 18px; font-size: 34px; line-height: 1.05; }
+.rfocus .rhead { margin-top: 14px; border-bottom-color: rgba(36, 50, 58, .08); }
+.rfocus .rtext { font-size: 19px; gap: 18px; }
+.rfocus .rgrid[data-size="0"] .rtext { font-size: 18px; }
+.rfocus .rgrid[data-size="2"] .rtext { font-size: 21px; }
+.rfocus .rtext p { transition: opacity .3s; }
+.rfocus .rtext p.dim { opacity: .42; }
+.rfocus .tok.s1 { background: #D2EBF1; }
+.rfocus .tok.s2 { text-decoration-color: #4FA3B5; }
+.rfocus .tok.s0 { text-decoration-color: var(--ink); }
+.rfocus .rhair { display: block; position: fixed; z-index: 7; top: 0; left: 0; height: 3px; background: var(--rose); transition: width .3s; }
+.rfocus .rbar { display: flex; position: fixed; z-index: 7; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); gap: 8px; padding: 8px; border-radius: 18px; transition: opacity .25s, transform .25s; }
+.rfocus .rbar .btn-small { background: #fff; border-color: transparent; height: 40px; }
+.rfocus .rbar.hide { opacity: 0; transform: translate(-50%, 20px); pointer-events: none; }
+@media (min-width: 900px) {
+  .rfocus .rpage { padding-top: 30px; }
+  .rfocus .rpage .rtitle { font-size: 52px; }
+  .rfocus .rtext { font-size: 22px; gap: 24px; line-height: 1.75; }
+  .rfocus .rgrid[data-size="0"] .rtext { font-size: 20px; }
+  .rfocus .rgrid[data-size="2"] .rtext { font-size: 25px; }
+}
