@@ -321,12 +321,10 @@ export function sourceView(app, { lang: id, source: sid }) {
       const toks = tokenize(seg.text);
       const out = [];
       let pos = 0;
-      const fresh = new Set();
       for (const [k, t] of toks.entries()) {
         if (t.start > pos) out.push(seg.text.slice(pos, t.start));
         const name = k > 0 && isName(t.text, seg.text, t.start);
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
-        if (st === 0) fresh.add(lem(t.text));
         const isPicked = picked && picked.seg === i && t.start >= picked.start && t.end <= picked.end;
         // A star on words she's studying (Seen to Recall): a tap adds this line to where she met it.
         const star = !name && st >= 1 && st <= 3;
@@ -336,7 +334,7 @@ export function sourceView(app, { lang: id, source: sid }) {
       if (pos < seg.text.length) out.push(seg.text.slice(pos));
       return h('div', { class: `line${i === nowIdx ? ' now' : ''}`, 'data-i': i },
         seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => player?.seek(seg.t) }, formatTime(seg.t)) : null,
-        h('div', { class: 'line-x' }, out, fresh.size === 1 && h('span', { class: 'pill dark', style: { marginLeft: '6px' }, title: 'Exactly one new word: the easiest kind of line to learn from' }, '1 new')));
+        h('div', { class: 'line-x' }, out));
     });
     const newCount = newLemmas(tr, lem, stageOfTok).length;
     transcriptBox.replaceChildren(h('section', { class: 'transcript' },

@@ -516,8 +516,9 @@ is step 3, the frequency-list source.
       4×12), underline offset 3 px in the key; then 16 px (12 phone) and a 1 px #EEF1EF rule; then
       18 px (14 phone) to the first paragraph. The key and meta must not inherit the story's 1.75
       line height.
-    - No Quick capture in the reading view's bar (Timer, Log time, Edit). The margin dot for
-      one-new-word paragraphs is still undecided (her "not sure"; my pick was to drop it).
+    - No Quick capture in the reading view's bar (Timer, Log time, Edit). No mark for a line or
+      paragraph with one new word, anywhere (her call: "easy to see if it's the only new word").
+      The "1 new" pill on video transcripts was removed 2026-12-19 (sw v63).
     - Check in a real browser at 390, 1000 and 1440 px before deploying.
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
   - **Mocked 2026-12-18:** board "3 · Save this word, clearer" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
