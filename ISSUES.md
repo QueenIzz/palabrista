@@ -457,8 +457,8 @@ is step 3, the frequency-list source.
     text PDFs (pdf.js 6.5 legacy in `vendor/pdfjs`, loaded only for a PDF; 10-page chapters via
     `model/pdftext.js`). The whole book is added; she picks the chapter to start with and checks its
     text. New type: Story. Tests: `test/books.test.mjs` (made-up EPUB and PDF text). Still to do:
-    the + menu row and the empty Library's "Add a story" link (they can open `?mode=text`). She
-  wanted to paste a story and couldn't see how.
+    the + menu row and the empty Library's "Add a story" link (they can open `?mode=text`).
+  - She wanted to paste a story and couldn't see how.
   - **Mocked 2026-12-18:** board "1 · Add to library: paste a story" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
     on the main canvas "Palabrista desktop layouts" (slug 737fa502-0c5b-436c-acb7-c4b098999ea8),
