@@ -684,6 +684,44 @@ is step 3, the frequency-list source.
   Why: a video without a transcript can't be read along or tapped, and getting one is the
   hardest step today.
 
+### Left over from the Library build (2026-12-19)
+Boards 1–4 are live (sw v66–v71). What's still open from them, smallest first:
+- [ ] **Inbox and Quick capture still use the old "Make:" toggles.** Give them the save sheet's
+  "How to practise it" rows (grey ticks, one line each, Listening explains why it's off) and its
+  Learn it wording. No card counts in the wording until the cards poll is answered.
+- [ ] **Empty Library: the second way in.** Board 1 draws "Add a story · find something new" under
+  "+ Add your first one". Link it to `#/l/<lang>/library/new?mode=text` (the Add screen already
+  reads `?mode=`).
+- [ ] **Phone Add screen: the sticky "Add it" covers the last field** (What is it / More details)
+  until she scrolls. Check that the page has enough bottom padding, as on other screens with a
+  foot button.
+- [ ] **Merged "A word or phrase" form (board 4's note). Mock first.** Quick capture and Add a word
+  become one short form: the word, its meaning if she knows it, and where she met it (filled in
+  from what she's watching). With a meaning it starts practice; without one it waits in the Inbox.
+  Today "A word or phrase" opens the old Add a word page (`newWordView`, words.js: coordinate with
+  the other session before editing).
+- [ ] **Where Quick capture lives now.** It left the + menu (board 4), so today it's only on a
+  show's own page. Check it's easy to reach for a show that isn't in her Library yet (the Inbox's
+  top, or the merged form above), and pair it with the one-time "what Quick capture is for" note.
+- [ ] **The word-colour key on video pages.** Mock it (it's at the top of the reading view
+  already), then build. See the item above.
+- [ ] **Books, follow-ups:**
+  - PDF chapters are 10-page groups. Use the PDF's own outline (bookmarks, `getOutline()` in
+    pdf.js) when it has one.
+  - PDF page numbers don't reach `capture.page` yet: keep each segment's page so a word saved
+    from page 112 says so, and book progress can follow.
+  - A whole novel is one `transcript:` record, synced as one row. Try it on a long book (300k+
+    words) and check the size, how long sync takes, and how the reading view handles it. Store
+    chapters as separate records if it's slow.
+  - EPUB images, footnotes and tables are dropped or flattened. Fine for now; note it if a book
+    reads oddly.
+  - Scanned PDFs say "no text" and point to the photo-to-text step (MEDIA-PLAN step 8).
+- [ ] **POLL ISABEL: "your AI assistant" wording in copy-and-paste flows.** It's still in diario
+  corrections, Import, Talk it through, Goals' Find my level, help, and "Ask your AI assistant for
+  N meanings" in Library. Those are instructions (paste this into your assistant), not a source
+  label, so they may be fine. Ask whether to keep them, shorten them, or drop them where the
+  connector does the job.
+
 ## Diario
 - [x] (Isabel) There isn't a new prompt for the diario each day. Fixed with the Diario redesign.
   Why (suspected, to check): the prompt is picked by days since 1970 in UTC, so it changes at
