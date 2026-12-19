@@ -542,6 +542,18 @@ is step 3, the frequency-list source.
       Inbox and quick capture (check `Make:` near line ~642), so change them together.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
+- [ ] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
+  - **Before building: mock it fully and accurately** (phone sheet and desktop dropdown) on the main
+    canvas, and wait for her OK.
+  - Why (`src/app/views/add.js` `addOptions`): eight lines in one flat list that mix three kinds
+    of thing: something to learn from (watch/read/listen, now also a story), a word (quick capture,
+    a word or phrase, import a list), and her own record (diario, a mistake, time away). The order
+    doesn't follow how often each is used, and the second lines switch between examples
+    ("YouTube, podcast, book…") and instructions ("Type it in with its meaning").
+  - Idea: three small groups with headings: To learn from (a link, text, a file) · Words (quick
+    capture, a word or phrase, import) · Your practice (diario, a mistake, time away). Most-used
+    first in each, one consistent kind of second line, and Library's own + skips straight to
+    "To learn from".
 - [ ] (Isabel, canvas comment) In a transcript, words she's studying (Seen to Recall, not yet Use)
   should stand out differently from new words, e.g. a star. The point is recognizing words in the
   wild: a tap opens a small preview card (word, stage, the line, "do you remember what it means?"
