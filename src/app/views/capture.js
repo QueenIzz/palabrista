@@ -9,7 +9,7 @@ import { formatTime, parseTime } from '../../model/transcript.js';
 import { parseMediaUrl, sourceIdForUrl, typeForLink } from '../../model/media.js';
 import { youtubePlayer } from '../youtube.js';
 import { recorderWidget } from '../recorder.js';
-import { lastMake, rememberMake } from './library.js';
+import { lastMake, rememberMake, practiseRows, WAYS } from './library.js';
 
 function sourcePicker(store, id, selected, filterFn = () => true) {
   const sel = h('select', { class: 'inp' },
@@ -148,7 +148,7 @@ export function signView(app, { lang: id }, query) {
     const c = captureFromClip({ id: newId(), lang: id, sourceId, start, end, gloss: gloss.value.trim(), meaning: meaning.value.trim(), note: note.value.trim(), url: m?.url || pre?.url || null, recording, now: Date.now() });
     rememberMake(true, make);
     const made = q.saveCapture(store, c, ['sign-recognize', 'sign-produce'].filter((k) => make[k]));
-    toast(['Saved ', h('b', null, c.text), made.length ? ` with ${made.length} card${made.length > 1 ? 's' : ''}.` : '.']);
+    toast(['Saved ', h('b', null, c.text), made.length ? ' to practise.' : ' with your signs.']);
     gloss.value = meaning.value = note.value = tin.value = tout.value = '';
     recording = null;
     gloss.focus();
@@ -167,7 +167,7 @@ export function signView(app, { lang: id }, query) {
           h('span', { class: 'tiny muted' }, 'Play to the sign, tap Mark in at its start and Mark out at its end. For Instagram, type the time you see.')),
         h('section', { class: 'card pad stack' }, field('Gloss', gloss), field('Meaning', meaning), field('Notes', note),
           h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'You, signing it (stays on this device)'), rec),
-          h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles([['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']], make))),
+          practiseRows([WAYS['sign-recognize'], WAYS['sign-produce']], make)),
       ],
       foot: roseButton('Save the sign', { onclick: save }),
     }),

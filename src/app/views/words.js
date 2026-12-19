@@ -499,7 +499,7 @@ function claudeCard(l, w, save) {
   if (!ex.length && !w.grammar && !w.image) return null;
   const pic = w.image;
   return h('section', { class: 'card pad stack' },
-    h('div', { class: 'row between' }, h('h2', null, 'Examples'), h('span', { class: 'tiny muted' }, 'by your AI assistant')),
+    h('h2', null, 'Examples'),
     ex.map((e) => h('div', { class: 'ctx' },
       h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, marked(e.sentence, e.span)), speakButton(e.sentence, l, 'Hear the sentence')),
       e.en && h('span', { class: 'small muted' }, e.en))),

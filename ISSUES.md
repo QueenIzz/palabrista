@@ -675,7 +675,7 @@ is step 3, the frequency-list source.
   tapping one opens the full save sheet.
   Partly done (step 6): the star, and "Add this line to …" in the save sheet. Still to do: the
   small preview card with the meaning hidden, and the light review.
-- [ ] (Isabel) Recommend a YouTube transcript browser extension (Chrome/Brave) for getting
+- [x] (Done: the "YouTube Transcript" tip is on the Library.) (Isabel) Recommend a YouTube transcript browser extension (Chrome/Brave) for getting
   transcripts, since copying YouTube's own "Show transcript" panel is fiddly. Point to it where
   she adds a transcript (the paste box on a video's page), in the ? tips, and in Settings →
   Save words from anywhere. Pick one that is free, copies plain text or .srt with timestamps,
@@ -686,7 +686,7 @@ is step 3, the frequency-list source.
 
 ### Left over from the Library build (2026-12-19)
 Boards 1–4 are live (sw v66–v71). What's still open from them, smallest first:
-- [ ] **Inbox and Quick capture still use the old "Make:" toggles.** Give them the save sheet's
+- [x] **Inbox and Quick capture still use the old "Make:" toggles.** (Done, sw v74: Inbox and Save a sign use the save sheet's rows (`practiseRows` in library.js), "Learn it" / "Learn all N", no card counts in the toasts. Quick capture itself has no row: it only fills the Inbox. Import still has its old row.) Give them the save sheet's
   "How to practise it" rows (grey ticks, one line each, Listening explains why it's off) and its
   Learn it wording. No card counts in the wording until the cards poll is answered.
 - [x] **Empty Library: the second way in.** (Done, sw v72: "Add a story · find something new".) Board 1 draws "Add a story · find something new" under

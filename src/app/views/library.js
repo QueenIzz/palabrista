@@ -38,6 +38,23 @@ const MAKE_KEY = 'palabrista.make';
 export const lastMake = (signed) => ({ ...(signed ? { 'sign-recognize': true } : { cloze: true, listen: false, recognize: false, produce: false }), ...JSON.parse(localStorage.getItem(MAKE_KEY + (signed ? '.sign' : '')) || '{}') });
 export const rememberMake = (signed, m) => localStorage.setItem(MAKE_KEY + (signed ? '.sign' : ''), JSON.stringify(m));
 
+/** The ways to practise a word, as [kind, name, what it is, off?]. `sentence`: there's a line to blank out. */
+export const WAYS = {
+  cloze: ['cloze', 'Fill-in', 'The sentence with this word blanked out'],
+  recognize: ['recognize', 'Word → meaning', 'See the word, say what it means'],
+  produce: ['produce', 'Meaning → word', 'See the meaning, say the word'],
+  'sign-recognize': ['sign-recognize', 'Sign → meaning', 'See the sign, say what it means'],
+  'sign-produce': ['sign-produce', 'Meaning → sign', 'See the meaning, make the sign'],
+};
+/** "How to practise it": one ticked row per way (the save sheet's look). `make` is { kind: bool }. */
+export function practiseRows(kinds, make, onChange, label = 'How to practise it') {
+  return h('div', { class: 'stack s' },
+    h('span', { class: 'field-l' }, label),
+    kinds.map(([k, name, sub, off]) => h('label', { class: `sv-way${off ? ' off' : ''}` },
+      h('input', { type: 'checkbox', class: 'tick', checked: (make[k] && !off) || null, disabled: off || null, onchange: (e) => { make[k] = e.target.checked; onChange?.(); } }),
+      h('span', { class: 'stack', style: { gap: '0' } }, h('b', null, name), h('span', { class: 'tiny muted' }, sub)))));
+}
+
 /* ── Library list ─────────────────────────────────────────────────────────────────────────── */
 
 const STATUS = { using: 'Now', want: 'Want', done: 'Finished' };
@@ -644,8 +661,8 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   if (!hasTime) make.listen = false;
   const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'look it up ↗');
   const kinds = l.signed
-    ? [['sign-recognize', 'Sign → meaning', 'See the sign, say what it means'], ['sign-produce', 'Meaning → sign', 'See the meaning, make the sign']]
-    : [['cloze', 'Fill-in', 'The sentence with this word blanked out'], ['recognize', 'Word → meaning', 'See the word, say what it means'], ['produce', 'Meaning → word', 'See the meaning, say the word'], ['listen', 'Listening', hasTime ? 'Hear the line, catch the word' : 'Needs a video or audio with times', !hasTime]];
+    ? [WAYS['sign-recognize'], WAYS['sign-produce']]
+    : [WAYS.cloze, WAYS.recognize, WAYS.produce, ['listen', 'Listening', hasTime ? 'Hear the line, catch the word' : 'Needs a video or audio with times', !hasTime]];
   const chosen = () => kinds.filter(([k, , , off]) => make[k] && !off).map(([k]) => k);
 
   const head = h('div', { class: 'sheet-head' });
@@ -677,11 +694,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
           hasTime && replay && h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · ▶ replay this line`)),
       !phrase && toks.length > 1 && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { phrase = true; draw(); } }, 'Save a phrase instead'),
       h('label', { class: 'field' }, h('span', { class: 'field-l row between' }, 'What it means (optional)', lookup), meaning),
-      open && h('div', { class: 'stack s' },
-        h('span', { class: 'field-l' }, 'How to practise it'),
-        kinds.map(([k, label, sub, off]) => h('label', { class: `sv-way${off ? ' off' : ''}` },
-          h('input', { type: 'checkbox', class: 'tick', checked: (make[k] && !off) || null, disabled: off || null, onchange: (e) => { make[k] = e.target.checked; draw(); } }),
-          h('span', { class: 'stack', style: { gap: '0' } }, h('b', null, label), h('span', { class: 'tiny muted' }, sub))))),
+      open && practiseRows(kinds, make, draw),
       known && !lineSaved && h('button', { class: 'sv-ans glass', onclick: keepLine }, h('b', null, `Add this line to “${known.lemma}”`), h('span', { class: 'sv-sub' }, 'you’re already learning it · nothing new to practise')),
       h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), learnSub),
       h('button', { class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · no cards')));
@@ -740,8 +753,9 @@ export function inboxView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
   const items = q.inbox(store, id);
-  const kinds = l.signed ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']] : [['cloze', 'Fill-in'], ['recognize', 'Word → meaning'], ['produce', 'Meaning → word']];
+  const kinds = l.signed ? [WAYS['sign-recognize'], WAYS['sign-produce']] : [WAYS.cloze, WAYS.recognize, WAYS.produce];
   const make = lastMake(l.signed);
+  const chosen = () => kinds.filter(([k]) => make[k]).map(([k]) => k);
 
   const row = (c) => {
     const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
@@ -757,13 +771,12 @@ export function inboxView(app, { lang: id }) {
       c.note && h('div', { class: 'small muted' }, c.note),
       h('div', { class: 'grid2', style: { gap: '8px' } }, lemma, meaning),
       h('div', { class: 'row wrap', style: { gap: '6px' } },
-        smallButton('Make cards', {
+        smallButton('Learn it', {
           class: 'btn-small solid',
           onclick: () => {
             const cap = { ...store.get(`capture:${c.id}`), unsure: false };
-            const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
-            const made = q.saveCapture(store, { ...cap, inbox: false }, chosen);
-            toast(made.length ? `${plural(made.length, 'card')} made for ${cap.lemma}.` : `Filed ${cap.lemma}.`);
+            const made = q.saveCapture(store, { ...cap, inbox: false }, chosen());
+            toast(made.length ? ['Saved ', h('b', null, cap.lemma), ' to practise.'] : ['Filed ', h('b', null, cap.lemma), ' with your words, nothing to practise yet.']);
           },
         }),
         src && smallButton('Open source', { class: 'btn-small plain', href: `#/l/${id}/source/${src.id}` }),
@@ -777,7 +790,7 @@ export function inboxView(app, { lang: id }) {
       right: !l.signed && smallButton('+ Quick capture', { href: `#/l/${id}/quick` }),
       body: items.length ? [
         h('div', { class: 'card pad-s stack s' },
-          h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make, () => rememberMake(l.signed, make))),
+          practiseRows(kinds, make, () => rememberMake(l.signed, make), 'How to practise them'),
           needMeaning.length > 0 && h('div', { class: 'row wrap' },
             smallButton(`Ask your AI assistant for ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) }))),
         h('div', { class: 'stack' }, items.map(row)),
@@ -786,12 +799,11 @@ export function inboxView(app, { lang: id }) {
         app.cloud?.user?.()
           ? h('span', { class: 'small' }, 'Sent something from the browser and it isn’t here? ', h('button', { class: 'btn-link small', onclick: () => app.cloud.syncNow().then(() => app.rerender()) }, 'Check now'), '.')
           : h('span', { class: 'small' }, 'Words from the browser and your phone wait in your account until you sign in here: ', h('a', { href: '#/settings' }, 'Settings → Sign in'), '.')),
-      foot: items.length > 0 && roseButton(`Make cards for all ${items.length}`, {
+      foot: items.length > 0 && roseButton(`Learn all ${items.length}`, {
         onclick: () => {
-          const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
-          let n = 0;
-          for (const c of q.inbox(store, id)) n += q.saveCapture(store, { ...c, inbox: false, unsure: false }, chosen).length;
-          toast(`${plural(n, 'card')} made.`);
+          const all = q.inbox(store, id);
+          for (const c of all) q.saveCapture(store, { ...c, inbox: false, unsure: false }, chosen());
+          toast(chosen().length ? `Saved ${plural(all.length, 'word')} to practise.` : `Filed ${plural(all.length, 'word')} with your words.`);
         },
       }),
     }),
