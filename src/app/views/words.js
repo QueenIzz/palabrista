@@ -429,6 +429,13 @@ function wordPane(app, l, w) {
         h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page ? ` · ${c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', !l.signed && c.sentence ? [' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => patternSheet(app, l, null, { sentence: c.sentence }) }, 'practise as a pattern')] : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted, with the cards made from it.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
     }));
 
+  // Verb table, examples, mistakes: when a word has none, its other half takes the full width.
+  const left = [
+    verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean), { compact: true }),
+    claudeCard(l, w, save),
+    !l.signed && store.list('mistake:').some((m) => m.lang === id && m.lemma === lemma) && wordMistakes(app, l, lemma),
+  ].filter(Boolean);
+
   return h('section', { class: 'card pad stack word-pane' },
     h('div', { class: 'wp-head' },
       h('div', { class: 'stack', style: { gap: '2px', minWidth: 0 } },
@@ -441,11 +448,8 @@ function wordPane(app, l, w) {
     known
       ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
       : [tiles, startRow(app, l, w), nextStep(app, l, w)],
-    h('div', { class: 'wp-cols' },
-      h('div', { class: 'stack' },
-        verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean), { compact: true }),
-        claudeCard(l, w, save),
-        !l.signed && store.list('mistake:').some((m) => m.lang === id && m.lemma === lemma) && wordMistakes(app, l, lemma)),
+    h('div', { class: `wp-cols${left.length ? '' : ' one'}` },
+      left.length > 0 && h('div', { class: 'stack' }, left),
       h('div', { class: 'stack' },
         met,
         h('div', { class: 'stack s' }, h('h2', null, `Cards · ${w.cards.length}`),

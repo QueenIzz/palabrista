@@ -46,9 +46,10 @@ button:disabled { cursor: default; opacity: .45; }
 
 /* frame */
 .screen { position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; }
-.screen.has-nav { padding-bottom: 110px; }
-.screen.has-foot { padding-bottom: 110px; }
-.screen.has-nav.has-foot { padding-bottom: 180px; }
+.screen.has-nav { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.screen.has-foot { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+/* the foot button can carry a second line (about 76px tall), sitting over the tab bar */
+.screen.has-nav.has-foot { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
 /* clouds: soft cumulus SVGs at fixed sizes, pinned to the bottom corners, behind everything */
 .cloud { position: fixed; pointer-events: none; z-index: 0; filter: blur(.5px) drop-shadow(0 6px 18px rgba(40, 110, 135, .16)); }
 .cloud svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -1143,7 +1144,7 @@ textarea.dtext { overflow: hidden; height: auto; }
 
 /* The word pane splits Forms and Cards into two columns only when it has the room (not at 900–1100 px). */
 .word-pane { container-type: inline-size; }
-@container (min-width: 640px) { .wp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@container (min-width: 640px) { .wp-cols:not(.one) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 
 /* Big words that shrink to fit (fitText in ui.js): they may never be wider than their box. */
 .fit { min-width: 0; max-width: 100%; flex: 0 1 auto; overflow-wrap: normal; }

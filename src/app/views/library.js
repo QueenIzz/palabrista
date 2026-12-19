@@ -163,7 +163,9 @@ export function libraryView(app, { lang: id }, query) {
       h('h2', null, 'Clear skies here'),
       h('p', { class: 'muted', style: { margin: 0 } }, 'Add what you watch, read and listen to. Paste a YouTube link to watch it with its transcript and save words as you go.'),
       h('a', { class: 'btn-white', href: `#/l/${id}/library/new` }, '+ Add your first one'),
-      h('button', { class: 'btn-link small', onclick: () => findSheet() }, 'or find something new'));
+      h('span', { class: 'small muted' },
+        h('a', { class: 'btn-link small', href: `#/l/${id}/library/new?mode=text` }, 'Add a story'), ' · ',
+        h('button', { class: 'btn-link small', onclick: () => findSheet() }, 'find something new')));
 
   const kicker = [h('b', null, `${going.length} in progress`), ` · ${plural(thisMonth, 'word')} ${wide ? 'saved from here ' : ''}this month`];
   if (wide) {

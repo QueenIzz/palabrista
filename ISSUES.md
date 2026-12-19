@@ -689,10 +689,10 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
 - [ ] **Inbox and Quick capture still use the old "Make:" toggles.** Give them the save sheet's
   "How to practise it" rows (grey ticks, one line each, Listening explains why it's off) and its
   Learn it wording. No card counts in the wording until the cards poll is answered.
-- [ ] **Empty Library: the second way in.** Board 1 draws "Add a story · find something new" under
+- [x] **Empty Library: the second way in.** (Done, sw v72: "Add a story · find something new".) Board 1 draws "Add a story · find something new" under
   "+ Add your first one". Link it to `#/l/<lang>/library/new?mode=text` (the Add screen already
   reads `?mode=`).
-- [ ] **Phone Add screen: the sticky "Add it" covers the last field** (What is it / More details)
+- [x] **Phone Add screen: the sticky "Add it" covers the last field** (Done, sw v72: the bottom padding adds the iPhone's home-bar inset, and leaves room for a two-line foot button.) (What is it / More details)
   until she scrolls. Check that the page has enough bottom padding, as on other screens with a
   foot button.
 - [ ] **Merged "A word or phrase" form (board 4's note). Mock first.** Quick capture and Add a word
@@ -895,9 +895,9 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   "All" status, so she can't see everything at once. The Continue card is mostly an empty rose
   box with just "18:40" (the "of 42:00" is dropped).
 - [x] **Long Library titles** wrap to three lines in Today's plan and in Quick study chips.
-- [ ] **Desktop word pane: an empty left column.** When a word has no verb table and no examples,
+- [x] **Desktop word pane: an empty left column.** (Done, sw v72: with no verb table, examples or mistakes, the rest takes the full width.) When a word has no verb table and no examples,
   the left half is blank and "Where you met it" and Cards sit squeezed on the right.
-- [ ] **Desktop Common words: the "Show" checkboxes at the bottom of "Jump to" are cut off** on a
+- [x] **Desktop Common words: the "Show" checkboxes at the bottom of "Jump to" are cut off** (Gone since the redesign: checked 2026-12-19 at 1280×900, nothing cut off.) on a
   900 px-tall window.
 - [x] **Diario's desktop layout starts at 1100 px** (everything else at 900). At 900–1099 px she
   gets the phone list, without the phone's tab bar. **[poll: answered]**
