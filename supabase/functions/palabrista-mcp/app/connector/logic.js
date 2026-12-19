@@ -28,7 +28,7 @@
 import { fold, tokenize } from '../model/text.js';
 import { newSchedule } from '../model/fsrs.js';
 import { newId } from '../data/keys.js';
-import { STARTERS, PATTERN_KINDS, makePattern, patternKey, findPattern } from '../model/patterns.js';
+import { STARTERS, PATTERN_KINDS, makePattern, patternKey, findPattern, matchFromName } from '../model/patterns.js';
 
 export class ToolError extends Error {}
 
@@ -87,7 +87,7 @@ Mistakes, from her diario or from a conversation:
 - Then tell her in a line how many you saved; they show in the app at its next sync.
 
 Patterns: a structure rather than one word ("lo + adjective + que", "acabar de + infinitive", "ojalá + subjunctive"). Each has two cards (pattern-recognize: a Spanish sentence → its meaning; pattern-produce: English → say it with the pattern) and climbs Seen → Recognize → Recall → Use, showing a different example sentence each review. The app finds a pattern in her diario by its match steps and moves it to Use.
-- list_patterns shows hers with their stage and cards, and the common starters she hasn't added. When a structure keeps tripping her up, or she asks to practise one, offer to add it: add_patterns with starter (one of the starters) or your own: name ("tan … como"), meaning ("as … as"), hint (one short line, shown only when she asks), 3-5 examples ({ text, en }, short, natural, everyday, each using the pattern), and match.
+- list_patterns shows hers with their stage and cards, and the common starters she hasn't added. When a structure keeps tripping her up, or she asks to practise one, offer to add it: add_patterns with starter (one of the starters) or your own: name ("tan … como"), meaning ("as … as"), hint (one short line, shown only when she asks), 3-5 examples ({ text, en }, short, natural, everyday, each using the pattern), and match (optional: left out, the app reads it from the name the way she writes one, e.g. "tan … como", "acabar de + infinitive", "ojalá + subjunctive").
 - match: the steps that find the pattern in her writing, so it reaches Use. Each step is a word ("que"), alternatives ("me|te|se"), any form of a word ("@acabar"), "*" (any one word), "~" (0-3 words), "+" (1-3 words), "INF" (infinitive), "GER" (gerund) or "SUBJ" (subjunctive). E.g. ["@acabar", "de", "INF"], ["ojalá", "~", "SUBJ"], ["tan", "*", "como"]. Keep it tight enough not to match ordinary sentences.
 - Gender: the app doesn't know her gender. When the English doesn't say who (I, you), give the other form in alts (text "¡Qué cansada estoy!", alts ["¡Qué cansado estoy!"]), so both count.
 - update_pattern changes a pattern's meaning, hint, examples or match, pauses or resumes its cards, or marks it used (mark_used: true) when she uses it correctly and unprompted in a conversation.
@@ -1270,7 +1270,8 @@ async function addPatterns(db, args) {
       if (!name) throw new ToolError('Each pattern needs a starter, or a name.');
       const examples = cleanPExamples(item.examples, name) || [];
       if (examples.length < 2) throw new ToolError(`"${name}": give at least 2 examples (3-5 is best).`);
-      const match = cleanMatch(item.match, name);
+      // No match given: the app's own rule from the name (tan … como → tan, a gap, como).
+      const match = cleanMatch(item.match, name) ?? matchFromName(name);
       if (checkable(match)) {
         const miss = examples.find((e) => !findPattern(match, e.text));
         if (miss) throw new ToolError(`"${name}": the match steps don't find the pattern in "${miss.text}".`);

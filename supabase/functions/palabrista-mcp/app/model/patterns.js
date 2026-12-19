@@ -19,6 +19,8 @@ import { tokenize, loose } from './text.js';
 import { conjugate, isVerb } from './conjugate.js';
 
 export const PATTERN_KINDS = ['pattern-recognize', 'pattern-produce'];
+/** Both pattern kinds, as a kind filter (practice, All cards). */
+export const PATTERN_Q = PATTERN_KINDS.join(',');
 export const patternKey = (lang, id) => `pattern:${lang}:${id}`;
 
 const CLITIC = /(?:me|te|se|lo|la|le|nos|los|las|les)+$/;
@@ -171,6 +173,37 @@ export const STARTERS = {
       examples: [ex('Habla como si fuera el jefe.', 'He talks as if he were the boss.'), ex('Me miró como si no me conociera.', 'She looked at me as if she didn’t know me.'), ex('Actúa como si nada hubiera pasado.', 'He acts as if nothing had happened.')] },
   ],
 };
+
+const SLOT = {
+  adjective: '*', adjetivo: '*', adverb: '*', adverbio: '*', noun: '*', sustantivo: '*', word: '*', palabra: '*', adj: '*', verb: '*', verbo: '*',
+  infinitive: 'INF', infinitivo: 'INF', inf: 'INF',
+  subjunctive: 'SUBJ', subjuntivo: 'SUBJ', subj: 'SUBJ',
+  gerund: 'GER', gerundio: 'GER',
+  something: '+', someone: '+', time: '+', algo: '+', alguien: '+', tiempo: '+', x: '+',
+};
+const GLUE = new Set(['+', 'and', 'or', 'then', '/']);
+
+/**
+ * The match steps from a pattern written the way she'd write it: "tan … como" → tan, a gap, como;
+ * "acabar de + infinitive" → any form of acabar, de, an infinitive; "lo + adjective + que".
+ * … (or ...) is a gap of a few words; grammar words are slots; a Spanish verb matches any of its
+ * forms. Words in brackets are left out. Returns null when nothing usable is left.
+ */
+export function matchFromName(name) {
+  const raw = String(name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\.\.\.|…/g, ' … ').replace(/[,;:!?¡¿.]/g, ' ').split(/\s+/).filter(Boolean);
+  const steps = [];
+  for (const w0 of raw) {
+    const w = w0.toLocaleLowerCase('es');
+    if (GLUE.has(w)) continue;
+    const step = w === '…' ? '+' : SLOT[w] ?? (/[|@]/.test(w) ? w : isVerb(w) ? `@${w}` : w);
+    if ((step === '+' || step === '~') && (!steps.length || ['+', '~'].includes(steps.at(-1)))) continue;
+    // A subjunctive often comes a word or two later (ojalá que llueva, para que me lo digas).
+    if (step === 'SUBJ' && steps.length && !['+', '~'].includes(steps.at(-1))) steps.push('~');
+    steps.push(step);
+  }
+  while (['+', '~'].includes(steps.at(-1))) steps.pop();
+  return steps.length && steps.some((x) => !['*', '+', '~', 'INF', 'SUBJ', 'GER'].includes(x)) ? steps : null;
+}
 
 /** The starters for a language (by its code), or []. */
 export const startersFor = (l) => (l && !l.signed && STARTERS[l.code]) || [];
