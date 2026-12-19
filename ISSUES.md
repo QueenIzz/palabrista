@@ -586,6 +586,28 @@ is step 3, the frequency-list source.
     - Tick boxes: the muted grey (#64747A) with a white tick, not black.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
+- [ ] **FIGURE IT OUT (Isabel, 2026-12-19): set a word's stage from the Library.** While reading or
+  watching, she wants to mark a word she meets as Seen, Recognize, Recall (and so on) right
+  there, not only "Learn it" or "I know it". Open questions to work out before mocking:
+  - Stages are computed from her reviews, never stored (`model/stages.js`). A word page already has
+    a `stageOverride` and "I already knew it": decide whether marking a stage sets that override,
+    or pre-fills review history so the stage follows from it (e.g. Recall = the cards start further
+    along in FSRS).
+  - Where it lives: the save sheet (a row of stage chips under the word, beside Learn it / I know
+    it), and/or a long-press on a word that's already tinted.
+  - What happens to her cards when she moves a word down or up, and how to undo.
+  - Mock it on the main canvas (phone and desktop) before building.
+- [ ] **FIGURE IT OUT (Isabel, 2026-12-19): names shouldn't show up as new words.** Today a capital
+  letter mid-sentence counts as a name (`isName` in library.js), but a name at the start of a
+  sentence ("Marta abrió…") still shows as new, and so do names the heuristic misses. Ideas to try:
+  - A word that appears capitalized mid-sentence anywhere in the same text is a name everywhere in
+    that text, sentence starts included.
+  - A capitalized word that isn't in the bundled Spanish frequency list or form table is likely a
+    name.
+  - "It's a name" in the save sheet, remembered per language (like her lemma fixes), so it never
+    shows as new again.
+  - Check false positives (sentence-start words, titles, all-caps headings) with tests before
+    shipping.
 - [ ] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.**
   It applies to the whole Library: the legend (new · seen · recognize · ★ learning · plain = known)
   sits under the last line of a transcript (`sourceView`, the `.legend` block), so on a long text
