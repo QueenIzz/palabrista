@@ -535,8 +535,8 @@ is step 3, the frequency-list source.
       under Contents on books (board 2c, both desktop frames). It never disappears: before anything
       is saved it says "none yet" and how to save (tap a word), so the column doesn't jump. A long list scrolls
       inside its card (about 5 showing), so Your time stays in reach (her call).
-    - No bulk "I know the rest" button (her call: "dangerous"). Asked whether to remove the live
-      "Mark the N new as known" on video transcripts too.
+    - No bulk "I know the rest" button (her call: "dangerous"). The live "Mark the N new as known"
+      on video transcripts was removed too (her call, 2026-12-19, sw v65).
 - [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
   - **Mocked 2026-12-18:** board "3 · Save this word, clearer" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   can't tell what the buttons do, or whether they're what she wants.

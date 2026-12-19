@@ -336,7 +336,6 @@ export function sourceView(app, { lang: id, source: sid }) {
         seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => player?.seek(seg.t) }, formatTime(seg.t)) : null,
         h('div', { class: 'line-x' }, out));
     });
-    const newCount = newLemmas(tr, lem, stageOfTok).length;
     transcriptBox.replaceChildren(h('section', { class: 'transcript' },
       h('div', { class: 'row between', style: { padding: '0 4px 6px' } }, h('h2', { style: { fontSize: '17px' } }, 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
       lines,
@@ -347,7 +346,6 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', null, h('span', { class: 'tok star', style: { padding: 0 } }, 'learning'), ' (tap to keep the line)'),
         h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
       h('div', { class: 'row wrap', style: { padding: '8px 4px 0' } },
-        newCount > 0 && smallButton(`Mark the ${newCount} new as known`, { class: 'btn-small plain', onclick: () => markRestKnown(app, l, tr, lem, stageOfTok) }),
         smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
   }
 
@@ -482,13 +480,6 @@ function isName(word, text, start) {
   if (word[0] === word[0].toLocaleLowerCase()) return false;
   const before = text.slice(0, start).trimEnd();
   return before.length > 0 && !/[.!?…¿¡:"«“—-]$/.test(before);
-}
-
-const newLemmas = (tr, lem, stageOfTok) => [...new Set(tr.segments.flatMap((s) => tokenize(s.text).filter((t, k) => stageOfTok(t.text) === 0 && !(k > 0 && isName(t.text, s.text, t.start))).map((t) => lem(t.text))))];
-
-function markRestKnown(app, l, tr, lem, stageOfTok) {
-  const fresh = newLemmas(tr, lem, stageOfTok);
-  undoToast(`${plural(fresh.length, 'word')} marked as known, so new words stand out next time.`, app.store, () => { for (const w of fresh) q.markKnown(app.store, l.id, w); });
 }
 
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
