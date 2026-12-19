@@ -8,6 +8,7 @@ import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
 import { review as fsrsReview, newSchedule } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
+import { nameFinder } from '../model/names.js';
 import { newId } from './keys.js';
 import { builtInForms, builtInFrequency } from './wordlists.js';
 
@@ -44,6 +45,31 @@ export function lemmatizer(store, langId) {
     const code = store.get(`lang:${langId}`)?.code || langId;
     return makeLemmatizer(table, fixesFrom(store.list(`lemmafix:${langId}:`), langId), { known, lang: code });
   });
+}
+
+const nameCache = new WeakMap(); // segments → { lem, isName }
+const freqSets = new WeakMap(); // the bundled frequency list → a Set of its words
+/**
+ * isName(word, line, start) for one text, given its segments ([{ text }]): see model/names.js.
+ * The dictionary is the bundled frequency list and form table plus her own words.
+ */
+export function namesIn(store, langId, segments) {
+  const lem = lemmatizer(store, langId);
+  const hit = nameCache.get(segments);
+  if (hit && hit.lem === lem) return hit.isName;
+  const l = store.get(`lang:${langId}`);
+  const freq = builtInFrequency(l)?.words;
+  let isKnown = null;
+  if (freq?.length) {
+    if (!freqSets.has(freq)) freqSets.set(freq, new Set(freq.map(fold)));
+    const dict = freqSets.get(freq);
+    const forms = builtInForms(l);
+    const mine = new Set(store.keys(`word:${langId}:`).map((k) => k.slice(`word:${langId}:`.length)));
+    isKnown = (w) => { const f = fold(w); const b = lem(w); return dict.has(f) || f in forms || dict.has(b) || mine.has(f) || mine.has(b); };
+  }
+  const isName = nameFinder(segments.map((s) => s.text), isKnown);
+  nameCache.set(segments, { lem, isName });
+  return isName;
 }
 
 export const captures = (store, langId) => cached(store, `caps:${langId}`, () => store.list('capture:').filter((c) => c.lang === langId && !c.arrived));

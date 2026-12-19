@@ -9,7 +9,7 @@ import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { tokenize } from '../../model/text.js';
 import { formatTime, paragraphs } from '../../model/transcript.js';
-import { captureSheet, isName, TYPES } from './library.js';
+import { captureSheet, TYPES } from './library.js';
 
 const WPM = 150; // reading speed for the minutes-left estimate
 const SIZES = ['Smaller', 'Normal', 'Bigger'];
@@ -70,10 +70,11 @@ export function readerView(app, l, src) {
     const stages = stageMap();
     const learning = new Map();
     const fresh = new Map();
+    const named = q.namesIn(store, id, segs());
     for (let i = a; i < b; i++) {
       const text = segs()[i].text;
       for (const [k, t] of tokenize(text).entries()) {
-        if (k > 0 && isName(t.text, text, t.start)) continue;
+        if (named(t.text, text, t.start)) continue;
         const lemma = L(t.text);
         const st = stages.get(lemma) ?? 0;
         if (st >= 1 && st <= 3 && !learning.has(lemma)) learning.set(lemma, { lemma, st, at: i });
@@ -98,6 +99,7 @@ export function readerView(app, l, src) {
     const seg = segs()[i];
     const stages = stageMap();
     const L = lem();
+    const named = q.namesIn(store, id, segs());
     const out = [];
     let at = 0;
     // Punctuation right after a word stays with it, so "lluvia." never breaks before the dot.
@@ -109,7 +111,7 @@ export function readerView(app, l, src) {
     };
     for (const [k, t] of tokenize(seg.text).entries()) {
       if (t.start > at) glue(seg.text.slice(at, t.start));
-      const name = k > 0 && isName(t.text, seg.text, t.start);
+      const name = named(t.text, seg.text, t.start);
       const st0 = stages.get(L(t.text)) ?? 0;
       const st = name && st0 === 0 ? 4 : st0;
       const star = !name && st >= 1 && st <= 3;

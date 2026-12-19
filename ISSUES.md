@@ -603,7 +603,7 @@ is step 3, the frequency-list source.
     it), and/or a long-press on a word that's already tinted.
   - What happens to her cards when she moves a word down or up, and how to undo.
   - Mock it on the main canvas (phone and desktop) before building.
-- [ ] **FIGURE IT OUT (Isabel, 2026-12-19): names shouldn't show up as new words.** Today a capital
+- [x] **FIGURE IT OUT (Isabel, 2026-12-19): names shouldn't show up as new words.** (Done, sw v75: `model/names.js`, `q.namesIn`, tests in `test/names.test.mjs`. A capital met mid-sentence is a name everywhere in that text, and a capitalized word the frequency list, form table and her words don't know is a likely name; both step back if the word also appears in lower case. All-caps is never a name. Still open below: the "It's a name" button.) Today a capital
   letter mid-sentence counts as a name (`isName` in library.js), but a name at the start of a
   sentence ("Marta abrió…") still shows as new, and so do names the heuristic misses. Ideas to try:
   - A word that appears capitalized mid-sentence anywhere in the same text is a name everywhere in
@@ -614,6 +614,7 @@ is step 3, the frequency-list source.
     shows as new again.
   - Check false positives (sentence-start words, titles, all-caps headings) with tests before
     shipping.
+- [ ] **"It's a name" in the save sheet** (the last idea from the names item): remembered per language, like her lemma fixes, so a name the rules miss never shows as new again. Mock first.
 - [ ] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.**
   It applies to the whole Library: the legend (new · seen · recognize · ★ learning · plain = known)
   sits under the last line of a transcript (`sourceView`, the `.legend` block), so on a long text

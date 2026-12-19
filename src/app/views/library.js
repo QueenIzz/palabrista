@@ -468,13 +468,14 @@ export function sourceView(app, { lang: id, source: sid }) {
     const lem = q.lemmatizer(store, id);
     const stages = q.stageMap(store, id);
     const stageOfTok = (w) => stages.get(lem(w)) ?? 0;
+    const named = q.namesIn(store, id, tr.segments);
     const lines = tr.segments.map((seg, i) => {
       const toks = tokenize(seg.text);
       const out = [];
       let pos = 0;
       for (const [k, t] of toks.entries()) {
         if (t.start > pos) out.push(seg.text.slice(pos, t.start));
-        const name = k > 0 && isName(t.text, seg.text, t.start);
+        const name = named(t.text, seg.text, t.start);
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
         const isPicked = picked && picked.seg === i && t.start >= picked.start && t.end <= picked.end;
         // A star on words she's studying (Seen to Recall): a tap adds this line to where she met it.
@@ -626,13 +627,6 @@ function addTranscriptCard(app, l, src) {
     h('p', { class: 'small muted', style: { margin: 0 } }, src.youtubeId ? 'With the transcript here, the line being said lights up as the video plays, and any word you tap is saved with its sentence and its moment.' : 'Paste the text and every word becomes tappable, tinted by how well you know it.'),
     text,
     h('div', { class: 'row wrap' }, roseButton('Use this text', { style: { width: 'auto', flexGrow: 1 }, onclick: save }), h('label', { class: 'btn-small' }, 'Load a file', file)));
-}
-
-/** A capitalized word that doesn't start a sentence: a name (Puebla, María). Not counted as new. */
-export function isName(word, text, start) {
-  if (word[0] === word[0].toLocaleLowerCase()) return false;
-  const before = text.slice(0, start).trimEnd();
-  return before.length > 0 && !/[.!?…¿¡:"«“—-]$/.test(before);
 }
 
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
