@@ -491,104 +491,117 @@ export function isName(word, text, start) {
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
 
 export function captureSheet(app, l, src, segs, picked, { onChange, onClose, replay }) {
+  // Board 3 on the design canvas: two answers that say what they do (Learn it, I know it), the
+  // base word on top with "change", a phrase picked by tapping its words, the practice choices
+  // out of sight until "change".
   const { store } = app;
   const lem = q.lemmatizer(store, l.id);
   const seg = segs[picked.seg];
   const toks = tokenize(seg.text);
   let a = picked.start;
   let b = picked.end;
+  let open = false; // "change": the filed-under box and the practice choices
+  let phrase = false; // "Save a phrase instead": the sentence as word chips
   const tapped = () => seg.text.slice(a, b);
-  const suggest = () => (toks.filter((t) => t.start >= a && t.end <= b).length === 1 ? lem(tapped()) : fold(tapped()));
-  const lemma = input({ value: suggest(), 'aria-label': 'Saved under' });
+  const inRange = () => toks.filter((t) => t.start >= a && t.end <= b);
+  const suggest = () => (inRange().length === 1 ? lem(tapped()) : fold(tapped()));
+  const lemma = input({ value: suggest(), 'aria-label': 'Filed under' });
+  let edited = false;
   const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
-  const meaning = input({ value: word()?.meaning || '', placeholder: 'optional, add it later or ask your AI assistant in a batch' });
+  const meaning = input({ value: word()?.meaning || '', placeholder: 'in your words' });
   const make = lastMake(l.signed);
   const hasTime = seg.t != null && !!src.youtubeId;
   if (!hasTime) make.listen = false;
-  const info = h('div', { class: 'small muted' });
-  const ctx = h('div', { class: 'ctx' });
-  const lookup = h('a', { target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'look it up ↗');
+  const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'look it up ↗');
+  const kinds = l.signed
+    ? [['sign-recognize', 'Sign → meaning', 'See the sign, say what it means'], ['sign-produce', 'Meaning → sign', 'See the meaning, make the sign']]
+    : [['cloze', 'Fill-in', 'The sentence with this word blanked out'], ['recognize', 'Word → meaning', 'See the word, say what it means'], ['produce', 'Meaning → word', 'See the meaning, say the word'], ['listen', 'Listening', hasTime ? 'Hear the line, catch the word' : 'Needs a video or audio with times', !hasTime]];
+  const chosen = () => kinds.filter(([k, , , off]) => make[k] && !off).map(([k]) => k);
 
-  const drawCtx = () => {
+  const head = h('div', { class: 'sheet-head' });
+  const body = h('div', { class: 'stack' });
+  const learnSub = h('span', { class: 'sv-sub' });
+  const known = word();
+  const lineSaved = known && q.captures(store, l.id).some((c) => c.lemma === known.lemma && c.sourceId === src.id && c.sentence && c.sentence.includes(seg.text.trim().slice(0, 40)));
+
+  function draw() {
     const w = word();
     const stage = w ? q.stageMap(store, l.id).get(w.lemma) ?? 1 : 0;
-    fill(info, 'you tapped “', tapped(), '” · ', h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'), w?.meaning ? ` · ${w.meaning}` : '');
-    const before = segs[picked.seg - 1]?.text || '';
-    const after = segs[picked.seg + 1]?.text || '';
-    fill(ctx,
-      before && h('span', { class: 'tiny muted' }, before),
-      h('span', null, seg.text.slice(0, a), h('b', { class: 'hl' }, tapped()), seg.text.slice(b)),
-      after && h('span', { class: 'tiny muted' }, after),
-      hasTime && h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · ▶ replay this line`));
     lookup.href = lookupUrl(l, lemma.value || tapped());
-  };
-  const grow = (dir) => {
-    if (dir > 0) {
-      const next = toks.find((t) => t.start >= b);
-      if (next) b = next.end;
-    } else {
-      const prev = [...toks].reverse().find((t) => t.end <= a);
-      if (prev) a = prev.start;
-    }
-    lemma.value = suggest();
-    onChange({ seg: picked.seg, start: a, end: b });
-    drawCtx();
-  };
-  lemma.addEventListener('input', drawCtx);
+    fill(head,
+      h('div', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } },
+        open
+          ? [h('label', { class: 'field-l' }, 'Filed under'), lemma, h('span', { class: 'tiny muted' }, 'The dictionary form, e.g. tener for tienes')]
+          : [h('div', { class: 'row', style: { gap: '10px', alignItems: 'baseline' } },
+            h('b', { class: 'sv-word', lang: l.code }, lemma.value || tapped()),
+            h('button', { class: 'sv-change', onclick: () => { open = true; draw(); lemma.focus(); } }, '✎ change')),
+          h('span', { class: 'small muted' }, inRange().length === 1 && fold(tapped()) !== fold(lemma.value) ? 'filed under its dictionary form · ' : '',
+            'you tapped “', tapped(), '” · ', h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'), w?.meaning ? ` · ${w.meaning}` : '')]),
+      h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16)));
+    const chips = toks.map((t) => h('button', { class: `wc${t.start >= a && t.end <= b ? ' on' : ''}`, onclick: () => togglePhrase(t) }, t.text));
+    fill(body,
+      phrase
+        ? h('div', { class: 'ctx' }, h('b', { class: 'small', style: { color: '#44555D' } }, 'Save a phrase: tap its words'), h('div', { class: 'sv-chips' }, chips))
+        : h('div', { class: 'ctx' },
+          h('span', null, seg.text.slice(0, a), h('b', { class: 'hl' }, tapped()), seg.text.slice(b)),
+          hasTime && replay && h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · ▶ replay this line`)),
+      !phrase && toks.length > 1 && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { phrase = true; draw(); } }, 'Save a phrase instead'),
+      h('label', { class: 'field' }, h('span', { class: 'field-l row between' }, 'What it means (optional)', lookup), meaning),
+      open && h('div', { class: 'stack s' },
+        h('span', { class: 'field-l' }, 'How to practise it'),
+        kinds.map(([k, label, sub, off]) => h('label', { class: `sv-way${off ? ' off' : ''}` },
+          h('input', { type: 'checkbox', class: 'tick', checked: (make[k] && !off) || null, disabled: off || null, onchange: (e) => { make[k] = e.target.checked; draw(); } }),
+          h('span', { class: 'stack', style: { gap: '0' } }, h('b', null, label), h('span', { class: 'tiny muted' }, sub))))),
+      known && !lineSaved && h('button', { class: 'sv-ans glass', onclick: keepLine }, h('b', null, `Add this line to “${known.lemma}”`), h('span', { class: 'sv-sub' }, 'you’re already learning it · nothing new to practise')),
+      h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), learnSub),
+      h('button', { class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · no cards')));
+    learnSub.textContent = chosen().length ? 'saves the word, with this sentence, to practise' : 'saved to your Inbox, to practise later';
+  }
 
-  const kinds = l.signed
-    ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']]
-    : [['cloze', 'Fill-in'], ['listen', 'Listening', !hasTime], ['recognize', 'Word → meaning'], ['produce', 'Meaning → word']];
+  function togglePhrase(t) {
+    const inside = t.start >= a && t.end <= b;
+    const ends = inside && (t.start === a || t.end === b);
+    if (!inside) { a = Math.min(a, t.start); b = Math.max(b, t.end); }
+    else if (ends && inRange().length > 1) {
+      if (t.start === a) a = toks.find((x) => x.start > t.start).start;
+      else b = [...toks].reverse().find((x) => x.end < t.end).end;
+    } else return;
+    if (!edited) lemma.value = suggest();
+    onChange?.({ seg: picked.seg, start: a, end: b });
+    draw();
+  }
+  lemma.addEventListener('input', () => { edited = true; });
 
-  // A word she's already learning: one tap keeps this line with it, no new cards.
-  const keepLine = () => {
-    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: '', url: src.url || null, now: Date.now() });
+  function newCapture(withMeaning) {
+    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: withMeaning ? meaning.value.trim() : '', url: src.url || null, now: Date.now() });
     if (src.type === 'book' && src.progress) capture.page = src.progress;
+    return capture;
+  }
+  // A word she's already learning: one tap keeps this line with it, no new cards.
+  function keepLine() {
+    const capture = newCapture(false);
     q.saveCapture(store, capture, []);
     store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: false }));
     s.close();
     toast(['Added this line to ', h('b', null, capture.lemma), '.']);
-  };
-  const known = word();
-  const lineSaved = known && q.captures(store, l.id).some((c) => c.lemma === known.lemma && c.sourceId === src.id && c.sentence && c.sentence.includes(seg.text.trim().slice(0, 40)));
-
-  const save = () => {
-    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: meaning.value.trim(), url: src.url || null, now: Date.now() });
-    if (src.type === 'book' && src.progress) capture.page = src.progress;
+  }
+  function save() {
+    const capture = newCapture(true);
     rememberMake(l.signed, make);
-    const chosen = kinds.filter(([k, , off]) => make[k] && !off).map(([k]) => k);
-    const made = q.saveCapture(store, capture, chosen, { suggested: suggest() });
-    if (!chosen.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
+    const ways = chosen();
+    q.saveCapture(store, capture, ways, { suggested: suggest() });
+    if (!ways.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
     s.close();
-    toast(['Saved ', h('b', null, capture.lemma), ' with its sentence', capture.t != null ? ` at ${formatTime(capture.t)}` : '', '. ', made.length ? h('b', null, plural(made.length, 'card')) : 'In your inbox', made.length ? ' made.' : ' to sort.']);
-  };
+    toast(ways.length ? ['Saved ', h('b', null, capture.lemma), ', with this sentence, to practise.'] : ['Saved ', h('b', null, capture.lemma), ' to your Inbox, to practise later.']);
+  }
+  function markKnown() {
+    q.markKnown(store, l.id, lemma.value.trim() || tapped());
+    s.close();
+    toast(['Counted ', h('b', null, lemma.value || tapped()), ' as known.']);
+  }
 
-  const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' },
-      h('div', { class: 'grow stack', style: { gap: '2px' } },
-        h('label', { class: 'field-l', style: { fontSize: '12px', color: 'var(--muted)' } }, 'Saved under'),
-        fitText(Object.assign(lemma, { className: 'inp', style: 'font-size:26px;font-weight:800;letter-spacing:-.03em;height:48px;background:transparent;padding:0' }), { lang: l.code }),
-        info),
-      h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    ctx,
-    h('div', { class: 'row wrap', style: { gap: '6px' } },
-      smallButton('← add word before', { class: 'btn-small plain', onclick: () => grow(-1) }),
-      smallButton('add word after →', { class: 'btn-small plain', onclick: () => grow(1) })),
-    h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Meaning (yours, or ', lookup, ')'), meaning),
-    h('div', { class: 'row wrap', style: { gap: '6px' } }, h('span', { class: 'tiny muted' }, 'Make:'), toggles(kinds, make)),
-    known && !lineSaved && roseButton(`Add this line to “${known.lemma}”`, { onclick: keepLine }),
-    known && lineSaved && h('p', { class: 'small muted', style: { margin: 0 } }, 'This line is already saved with ', h('b', null, known.lemma), '.'),
-    roseButton(known ? 'Save with cards' : 'Save with its sentence', { onclick: save }),
-    // Same size and weight as Save: marking a word known is just as common an answer.
-    roseButton('I already know this one', {
-      style: { background: 'var(--slate)', color: '#fff', boxShadow: 'none' },
-      onclick: () => {
-        q.markKnown(store, l.id, lemma.value.trim() || tapped());
-        s.close();
-        toast(['Marked ', h('b', null, lemma.value), ' as known.']);
-      },
-    })), { label: 'Save this word', onClose });
-  drawCtx();
+  const s = sheet(h('div', { class: 'stack sv' }, head, body), { label: 'Save this word', onClose });
+  draw();
 }
 
 /* ── Inbox ────────────────────────────────────────────────────────────────────────────────── */

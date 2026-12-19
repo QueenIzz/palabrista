@@ -542,7 +542,10 @@ is step 3, the frequency-list source.
       inside its card (about 5 showing), so Your time stays in reach (her call).
     - No bulk "I know the rest" button (her call: "dangerous"). The live "Mark the N new as known"
       on video transcripts was removed too (her call, 2026-12-19, sw v65).
-- [ ] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
+- [x] **URGENT (Isabel, 2026-12-18, screenshot): the "save this word" sheet is confusing.** She
+  - **Built 2026-12-19 (sw v67), as board 3:** `captureSheet` in library.js (videos and the reading
+    view). Still to do: the Inbox and Quick capture have their own "Make:" toggles; give them the
+    same "How to practise it" rows and wording.
   - **Mocked 2026-12-18:** board "3 · Save this word, clearer" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   can't tell what the buttons do, or whether they're what she wants.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)

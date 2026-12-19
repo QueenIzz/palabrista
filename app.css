@@ -1455,3 +1455,20 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
   .rfocus .rgrid[data-size="0"] .rtext { font-size: 20px; }
   .rfocus .rgrid[data-size="2"] .rtext { font-size: 25px; }
 }
+/* ── The save sheet (board 3) ─────────────────────────────────────────────────────────────── */
+.sv .sheet-head .inp { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+.sv-word { font-family: 'Onest', sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; overflow-wrap: anywhere; }
+.sv-change { flex: none; border: none; background: var(--soft); border-radius: 999px; height: 30px; padding: 0 12px; font-size: 13px; font-weight: 650; color: var(--ink); cursor: pointer; }
+.sv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wc { height: 36px; padding: 0 11px; border-radius: 10px; border: 1px solid #DDE3E4; background: #fff; font-size: 15px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.wc.on { background: var(--rose-soft); border-color: #F3C3B9; color: var(--rose-ink); font-weight: 700; }
+.sv-way { display: flex; align-items: flex-start; gap: 12px; padding: 8px 4px; cursor: pointer; }
+.sv-way .tick { margin-top: 3px; }
+.sv-way b { font-size: 15px; }
+.sv-way.off { cursor: default; }
+.sv-way.off b { color: var(--muted); }
+.sv-ans { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 100%; min-height: 58px; padding: 8px 18px; border-radius: 14px; border: 1px solid var(--glass-edge); background: var(--glass); color: var(--ink); cursor: pointer; text-align: center; }
+.sv-ans b { font-size: 17px; font-weight: 700; }
+.sv-sub { font-size: 13px; color: var(--muted); }
+.sv-learn { background: var(--rose); border-color: transparent; color: var(--rose-ink); box-shadow: 0 4px 12px rgba(227, 125, 114, .25); }
+.sv-learn .sv-sub { color: var(--rose-ink); opacity: .8; }
