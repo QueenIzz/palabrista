@@ -963,7 +963,7 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   Settings) instead of its own card. Mock it on the canvas first, desktop and phone, before
   building.
 - [x] **The quick capture episode timer resets** when the app reloads or the phone closes it. (Done, sw v73: saved on the device; one left over from more than 6 hours ago starts again from zero.)
-- [ ] **"Continue" on Today and the Library** only knows "18:40 of 42:00" if she typed it in
+- [x] (Done, sw v76, for YouTube videos: the place is saved as "18:40 of 42:00" every 30 s while playing, on pause and on leaving, and the video opens there; a "Where you are" note that isn't a time is left alone. Books and shows still use the note.) **"Continue" on Today and the Library** only knows "18:40 of 42:00" if she typed it in
   Edit. Watching inside the app never updates where she left off.
 
 ### Wording

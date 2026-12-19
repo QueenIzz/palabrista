@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize, fold, sentences, sentenceAround, neighbors } from '../src/model/text.js';
-import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs } from '../src/model/transcript.js';
+import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs, isPlaceNote, placeStart, placeNote } from '../src/model/transcript.js';
 import { makeLemmatizer, wordKey, guessSpanish } from '../src/model/lemma.js';
 
 test('tokenize keeps accents, ñ and inner hyphens, drops ¿¡ and digits', () => {
@@ -126,4 +126,15 @@ test('a mistake is about the first word the fix changed, as its base word', asyn
   assert.equal(mistakeLemma('la problema', 'el problema', lem, (w) => w === 'problema'), 'problema', 'a word of hers in the fix');
   assert.equal(mistakeLemma('la problema', 'el problema', lem), 'el');
   assert.equal(mistakeLemma('Tengo frio', 'Tengo frío y hambre', lem, (w) => w === 'hambre'), 'hambre', 'prefers a word she has');
+});
+
+test('a video place: written as "m:ss of m:ss", read back, and her own notes left alone', () => {
+  assert.equal(placeNote(1120, 2520), '18:40 of 42:00');
+  assert.equal(placeStart('18:40 of 42:00'), 1120);
+  assert.equal(placeStart('1:02:03'), 3723);
+  assert.equal(placeStart('S1 E3'), null);
+  assert.equal(placeStart('p. 112'), null);
+  assert.equal(isPlaceNote(''), true);
+  assert.equal(isPlaceNote('18:40 / 42:00'), true);
+  assert.equal(isPlaceNote('S1 E3, 18:40'), false);
 });

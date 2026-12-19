@@ -21,6 +21,18 @@ export function parseTime(s) {
 }
 
 /** Seconds → "m:ss" or "h:mm:ss" (for showing a capture's time). */
+/**
+ * Where she is in a video, as the Library's "Where you are" note ("18:40 of 42:00"). `placeStart`
+ * reads the time back; both leave her own notes alone ("S1 E3", "p. 112"): null / false.
+ */
+const PLACE = /^(\d+:\d\d(?::\d\d)?)(?:\s*(?:of|\/|de)\s*\d+:\d\d(?::\d\d)?)?$/i;
+export const isPlaceNote = (note) => !String(note ?? '').trim() || PLACE.test(String(note).trim());
+export function placeStart(note) {
+  const m = String(note ?? '').trim().match(PLACE);
+  return m ? parseTime(m[1]) : null;
+}
+export const placeNote = (t, duration) => `${formatTime(t)} of ${formatTime(duration)}`;
+
 export function formatTime(sec) {
   if (sec == null) return '';
   const s = Math.floor(sec);

@@ -5,7 +5,7 @@ import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
-import { parseTranscript, formatTime, fromChapters } from '../../model/transcript.js';
+import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote } from '../../model/transcript.js';
 import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
 import { captureFromSegment } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
@@ -531,7 +531,25 @@ export function sourceView(app, { lang: id, source: sid }) {
     });
   }
 
-  if (src.youtubeId) player = youtubePlayer(playerBox, src.youtubeId, { onTime });
+  // Where she is in the video, kept in "Where you are" ("18:40 of 42:00") so Continue on Today and
+  // the Library knows. Saved every 30 s while it plays, on pause and on leaving; a note she wrote
+  // herself that isn't a time ("S1 E3") is left alone. The video opens where she left off.
+  const startAt = placeStart(src.progress);
+  let kept = startAt || 0;
+  const keepPlace = (force) => {
+    const t = player?.time();
+    const d = player?.duration();
+    const cur = store.get(`source:${sid}`);
+    if (!t || !d || !cur || !isPlaceNote(cur.progress)) return;
+    if (Math.abs(t - kept) < (force ? 2 : 30)) return;
+    kept = t;
+    const note = placeNote(t, d);
+    if (note !== cur.progress) store.update(`source:${sid}`, (s) => ({ ...s, progress: note }));
+  };
+  if (src.youtubeId) player = youtubePlayer(playerBox, src.youtubeId, { onTime, start: startAt && startAt > 10 ? startAt - 3 : 0 });
+  const placeTick = src.youtubeId && setInterval(() => keepPlace(!player?.playing()), 5000);
+  const onLeave = () => keepPlace(true);
+  if (src.youtubeId) addEventListener('pagehide', onLeave);
   // Time here logs itself: watching while the video plays, reading while she's active on a text
   // (5 minutes from the last touch, since reading is quiet). Not while her Start timer runs here.
   const activity = src.youtubeId || ['show', 'video', 'podcast'].includes(src.type) ? (src.type === 'podcast' ? 'Listening' : 'Watching') : 'Reading';
@@ -608,6 +626,7 @@ export function sourceView(app, { lang: id, source: sid }) {
     destroy: () => {
       clock.stop();
       clearInterval(timerTick);
+      if (placeTick) { clearInterval(placeTick); removeEventListener('pagehide', onLeave); keepPlace(true); }
       player?.destroy();
     },
   };
