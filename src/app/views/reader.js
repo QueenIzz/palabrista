@@ -18,6 +18,8 @@ const focusKey = 'palabrista.read.focus';
 const fadeKey = 'palabrista.read.fade';
 const posKey = (sid) => `palabrista.read.${sid}`;
 const words = (text) => tokenize(text).length;
+// "3 · El pueblo", or the title as it is when it already starts with its number ("3. El pueblo").
+const numbered = (title, k) => (!title ? `Chapter ${k + 1}` : /^\s*(\d+|[ivxlc]+)\b/i.test(title) ? title : `${k + 1} · ${title}`);
 
 export function readerView(app, l, src) {
   const { store } = app;
@@ -42,7 +44,8 @@ export function readerView(app, l, src) {
 
   const saved = Number(localStorage.getItem(posKey(sid))) || 0;
   let pos = Math.min(saved, Math.max(0, segs().length - 1)); // the first sentence on screen
-  const leftOff = pos; // where the "where you left off" line goes, fixed while the page is open
+  // A book just added opens at the chapter she chose, with no "left off" line until she's read on.
+  const leftOff = chapters()?.some((c) => c.start === pos) ? 0 : pos; // where the "where you left off" line goes, fixed while the page is open
   let ch = chapterOf(pos);
   let picked = null;
   let focus = localStorage.getItem(focusKey) === '1';
@@ -174,7 +177,7 @@ export function readerView(app, l, src) {
       h('div', { class: 'rchs' }, chs.map((c, k) => {
         const [a, b] = range(k);
         return h('button', { class: `rch${k === ch ? ' on' : ''}`, onclick: () => goChapter(k) },
-          h('span', { class: 'ellipsis' }, `${k + 1} · ${c.title || `Chapter ${k + 1}`}`),
+          h('span', { class: 'ellipsis' }, numbered(c.title, k)),
           h('small', null, k === ch ? 'you’re here' : `${Math.max(1, Math.round(totalWordsIn(a, b) / WPM))} min`));
       })),
       h('div', { class: 'rprog' }, h('i', { style: { width: `${percent()}%` } })));
@@ -267,7 +270,7 @@ export function readerView(app, l, src) {
       h('div', { class: 'row wrap', style: { gap: '8px' } },
         chs && h('label', { class: 'rchip on' },
           h('select', { 'aria-label': 'Chapter', onchange: (e) => goChapter(Number(e.target.value)) },
-            chs.map((c, k) => h('option', { value: k, selected: k === ch || null }, `Chapter ${k + 1}${c.title ? ` · ${c.title}` : ''}`))), ' ▾'),
+            chs.map((c, k) => h('option', { value: k, selected: k === ch || null }, numbered(c.title, k)))), ' ▾'),
         h('button', { class: 'rchip', onclick: phoneSheet }, `${learning.length} learning · ${fresh.length} new ›`)));
   }
 

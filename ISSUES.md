@@ -451,7 +451,13 @@ is step 3, the frequency-list source.
   vocabulary. Nav: Today · Words · Study · Diario · Library.
 
 ## Library
-- [ ] **URGENT (Isabel, 2026-12-18): adding to Library looks like it only takes a link.** She
+- [x] **URGENT (Isabel, 2026-12-18): adding to Library looks like it only takes a link.**
+  - **Built 2026-12-19 (sw v69), as board 1:** Add a link | Paste text | Add a file (`newSourceView`).
+    Files: .txt, EPUB (`model/zip.js` + `model/epub.js`, chapters into `transcript.chapters`) and
+    text PDFs (pdf.js 6.5 legacy in `vendor/pdfjs`, loaded only for a PDF; 10-page chapters via
+    `model/pdftext.js`). The whole book is added; she picks the chapter to start with and checks its
+    text. New type: Story. Tests: `test/books.test.mjs` (made-up EPUB and PDF text). Still to do:
+    the + menu row and the empty Library's "Add a story" link (they can open `?mode=text`). She
   wanted to paste a story and couldn't see how.
   - **Mocked 2026-12-18:** board "1 · Add to library: paste a story" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.
   - **Before building: mock it fully and accurately** (phone and desktop, real content, real sizes)
@@ -487,8 +493,8 @@ is step 3, the frequency-list source.
     kept for text pasted from now on (`p: true` on a paragraph's first sentence); texts pasted
     before read in groups of four sentences until she replaces the text. Chapters show once EPUB
     import fills `transcript.chapters` ([{ title, start }]). Checked headless at 390, 1000 and
-    1440, Focus view included. A
-  pasted text gets the video layout: a left column that only holds Quick capture / Log time /
+    1440, Focus view included.
+  - Was: a pasted text got the video layout: a left column that only holds Quick capture / Log time /
   Start timer (mostly empty space), and the text squeezed into a scrolling box on the right,
   headed "Transcript".
   - **Mocked 2026-12-18:** board "2 · A reading view for stories and articles" on the main canvas (row "Library: paste, read, save"), desktop and phone. Waiting for her OK.

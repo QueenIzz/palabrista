@@ -1472,3 +1472,15 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .sv-sub { font-size: 13px; color: var(--muted); }
 .sv-learn { background: var(--rose); border-color: transparent; color: var(--rose-ink); box-shadow: 0 4px 12px rgba(227, 125, 114, .25); }
 .sv-learn .sv-sub { color: var(--rose-ink); opacity: .8; }
+/* ── Add to library (board 1) ─────────────────────────────────────────────────────────────── */
+.add-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--soft); border-radius: 14px; }
+.add-mode { height: 42px; border: none; border-radius: 10px; background: transparent; color: #44555D; font-size: 15px; font-weight: 650; cursor: pointer; }
+.add-mode.on { background: #fff; color: var(--ink); font-weight: 750; box-shadow: 0 2px 8px rgba(30, 80, 96, .12); }
+.add-text { min-height: 260px; font-size: 16px; line-height: 1.55; }
+@media (min-width: 900px) { .add-text { min-height: 300px; } }
+.add-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 170px; padding: 20px; border: 2px dashed #C9D6D9; border-radius: 16px; background: var(--soft); text-align: center; cursor: pointer; }
+.add-drop.over { border-color: var(--rose); background: var(--rose-soft); }
+.add-drop b { font-size: 16px; }
+.add-file { gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--soft); }
+.add-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-more { display: flex; flex-direction: column; align-items: flex-start; gap: 0; border: none; background: none; padding: 4px 0; cursor: pointer; color: var(--ink); font-size: 15px; text-align: left; }

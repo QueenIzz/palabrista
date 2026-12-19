@@ -5,7 +5,7 @@ import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
-import { parseTranscript, formatTime } from '../../model/transcript.js';
+import { parseTranscript, formatTime, fromChapters } from '../../model/transcript.js';
 import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
 import { captureFromSegment } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
@@ -13,12 +13,14 @@ import { youtubePlayer } from '../youtube.js';
 import { addSheet } from './add.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
+import { readBookFile, splitParagraphs } from '../books.js';
 
 export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
   show: { label: 'Show / TV', ic: 'TV', bg: '#FCE2DA', verb: 'Watch' },
   audio: { label: 'Podcast / audio', ic: 'Pd', bg: '#E4F3F7', verb: 'Listen' },
   book: { label: 'Book', ic: 'Bk', bg: '#F5F6F4', verb: 'Read' },
+  story: { label: 'Story', ic: 'St', bg: '#F5F6F4', verb: 'Read' },
   article: { label: 'Article / web', ic: 'Ar', bg: '#F5F6F4', verb: 'Read' },
   social: { label: 'Instagram / social', ic: 'IG', bg: '#FCE2DA', verb: 'Watch' },
   class: { label: 'Class / tutor', ic: 'Cl', bg: '#E4F3F7', verb: 'Go' },
@@ -45,7 +47,7 @@ const nowLabel = (type) => ({ Watch: 'Watching now', Read: 'Reading now', Listen
 const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'article'], listen: ['audio'] };
 const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
 const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
-const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', book: 'Book', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
+const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', book: 'Book', story: 'Story', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
 
 /** How far along, as 0–1, when the progress note says "18:40 of 42:00", "p. 38 of 96" or "14 of 25 min". */
 export function progressPart(s) {
@@ -197,10 +199,15 @@ function inboxFrom(store, inbox) {
 /* ── Add / edit a source ──────────────────────────────────────────────────────────────────── */
 
 export function newSourceView(app, { lang: id, source: sid }) {
+  // Board 1 on the design canvas: Add a link | Paste text | Add a file. Editing an item keeps the
+  // link form.
   const { store } = app;
   const l = q.lang(store, id);
   const old = sid ? store.get(`source:${sid}`) : null;
-  const st = { type: old?.type || (l.signed ? 'video' : 'video'), status: old?.status || 'using' };
+  const MODE_KEY = 'palabrista.addMode';
+  let mode = old ? 'link' : (location.hash.match(/[?&]mode=(link|text|file)/)?.[1] || localStorage.getItem(MODE_KEY) || 'link');
+  const st = { type: old?.type || 'video', status: old?.status || 'using' };
+  let more = !!old;
   const link = input({ placeholder: 'Paste a link (YouTube, Instagram, podcast, article)…', value: old?.url || '', inputmode: 'url' });
   const title = input({ placeholder: 'Dreaming Spanish · La Navidad', value: old?.title || '' });
   const progress = input({ placeholder: 'S1 E3, p. 112, 18:40…', value: old?.progress || '' });
@@ -208,11 +215,20 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const typeRow = h('div', { class: 'toggles' });
   const statusRow = h('div', { class: 'toggles' });
   const detected = h('span', { class: 'small muted' });
+  const textBox = textarea({ class: 'inp area add-text', placeholder: 'Paste a story, an article or a chapter. Blank lines keep your paragraphs.' });
+  const textCount = h('span', { class: 'tiny muted' });
+  const fileText = textarea({ class: 'inp area add-text' });
+  const body = h('div', { class: 'stack' });
+  const footSub = h('span', { class: 'sv-sub' });
+  // Add a file: what was read, which chapter is in the box, and edits to chapters she's checked.
+  const file = { book: null, name: '', ch: 0, shown: false, busy: '', error: '' };
+
+  const textTypes = ['article', 'story', 'book', 'other'];
   const drawChoices = () => {
-    typeRow.replaceChildren(...Object.entries(TYPES).map(([k, t]) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); } }, t.label)));
+    const keys = mode === 'link' ? Object.keys(TYPES) : textTypes;
+    typeRow.replaceChildren(...keys.map((k) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); } }, TYPES[k].label)));
     statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
-  drawChoices();
   link.addEventListener('input', () => {
     const m = parseMediaUrl(link.value);
     if (!m) return (detected.textContent = '');
@@ -221,43 +237,156 @@ export function newSourceView(app, { lang: id, source: sid }) {
     drawChoices();
     if (!title.value && m.kind === 'youtube') fetchTitle(m.url).then((t) => t && !title.value && (title.value = t));
   });
+  const countText = () => {
+    const segs = parseTranscript(textBox.value, 'text').segments;
+    const paras = segs.filter((s) => s.p).length;
+    textCount.textContent = segs.length ? `${plural(paras, 'paragraph')} · ${plural(segs.length, 'sentence')} · blank lines keep your paragraphs` : 'Blank lines keep your paragraphs.';
+  };
+  textBox.addEventListener('input', countText);
 
-  const save = () => {
-    const m = link.value.trim() ? parseMediaUrl(link.value) : null;
-    if (!title.value.trim() && !m) return title.focus();
-    const newSid = old?.id || (m ? sourceIdForUrl(m) : newId());
+  const keepFileEdit = () => {
+    if (!file.book || !file.shown) return;
+    const chs = file.book.chapters;
+    const paras = splitParagraphs(fileText.value);
+    if (paras.join('\n') !== chs[file.ch].paragraphs.join('\n')) chs[file.ch] = { ...chs[file.ch], paragraphs: paras };
+  };
+  const showChapter = (k) => {
+    keepFileEdit();
+    file.ch = k;
+    file.shown = true;
+    fileText.value = file.book.chapters[k].paragraphs.join('\n\n');
+  };
+  async function takeFile(f) {
+    if (!f) return;
+    Object.assign(file, { book: null, name: f.name, ch: 0, shown: false, busy: 'Reading the file…', error: '' });
+    draw();
+    try {
+      const book = await readBookFile(f, (p, n) => { file.busy = `Reading page ${p} of ${n}…`; draw(); });
+      file.book = book;
+      file.busy = '';
+      if (!title.value.trim()) title.value = book.title;
+      st.type = book.kind === 'epub' || (book.pages || 0) > 12 ? 'book' : 'article';
+      showChapter(0);
+    } catch (e) {
+      Object.assign(file, { busy: '', error: e.message || 'Couldn’t read that file.' });
+    }
+    drawChoices();
+    draw();
+  }
+
+  const fileBox = () => {
+    if (file.busy) return h('div', { class: 'add-drop' }, h('b', null, file.name), h('span', { class: 'small muted' }, file.busy));
+    if (!file.book) {
+      const pick = h('input', { type: 'file', accept: '.txt,.pdf,.epub,text/plain,application/pdf,application/epub+zip', hidden: true, onchange: (e) => takeFile(e.target.files[0]) });
+      return h('label', {
+        class: 'add-drop',
+        ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
+        ondragleave: (e) => e.currentTarget.classList.remove('over'),
+        ondrop: (e) => { e.preventDefault(); takeFile(e.dataTransfer.files[0]); },
+      }, pick,
+      h('b', null, matchMedia('(pointer: coarse)').matches ? 'Choose a file' : 'Drop a file here, or choose one'),
+      h('span', { class: 'small muted' }, '.txt, PDF or EPUB · text-based PDFs (a scanned page needs a photo-to-text step)'),
+      file.error && h('span', { class: 'small', style: { color: 'var(--rose-ink)' } }, file.error));
+    }
+    const chs = file.book.chapters;
+    const what = file.book.kind === 'pdf' ? plural(file.book.pages, 'page') : chs.length > 1 ? plural(chs.length, 'chapter') : plural(chs[0].paragraphs.length, 'paragraph');
+    return h('div', { class: 'stack s' },
+      h('div', { class: 'add-file row' },
+        h('div', { class: 'grow stack', style: { gap: '0', minWidth: 0 } }, h('b', { class: 'add-fname' }, file.name), h('span', { class: 'tiny muted' }, `${what} · text found`)),
+        smallButton('Change', { class: 'btn-small plain', onclick: () => { Object.assign(file, { book: null, name: '' }); draw(); } })),
+      chs.length > 1 && h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Start with'),
+        h('select', { class: 'inp', onchange: (e) => showChapter(Number(e.target.value)) },
+          chs.map((c, k) => h('option', { value: k, selected: k === file.ch || null }, c.title || `Part ${k + 1}`)))),
+      h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Its text · check it, fix anything odd'), fileText),
+      chs.length > 1 && h('span', { class: 'tiny muted' }, 'The whole book is added; this is the part you start with.'));
+  };
+
+  function draw() {
+    fill(body,
+      !old && h('div', { class: 'add-modes', role: 'tablist' },
+        [['link', 'Add a link'], ['text', 'Paste text'], ['file', 'Add a file']].map(([k, t]) => h('button', {
+          type: 'button', role: 'tab', 'aria-selected': String(mode === k), class: `add-mode${mode === k ? ' on' : ''}`,
+          onclick: () => {
+            mode = k;
+            localStorage.setItem(MODE_KEY, k);
+            if (k !== 'link' && !textTypes.includes(st.type)) st.type = 'article';
+            drawChoices();
+            draw();
+            if (k === 'text') textBox.focus();
+          },
+        }, t))),
+      mode === 'link' && [field('Link', link), detected],
+      mode === 'text' && h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'The text · a story, an article, a chapter'), textBox, textCount),
+      mode === 'file' && fileBox(),
+      h('label', { class: 'field' }, h('span', { class: 'field-l' }, mode === 'link' ? 'Title' : 'Title · optional'), title),
+      h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'What is it'), typeRow),
+      !more && h('button', { type: 'button', class: 'add-more', onclick: () => { more = true; draw(); } }, h('b', null, 'More details ▾'), h('span', { class: 'tiny muted' }, 'status, where you are, notes')),
+      more && [
+        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Status'), statusRow),
+        field('Where you are', progress),
+        field('Notes', notes)],
+      old && h('button', {
+        class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' },
+        onclick: () => {
+          undoToast(`“${old.title}” deleted. Words you saved from it stay.`, store, () => {
+            store.remove(`source:${old.id}`);
+            store.remove(`transcript:${old.id}`);
+          });
+          app.go(`#/l/${id}/library`);
+        },
+      }, 'Delete from Library'));
+    footSub.textContent = mode === 'link' ? '' : 'tap any word to save it, right away';
+    footSub.hidden = mode === 'link';
+  }
+
+  const putSource = (newSid, extra) => {
     const existing = store.get(`source:${newSid}`);
     store.put(`source:${newSid}`, {
       ...(existing || {}), ...(old || {}),
       id: newSid, lang: id, type: st.type, status: st.status,
-      title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null,
       progress: progress.value.trim(), notes: notes.value.trim(),
       createdAt: old?.createdAt || existing?.createdAt || Date.now(), touchedAt: Date.now(),
+      ...extra,
     });
+  };
+  const save = () => {
+    if (mode === 'text') {
+      const raw = textBox.value.trim();
+      if (!raw) return textBox.focus();
+      const parsed = parseTranscript(raw, 'text');
+      const newSid = newId();
+      putSource(newSid, { title: title.value.trim() || raw.split('\n')[0].trim().slice(0, 80), url: '', youtubeId: null });
+      store.put(`transcript:${newSid}`, { sourceId: newSid, format: 'text', segments: parsed.segments, addedAt: Date.now() });
+      return app.go(`#/l/${id}/source/${newSid}`);
+    }
+    if (mode === 'file') {
+      if (!file.book) return toast(file.busy ? 'Still reading the file…' : 'Choose a file first.');
+      keepFileEdit();
+      const tr = fromChapters(file.book.chapters);
+      if (!tr.segments.length) return toast('No text left to add.');
+      const newSid = newId();
+      putSource(newSid, { title: title.value.trim() || file.book.title, author: file.book.author || '', url: '', youtubeId: null, file: file.name });
+      store.put(`transcript:${newSid}`, { sourceId: newSid, format: 'text', segments: tr.segments, chapters: tr.chapters, addedAt: Date.now() });
+      const start = tr.chapters[file.ch]?.start;
+      if (start) localStorage.setItem(`palabrista.read.${newSid}`, String(start));
+      return app.go(`#/l/${id}/source/${newSid}`);
+    }
+    const m = link.value.trim() ? parseMediaUrl(link.value) : null;
+    if (!title.value.trim() && !m) return title.focus();
+    const newSid = old?.id || (m ? sourceIdForUrl(m) : newId());
+    putSource(newSid, { title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null });
     app.go(`#/l/${id}/source/${newSid}`);
   };
 
+  if (mode !== 'link' && !textTypes.includes(st.type)) st.type = 'article';
+  drawChoices();
+  countText();
+  draw();
   return {
     el: screen({
       back: { href: old ? `#/l/${id}/source/${old.id}` : `#/l/${id}/library`, label: old ? 'Back' : 'Library' }, tag: l.name, title: old ? 'Edit' : 'Add to library',
-      body: h('section', { class: 'card pad stack' },
-        field('Link', link), detected,
-        field('Title', title),
-        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'What is it'), typeRow),
-        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Status'), statusRow),
-        field('Where you are', progress),
-        field('Notes', notes),
-        old && h('button', {
-          class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' },
-          onclick: () => {
-            undoToast(`“${old.title}” deleted. Words you saved from it stay.`, store, () => {
-              store.remove(`source:${old.id}`);
-              store.remove(`transcript:${old.id}`);
-            });
-            app.go(`#/l/${id}/library`);
-          },
-        }, 'Delete from Library')),
-      foot: roseButton(old ? 'Save' : 'Add it', { onclick: save }),
+      body: h('section', { class: 'card pad stack add-card' }, body),
+      foot: h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, old ? 'Save' : 'Add it'), footSub),
     }),
   };
 }
