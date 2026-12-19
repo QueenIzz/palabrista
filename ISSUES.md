@@ -542,6 +542,13 @@ is step 3, the frequency-list source.
       Inbox and quick capture (check `Make:` near line ~642), so change them together.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
+- [ ] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.**
+  It applies to the whole Library: the legend (new · seen · recognize · ★ learning · plain = known)
+  sits under the last line of a transcript (`sourceView`, the `.legend` block), so on a long text
+  or video she has to scroll to the bottom to read it. Fix: show it at the top, under the title
+  (reading view) or in the transcript's header row (videos), and keep it visible while she reads
+  (it scrolls with the header on a video's sticky column). Mocked in board 2 for the reading view;
+  mock the video page too before building.
 - [ ] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
   - **Before building: mock it fully and accurately** (phone sheet and desktop dropdown) on the main
     canvas, and wait for her OK.
