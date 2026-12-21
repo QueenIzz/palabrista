@@ -38,8 +38,8 @@ export function studyView(app, { lang: id }) {
   const reviewCard = h(due ? 'a' : 'section', { class: 'card pad review-cta s-review', href: due ? `#/review?lang=${id}&from=study` : null },
     h('div', { class: 'stack', style: { gap: '2px' } },
       h('span', { class: 'eyebrow' }, 'Review · moves your schedule'),
-      h('b', { class: 'cta-big' }, due ? `${plural(due, 'card')} due` : rs.done ? 'Done for today' : 'Nothing due'),
-      h('span', { class: 'small muted' }, due ? `≈ ${Math.max(1, Math.round(due * 0.4))} min${newN ? ` · ${newN} new` : ''}` : rs.next ? `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}` : 'Save words to make cards')),
+      h('b', { class: 'cta-big' }, due ? `${due} to review` : rs.done ? 'Done for today' : 'Nothing due'),
+      h('span', { class: 'small muted' }, due ? `≈ ${Math.max(1, Math.round(due * 0.4))} min${newN ? ` · ${newN} new` : ''}` : rs.next ? `Next: ${rs.nextCount} ${q.whenText(rs.next, now)}` : 'Save words to start practising')),
     due > 0 && h('span', { class: 'play', html: PLAY }));
 
   // Practice: ready-made sessions and her saved mixes. They leave the schedule alone.
@@ -56,13 +56,13 @@ export function studyView(app, { lang: id }) {
   const tile = (r, mix) => h(r.n ? 'a' : 'div', { class: `ptile${mix ? ' mix' : ''}${r.n ? '' : ' off'}`, href: r.n ? practiceHref({ ...r.f, ...(r.f.limit ? {} : { limit: '20' }) }) : null },
     h('b', null, mix ? '★ ' : '', r.title || r.name),
     h('span', { class: 'small muted' }, r.sub || 'Your saved mix'),
-    h('b', { class: 'small ptile-n' }, r.n ? `${Math.min(r.n, Number(r.f.limit) || 20)} cards →` : 'None yet'),
+    h('b', { class: 'small ptile-n' }, r.n ? `${Math.min(r.n, Number(r.f.limit) || 20)} to practise →` : 'None yet'),
     mix && h('button', { class: 'ptile-x', 'aria-label': `Forget ${r.name}`, title: 'Forget this mix', onclick: (e) => { e.preventDefault(); undoToast(`Mix “${r.name}” forgotten.`, store, () => store.remove(`mix:${r.id}`)); } }, icon('close', 12)));
   const practice = h('section', { class: 'stack s s-practice' },
     h('div', { class: 'row between sec-head' }, h('h2', null, 'Practice'), h('span', { class: 'tiny muted' }, 'leaves your schedule alone')),
     ready.some((r) => r.n) || mixes.length
       ? h('div', { class: 'ptiles' }, ready.filter((r) => r.n).map((r) => tile(r, false)), mixes.map((m) => tile(m, true)))
-      : h('p', { class: 'small muted', style: { margin: '0 4px' } }, 'Ready-made sessions show up here as your cards grow.'));
+      : h('p', { class: 'small muted', style: { margin: '0 4px' } }, 'Ready-made sessions show up here as your words grow.'));
 
   // Build your own: tap chips; nothing picked in a row means all of it.
   const f = { src: new Set(), stage: new Set(), kind: new Set(), limit: '20' };
@@ -85,7 +85,7 @@ export function studyView(app, { lang: id }) {
   const update = () => {
     const n = count(asQuery());
     const take = Math.min(n, Number(f.limit));
-    fill(matchText, n ? [h('b', null, `${take} of ${plural(n, 'card')}`), h('span', { class: 'small muted' }, ' match')] : h('span', { class: 'muted' }, 'Nothing matches'));
+    fill(matchText, n ? [h('b', null, `${take} of ${n}`), h('span', { class: 'small muted' }, ' match')] : h('span', { class: 'muted' }, 'Nothing matches'));
     startBtn.href = n ? practiceHref(asQuery()) : null;
     startBtn.classList.toggle('off', !n);
   };
@@ -101,7 +101,7 @@ export function studyView(app, { lang: id }) {
     h('div', null, h('h2', null, 'Build your own'), h('p', { class: 'small muted', style: { margin: '2px 0 0' } }, 'Tap to choose. Nothing picked = everything.')),
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'From'), srcBox),
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Stage'), chipRow('stage', [1, 2, 3, 4].map((k) => [String(k), STAGE[k].name]))),
-    kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)),
+    kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Practice type'), chipRow('kind', kinds)),
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'How many'), howMany),
     h('div', { class: 'row wrap', style: { justifyContent: 'flex-end' } },
       h('button', { type: 'button', class: 'btn-link small', style: { textDecoration: 'none' }, onclick: saveMix }, '☆ Save this mix')),
@@ -126,7 +126,7 @@ export function studyView(app, { lang: id }) {
         !l.signed && h('div', { class: 'stack s-conj', style: { gap: '14px' } },
           h('section', { class: 'card pad stack' },
             h('h2', null, 'Conjugation'),
-            h('p', { class: 'small muted', style: { margin: 0 } }, 'Pick the tenses to drill. Each of your verbs gets a card per tense once you recognize it; every review asks a different person.'),
+            h('p', { class: 'small muted', style: { margin: 0 } }, 'Pick the tenses to drill. Each of your verbs gets practice per tense once you recognize it; every review asks a different person.'),
             tenseToggles(app, l)),
           patternsSection(app, l)))],
       nav: langNav(id, 'study', () => addSheet(app, l)),

@@ -221,7 +221,7 @@ export function reviewView(app, params, query) {
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
       if (card.kind !== 'cloze' && !pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
-      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by your AI assistant' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix' && card.kind !== 'conj' && !pat) answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 
@@ -270,7 +270,7 @@ export function reviewView(app, params, query) {
           canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
     const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
-    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new cards were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
+    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new words were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
@@ -334,8 +334,8 @@ export function reviewView(app, params, query) {
       back: { href: back, label: backLabel }, tag: l?.name,
       title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
       body: h('section', { class: 'card pad stack' },
-        practice && !done && h('p', { style: { margin: 0 } }, 'No cards match that. Try a wider filter on the Study page.'),
-        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), done === 1 ? ' card' : ' cards', ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'No cards are waiting right now.'),
+        practice && !done && h('p', { style: { margin: 0 } }, 'Nothing matches that. Try a wider filter on the Study page.'),
+        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'Nothing is waiting right now.'),
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
         !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),

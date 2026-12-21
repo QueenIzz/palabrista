@@ -2,6 +2,7 @@
 
 import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
+import { DEFAULT_PRACTICE } from '../../model/capture.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
@@ -162,8 +163,23 @@ export function settingsView(app, params, query) {
   const cards = {
     you: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'You'), field('Name', name)),
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
-      field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
-      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern cards ', h('span', { class: 'small muted' }, '(accents never count)')))),
+      field('New words per day, per language', perDay, 'Reviews of words you already started are never capped.'),
+      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
+      (() => {
+        const cur = { ...DEFAULT_PRACTICE, ...(s.practice || {}) };
+        const toggleMode = (k, on) => save({ practice: { ...cur, [k]: on } });
+        const modes = [
+          ['cloze', 'Fill-in', 'The sentence with the word blanked out, when saved from a text'],
+          ['recognize', 'Word → meaning', 'See the word, say what it means'],
+          ['produce', 'Meaning → word', 'See the meaning, say the word'],
+          ['listen', 'Listening', 'Hear the clip, when saved from a timed video'],
+        ];
+        return h('div', { class: 'stack s', style: { marginTop: '6px' } },
+          h('span', { class: 'field-l' }, 'How new words are practised'),
+          modes.map(([k, label, sub]) => h('label', { class: 'sv-way' },
+            h('input', { type: 'checkbox', class: 'tick', checked: cur[k] || null, onchange: (e) => toggleMode(k, e.target.checked) }),
+            h('span', { class: 'stack', style: { gap: '0' } }, h('b', null, label), h('span', { class: 'tiny muted' }, sub)))));
+      })()),
     account: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Account & sync'), account),
     languages: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Languages'),
       q.langs(store).map((l) => h('div', { class: 'row between lang-row' },

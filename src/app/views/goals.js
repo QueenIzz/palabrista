@@ -198,10 +198,10 @@ export function goalsView(app, { lang: id }) {
       h('span', { class: 'small muted' }, p.level === 'C2' ? 'top of the scale' : `${p.ticked} of ${p.total} to ${p.next}`)))),
     h('div', { class: 'row between lvl-next' }, h('h3', null, nexts.length === 1 ? `Next up for ${nexts[0]}` : 'Next up'), h('span', { class: 'small muted' }, 'can-dos')),
     h('div', { class: 'cando' }, pick.map((g) => h('div', { class: `cando-row${g.done ? ' done' : ''}` }, check(g, false), h('span', { class: 'grow' }, g.text), h('span', { class: 'small muted' }, SKILLS[g.skill])))),
-    l.placement?.summary && h('p', { class: 'small muted', style: { margin: 0 } }, `From your AI assistant, ${ago(l.placement.at)}: “${l.placement.summary}”`),
+    l.placement?.summary && h('p', { class: 'small muted', style: { margin: 0 } }, `Checked ${ago(l.placement.at)}: “${l.placement.summary}”`),
     h('div', { class: 'row wrap', style: { gap: '6px 18px' } },
       !l.signed && h('a', { class: 'small', href: `#/l/${id}/diario`, style: { fontWeight: 800 } }, 'Try one in your diario →'),
-      h('a', { class: 'small', href: `#/l/${id}/placement`, style: { fontWeight: 800 } }, l.placement ? 'Find my level again →' : 'Find my level with your AI assistant →')));
+      h('a', { class: 'small', href: `#/l/${id}/placement`, style: { fontWeight: 800 } }, l.placement ? 'Find my level again →' : 'Find my level →')));
 
   // Time this week, by day
   const now = Date.now();

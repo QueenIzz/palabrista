@@ -630,7 +630,7 @@ is step 3, the frequency-list source.
   episode and the time, to sort later." Dismissed with "Got it" (remembered per device and synced
   as a setting), and reachable again from the ? tips. **Mock first** (phone and desktop, on a show
   item), then build. Pairs with the + menu rework's rename ("Save a word you heard").
-- [ ] **How the app talks about "cards" (Isabel, 2026-12-19; decided 2026-12-21).**
+- [x] **How the app talks about "cards" (Isabel, 2026-12-19; decided & built 2026-12-21, sw v79).**
   Her concerns, in her words: "I don't think it makes sense to treat those as different cards from
   a user perspective even if they are from an app perspective. And this info just feels
   unnecessary." Also: "keeps this sentence" makes it sound like the word itself isn't saved.
@@ -642,8 +642,14 @@ is step 3, the frequency-list source.
       Palabrista choose practice modes automatically from the word's stage and context (with
       optional quiet global toggles in Settings → Study, and Pause/Delete on the word page or All
       cards for any single annoying prompt).
-  - The board 3 mock already drops the cards line and says "saves the word, with this sentence,
-    to practise".
+  - **Built 2026-12-21 (sw v79; note for Claude):** added `defaultPracticeKinds` + `DEFAULT_PRACTICE`
+    in `src/model/capture.js` (tested in `test/capture.test.mjs`), added the quiet "How new words
+    are practised" checkboxes in `src/app/views/settings.js` (stored in synced `settings.practice`),
+    removed the practice-mode picker from `captureSheet` + `inboxView` (`library.js`), `newWordView`
+    (`words.js`), and `importView` (`extras.js`), and updated user-facing copy outside `cards.js`
+    across `home.js`, `study.js`, `review.js`, `words.js`, `diario.js`, `common.js`, `settings.js`,
+    `help.js`, and `library.js` to use plain counts ("12 to review") and "Practice". (`practiseRows`
+    and `WAYS` stay exported from `library.js` since `capture.js` ASL sign view still imports them.)
 - [x] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
   - **Built 2026-12-19, as board 4:** three groups in `add.js` (popMenu takes `{ heading }` rows);
     Library's + opens Add to library. Quick capture left the menu (it's on a show's page).
@@ -708,13 +714,17 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
   - 300k+ word novel benchmark (synthetic 312k words, 40 chapters, 19,200 sentences): `fromChapters` 275 ms, raw `transcript:` JSON 2.35 MB (~800 KB gzipped for realistic prose, well under Supabase limits and write-once), `nameFinder` full book 228 ms once (WeakMap-cached), single chapter tokenize 5 ms. One `transcript:` record is fine for now—no chapter-splitting needed unless real phone testing shows lag (if it does, memoize `totalWordsIn` in `reader.js` first).
   - EPUB images, footnotes and tables are dropped or flattened. Fine for now; note it if a book reads oddly.
   - Scanned PDFs already throw a clear "no text / scanned pages, needs a photo-to-text step" error in `books.js`.
-- [ ] **"Your AI assistant" wording in copy-and-paste flows (decided 2026-12-21).** Still in diario
-  corrections, Import, Talk it through, Goals' Find my level, help, and "Ask your AI assistant for
-  N meanings" in Library.
+- [x] **"Your AI assistant" wording in copy-and-paste flows (decided & built 2026-12-21, sw v79).**
   - **Decided (2026-12-21):** When the connector is active (`connectorUsed`), collapse
     copy-and-paste flows behind an "Or copy and paste instead ▾" toggle (and align Inbox meanings
     with the same pattern). Drop passive "by/from your AI assistant" source labels (e.g. review
     examples, Goals placement summary) to match Connector round 2's rule.
+  - **Built 2026-12-21 (sw v79; note for Claude):** when `q.connectorUsed(store)` is true,
+    copy-and-paste fallbacks now collapse inside `<details class="pl-prompt">` in `diario.js`
+    (`correctSheet`), `extras.js` (`placementView`), and `library.js` (`claudeMeanings`, which now
+    also shows the connector prompt up top). Dropped passive source labels in `review.js`
+    (`example` instead of `example by your AI assistant`) and `goals.js` (`Checked …` instead of
+    `From your AI assistant, …`).
 
 ## Diario
 - [x] (Isabel) There isn't a new prompt for the diario each day. Fixed with the Diario redesign.

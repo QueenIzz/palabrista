@@ -7,7 +7,7 @@ import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
 import { usedInEntry } from '../../model/stages.js';
 import { formatTime } from '../../model/transcript.js';
-import { captureFromText, WORD_KINDS, wordExamples } from '../../model/capture.js';
+import { captureFromText, WORD_KINDS, wordExamples, defaultPracticeKinds } from '../../model/capture.js';
 import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
@@ -225,12 +225,12 @@ function nextStep(app, l, w) {
   const line = (text, btn) => h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Next: '), text), btn);
   const due = w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
   if (w.stage <= 1) {
-    if (!has(rec)) return line('make a card that asks what it means.', smallButton('Make the card', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
-    return line(`get its recognition card right a few days running (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
+    if (!has(rec)) return line('start practising what it means.', smallButton('Start practising', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
+    return line(`get it right a few days running when you see it (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
   }
   if (w.stage === 2) {
-    if (!has(prod)) return line(`recall it: a card that gives the meaning and asks for the ${l.signed ? 'sign' : 'word'}.`, smallButton('Make the card', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [prod]) }));
-    return line('get the recall card right a few days running.', due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
+    if (!has(prod)) return line(`practise recalling the ${l.signed ? 'sign' : 'word'} from its meaning.`, smallButton('Add recall practice', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [prod]) }));
+    return line('recall it a few days running.', due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
   }
   if (w.stage === 3) {
     return l.signed
@@ -337,7 +337,7 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
     listEl,
     h('div', { class: 'row wrap' }, smallButton('Copy a prompt for your AI assistant', { onclick: async () => toast((await copyText(meaningsPrompt(active().map((r) => ({ text: r.w, lemma: r.w })), l.name))) ? 'Copied.' : 'Copy failed.') })),
     reply,
-    roseButton('Make cards', {
+    roseButton('Start practising', {
       onclick: () => {
         const left = active();
         const pace = q.paceText(store, l.id);
@@ -347,7 +347,7 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
           q.addWordCards(store, l.id, r.lemma, r.meaning.value.trim() ? ['recognize', 'produce'] : ['recognize']);
         }
         s.close();
-        toast([left.length ? `${plural(left.length, 'word')} added. ${pace}` : 'No cards made.', knownCount ? ` ${knownCount} marked known.` : '']);
+        toast([left.length ? `${plural(left.length, 'word')} added to practise. ${pace}` : 'Nothing added.', knownCount ? ` ${knownCount} marked known.` : '']);
       },
     })), { label: 'Holes up top' });
 }
@@ -414,8 +414,8 @@ function wordPane(app, l, w) {
       h('b', null, st.name), h('span', { class: 'tiny' }, k === w.stage && k !== 2 && k !== 3 ? 'You are here' : why));
   }));
 
-  // Each card a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
-  const cardsList = h('div', { class: 'kind-chips' }, w.cards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit this card', onclick: () => editCard(app, c) },
+  // Each practice mode as a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
+  const cardsList = h('div', { class: 'kind-chips' }, w.cards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit or pause', onclick: () => editCard(app, c) },
     h('b', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
     h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
   const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !w.cards.some((c) => c.kind === k));
@@ -426,7 +426,7 @@ function wordPane(app, l, w) {
       const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
       return h('div', { class: 'ctx' },
         c.sentence ? h('i', null, '“', marked(c.sentence, c.span), '”') : h('span', null, c.text),
-        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page != null && c.page !== '' ? ` · ${typeof c.page === 'number' ? `p. ${c.page}` : c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', !l.signed && c.sentence ? [' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => patternSheet(app, l, null, { sentence: c.sentence }) }, 'practise as a pattern')] : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted, with the cards made from it.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
+        h('span', { class: 'tiny muted' }, [src ? h('a', { href: `#/l/${id}/source/${src.id}` }, src.title) : c.via === 'phone' ? 'From your phone' : 'Quick capture', c.t != null ? ` · ${formatTime(c.t)}` : '', c.page != null && c.page !== '' ? ` · ${typeof c.page === 'number' ? `p. ${c.page}` : c.page}` : '', c.meaning ? ` · “${c.meaning}”` : '', !l.signed && c.sentence ? [' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => patternSheet(app, l, null, { sentence: c.sentence }) }, 'practise as a pattern')] : '', ' · ', h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast('Sentence deleted.', store, () => { store.list('card:').filter((k) => k.captureId === c.id).forEach((k) => store.remove(`card:${k.id}`)); store.remove(`capture:${c.id}`); }) }, 'delete')]));
     }));
 
   // Verb table, examples, mistakes: when a word has none, its other half takes the full width.
@@ -452,8 +452,8 @@ function wordPane(app, l, w) {
       left.length > 0 && h('div', { class: 'stack' }, left),
       h('div', { class: 'stack' },
         met,
-        h('div', { class: 'stack s' }, h('h2', null, `Cards · ${w.cards.length}`),
-          w.cards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'No cards yet.'),
+        h('div', { class: 'stack s' }, h('h2', null, 'Practice'),
+          w.cards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'Not in practice yet.'),
           missing.length > 0 && h('div', { class: 'row wrap' }, missing.map((k) => smallButton(`+ ${k.includes('recognize') ? (l.signed ? 'Sign → meaning' : 'Word → meaning') : l.signed ? 'Meaning → sign' : 'Meaning → word'}`, { onclick: () => q.addWordCards(store, id, lemma, [k]) })))))),
     h('div', { class: 'row wrap', style: { gap: '8px' } },
       h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ↗'),
@@ -464,7 +464,7 @@ function wordPane(app, l, w) {
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
         onclick: () => {
-          undoToast(`“${lemma}” deleted${[w.cards.length && plural(w.cards.length, 'card'), caps.length && plural(caps.length, 'saved sentence')].filter(Boolean).map((x, i) => (i ? ' and ' : ', with its ') + x).join('')}.`, store, () => {
+          undoToast(`“${lemma}” deleted.`, store, () => {
             w.cards.forEach((c) => store.remove(`card:${c.id}`));
             caps.forEach((c) => store.remove(`capture:${c.id}`));
             store.remove(key);
@@ -482,13 +482,12 @@ function wordPane(app, l, w) {
 function startRow(app, l, w) {
   const st = q.wordStart(app.store, l.id, w.lemma);
   if (!st) return null;
-  const cardsWord = plural(st.n, 'new card');
   const set = (when) => q.startSooner(app.store, l.id, w.lemma, when);
   const undo = h('button', { class: 'btn-link small', onclick: () => set(null) }, 'Undo');
-  if (st.today) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ Starting today. '), `${w.lemma} is first in today's new cards, even past your daily limit.`), undo);
+  if (st.today) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ Starting today. '), `${w.lemma} is first in today's new words, even past your daily limit.`), undo);
   if (st.first) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ First in line. '), `It starts ${q.dayText(st.offset)}.`), h('span', { class: 'row', style: { gap: '12px' } }, st.offset > 0 && smallButton('Start today', { onclick: () => set('today') }), undo));
   return h('div', { class: 'start-row' },
-    h('span', null, h('b', null, `${cardsWord} waiting. `), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${q.dayText(st.offset)}. ` : `It starts ${q.dayText(st.offset)}. `, st.offset > 0 ? 'Want it sooner?' : ''),
+    h('span', null, h('b', null, 'Waiting to start. '), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${q.dayText(st.offset)}. ` : `It starts ${q.dayText(st.offset)}. `, st.offset > 0 ? 'Want it sooner?' : ''),
     st.offset > 0 && h('span', { class: 'row', style: { gap: '8px' } },
       smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') })));
 }
@@ -507,8 +506,8 @@ function claudeCard(l, w, save) {
     pic && h('div', { class: 'stack s' },
       h('img', { class: 'word-pic', src: pic.thumb || pic.url, alt: w.lemma }),
       h('span', { class: 'tiny muted' }, pic.page ? h('a', { href: pic.page, target: '_blank', rel: 'noopener' }, pic.credit || 'Wikimedia Commons') : pic.credit),
-      h('span', { class: 'small muted' }, 'On Recall cards, this picture is shown instead of the English.'),
-      toggles([['cue', 'Use on Recall cards']], { cue: w.pictureCue !== false }, (st) => save({ pictureCue: st.cue })),
+      h('span', { class: 'small muted' }, 'On Recall prompts, this picture is shown instead of the English.'),
+      toggles([['cue', 'Use on Recall prompts']], { cue: w.pictureCue !== false }, (st) => save({ pictureCue: st.cue })),
       h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', color: 'var(--muted)' }, onclick: () => save({ image: null }) }, 'Remove the picture')));
 }
 
@@ -519,25 +518,24 @@ export function newWordView(app, { lang: id }, query) {
   const l = q.lang(store, id);
   const word = input({ placeholder: l.signed ? 'Gloss: FINISH, HAVE-TO…' : 'la madrugada, aprovechar…', value: query.w || '' });
   const meaning = input({ placeholder: 'meaning' });
-  const example = textarea({ placeholder: l.signed ? 'An example (glossed), optional' : 'A sentence with it, optional (makes a fill-in card possible)', style: { minHeight: '70px' } });
-  const make = l.signed ? { 'sign-recognize': true, 'sign-produce': false } : { recognize: true, produce: true, cloze: false };
-  const kinds = l.signed ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']] : [['recognize', 'Word → meaning'], ['produce', 'Meaning → word'], ['cloze', 'Fill-in (needs the sentence)']];
+  const example = textarea({ placeholder: l.signed ? 'An example (glossed), optional' : 'A sentence with it, optional (also makes a fill-in prompt)', style: { minHeight: '70px' } });
 
   const save = (again) => {
     const text = word.value.trim();
     if (!text) return word.focus();
     const lemma = fold(text);
+    const st = q.stageMap(store, id).get(lemma) ?? 0;
     q.ensureWord(store, id, lemma, { meaning: meaning.value.trim() });
-    const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
-    let made = q.addWordCards(store, id, lemma, chosen.filter((k) => WORD_KINDS.includes(k))).length;
     const ex = example.value.trim();
+    const at = ex ? ex.toLocaleLowerCase().indexOf(text.toLocaleLowerCase()) : -1;
+    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: at >= 0, hasTime: false, stage: st, prefs: q.settings(store).practice });
+    let made = q.addWordCards(store, id, lemma, chosen.filter((k) => WORD_KINDS.includes(k))).length;
     if (ex) {
-      const at = ex.toLocaleLowerCase().indexOf(text.toLocaleLowerCase());
       const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, at), selEnd: at >= 0 ? at + text.length : 0, lemma, meaning: meaning.value.trim(), now: Date.now() });
       if (at < 0) cap.span = null;
       made += q.saveCapture(store, cap, chosen.filter((k) => k === 'cloze')).length;
     }
-    toast(['Added ', h('b', null, lemma), made ? ` with ${plural(made, 'card')}.` : '.']);
+    toast(['Added ', h('b', null, lemma), made ? ' to practise.' : '.']);
     if (again) {
       word.value = meaning.value = example.value = '';
       word.focus();
@@ -551,7 +549,6 @@ export function newWordView(app, { lang: id }, query) {
         field(l.signed ? 'Sign (gloss)' : 'Word or phrase', word),
         field('Meaning', meaning),
         field('Example', example),
-        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Cards'), toggles(kinds, make)),
         h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => save(true) }, 'Save and add another')),
       foot: roseButton('Save', { onclick: () => save(false) }),
     }),

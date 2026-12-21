@@ -7,7 +7,7 @@ import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
 import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote } from '../../model/transcript.js';
 import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
-import { captureFromSegment } from '../../model/capture.js';
+import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { youtubePlayer } from '../youtube.js';
 import { discoverFor } from '../../data/discover.js';
@@ -673,14 +673,13 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   let edited = false;
   const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
   const meaning = input({ value: word()?.meaning || '', placeholder: 'in your words' });
-  const make = lastMake(l.signed);
   const hasTime = seg.t != null && !!src.youtubeId;
-  if (!hasTime) make.listen = false;
   const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'look it up ↗');
-  const kinds = l.signed
-    ? [WAYS['sign-recognize'], WAYS['sign-produce']]
-    : [WAYS.cloze, WAYS.recognize, WAYS.produce, ['listen', 'Listening', hasTime ? 'Hear the line, catch the word' : 'Needs a video or audio with times', !hasTime]];
-  const chosen = () => kinds.filter(([k, , , off]) => make[k] && !off).map(([k]) => k);
+  const chosen = () => {
+    const w = word();
+    const st = w ? q.stageMap(store, l.id).get(w.lemma) ?? 0 : 0;
+    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!seg.text.trim(), hasTime, stage: st, prefs: q.settings(store).practice });
+  };
 
   const head = h('div', { class: 'sheet-head' });
   const body = h('div', { class: 'stack' });
@@ -711,10 +710,9 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
           hasTime && replay && h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · ▶ replay this line`)),
       !phrase && toks.length > 1 && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { phrase = true; draw(); } }, 'Save a phrase instead'),
       h('label', { class: 'field' }, h('span', { class: 'field-l row between' }, 'What it means (optional)', lookup), meaning),
-      open && practiseRows(kinds, make, draw),
       known && !lineSaved && h('button', { class: 'sv-ans glass', onclick: keepLine }, h('b', null, `Add this line to “${known.lemma}”`), h('span', { class: 'sv-sub' }, 'you’re already learning it · nothing new to practise')),
       h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), learnSub),
-      h('button', { class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · no cards')));
+      h('button', { class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · out of review')));
     learnSub.textContent = chosen().length ? 'saves the word, with this sentence, to practise' : 'saved to your Inbox, to practise later';
   }
 
@@ -747,7 +745,6 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
   }
   function save() {
     const capture = newCapture(true);
-    rememberMake(l.signed, make);
     const ways = chosen();
     q.saveCapture(store, capture, ways, { suggested: suggest() });
     if (!ways.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
@@ -770,9 +767,11 @@ export function inboxView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
   const items = q.inbox(store, id);
-  const kinds = l.signed ? [WAYS['sign-recognize'], WAYS['sign-produce']] : [WAYS.cloze, WAYS.recognize, WAYS.produce];
-  const make = lastMake(l.signed);
-  const chosen = () => kinds.filter(([k]) => make[k]).map(([k]) => k);
+  const waysFor = (c) => {
+    const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
+    const st = c.lemma ? q.stageMap(store, id).get(fold(c.lemma)) ?? 0 : 0;
+    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!clozeParts(c), hasTime: c.t != null && !!src?.youtubeId, stage: st, prefs: q.settings(store).practice });
+  };
 
   const row = (c) => {
     const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
@@ -784,7 +783,7 @@ export function inboxView(app, { lang: id }) {
         h('span', { class: 'tiny muted ellipsis' }, [src?.title || (c.via === 'phone' ? 'From your phone' : c.via === 'extension' ? 'From the browser' : 'Quick capture'), c.t != null ? formatTime(c.t) : '', ago(c.createdAt)].filter(Boolean).join(' · ')),
         h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete', onclick: () => undoToast('Capture deleted.', store, () => store.remove(`capture:${c.id}`)) }, icon('trash', 15))),
       sentence && h('div', null, sentence),
-      c.unsure && h('span', { class: 'tiny', style: { color: 'var(--rose-ink)' } }, 'Spelling not checked: fix it before making cards.'),
+      c.unsure && h('span', { class: 'tiny', style: { color: 'var(--rose-ink)' } }, 'Spelling not checked: fix it before learning.'),
       c.note && h('div', { class: 'small muted' }, c.note),
       h('div', { class: 'grid2', style: { gap: '8px' } }, lemma, meaning),
       h('div', { class: 'row wrap', style: { gap: '6px' } },
@@ -792,7 +791,7 @@ export function inboxView(app, { lang: id }) {
           class: 'btn-small solid',
           onclick: () => {
             const cap = { ...store.get(`capture:${c.id}`), unsure: false };
-            const made = q.saveCapture(store, { ...cap, inbox: false }, chosen());
+            const made = q.saveCapture(store, { ...cap, inbox: false }, waysFor(cap));
             toast(made.length ? ['Saved ', h('b', null, cap.lemma), ' to practise.'] : ['Filed ', h('b', null, cap.lemma), ' with your words, nothing to practise yet.']);
           },
         }),
@@ -806,10 +805,8 @@ export function inboxView(app, { lang: id }) {
       back: { href: `#/l/${id}/library`, label: 'Library' }, tag: l.name, title: 'Inbox',
       right: !l.signed && smallButton('+ Quick capture', { href: `#/l/${id}/quick` }),
       body: items.length ? [
-        h('div', { class: 'card pad-s stack s' },
-          practiseRows(kinds, make, () => rememberMake(l.signed, make), 'How to practise them'),
-          needMeaning.length > 0 && h('div', { class: 'row wrap' },
-            smallButton(`Ask your AI assistant for ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) }))),
+        needMeaning.length > 0 && h('div', { class: 'card pad-s row wrap' },
+          smallButton(`Fill ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) })),
         h('div', { class: 'stack' }, items.map(row)),
       ] : h('div', { class: 'card pad empty-note muted stack s' },
         h('span', null, 'Nothing to sort. Quick captures, and words from your phone or the browser, land here.'),
@@ -819,21 +816,28 @@ export function inboxView(app, { lang: id }) {
       foot: items.length > 0 && roseButton(`Learn all ${items.length}`, {
         onclick: () => {
           const all = q.inbox(store, id);
-          for (const c of all) q.saveCapture(store, { ...c, inbox: false, unsure: false }, chosen());
-          toast(chosen().length ? `Saved ${plural(all.length, 'word')} to practise.` : `Filed ${plural(all.length, 'word')} with your words.`);
+          let any = 0;
+          for (const c of all) any += q.saveCapture(store, { ...c, inbox: false, unsure: false }, waysFor(c)).length;
+          toast(any ? `Saved ${plural(all.length, 'word')} to practise.` : `Filed ${plural(all.length, 'word')} with your words.`);
         },
       }),
     }),
   };
 }
 
-/** Copy a meanings prompt for Claude, then read the pasted reply back into the captures. */
+/** Fill meanings: ask the AI assistant directly when the connector is set up, with copy-and-paste collapsed underneath. */
 export function claudeMeanings(app, l, caps) {
+  const hasConn = q.connectorUsed(app.store);
+  const phrase = `Fill in meanings for my unsorted ${l.code === 'es' ? 'Spanish' : l.name} words in Palabrista`;
+  const viaConnector = hasConn && h('div', { class: 'ask-ai stack s' },
+    h('b', null, 'Ask your AI assistant'),
+    h('span', { class: 'small' }, '“', phrase, '”'),
+    h('span', { class: 'tiny muted' }, 'It fills in meanings, examples and notes on your words. They show up at the next sync.'),
+    smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(phrase)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }));
   const prompt = meaningsPrompt(caps, l.code === 'es' ? 'Spanish' : l.name);
   const reply = textarea({ placeholder: "Paste your AI assistant's reply here", style: { minHeight: '140px' } });
   const out = h('p', { class: 'small', style: { margin: 0 } });
-  const s = sheet(h('div', { class: 'stack' },
-    h('div', { class: 'sheet-head' }, h('h2', null, 'Meanings from your AI assistant'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+  const pasteFlow = [
     h('p', { class: 'small muted', style: { margin: 0 } }, `1. Copy the prompt (${plural(caps.length, 'word')}, each with its sentence). 2. Paste it into your AI assistant. 3. Paste the reply below.`),
     smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }),
     reply, out,
@@ -850,5 +854,12 @@ export function claudeMeanings(app, l, caps) {
         s.close();
         toast(`Filled ${plural(got.length, 'meaning')}.`);
       },
-    })), { label: 'Meanings from your AI assistant' });
+    }),
+  ];
+  const s = sheet(h('div', { class: 'stack' },
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Fill in meanings'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    viaConnector,
+    hasConn
+      ? h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'Or copy and paste instead'), h('div', { class: 'stack', style: { marginTop: '10px' } }, ...pasteFlow))
+      : pasteFlow), { label: 'Fill in meanings' });
 }

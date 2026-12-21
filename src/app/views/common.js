@@ -166,8 +166,8 @@ export function commonView(app, { lang: id }, query) {
       })),
       h('div', { class: 'grow' }),
       // Words collected before the redesign still need making into cards.
-      sess.learn.length > 0 && h('button', { class: 'btn-ghost glass', onclick: () => makeCards(false) }, `Make ${plural(sess.learn.length, 'card')} from earlier`),
-      h('span', { class: 'tiny muted' }, 'Practice words get their cards straight away: they start with your new cards each day.'));
+      sess.learn.length > 0 && h('button', { class: 'btn-ghost glass', onclick: () => makeCards(false) }, `Start ${plural(sess.learn.length, 'word')} from earlier`),
+      h('span', { class: 'tiny muted' }, 'Practice words join your review straight away, starting with your new words each day.'));
   };
 
   /* ── Phone: one word at a time ── */
@@ -175,7 +175,7 @@ export function commonView(app, { lang: id }, query) {
   // between. After Practice a slim bar asks where to start (Seen picked); otherwise one line, with
   // Undo either way. The first few visits the card wiggles once to show it moves.
   const phoneEl = h('div', { class: 'cw-phone' });
-  const LV = [['seen', 'Seen', 'new cards'], ['recognize', 'Recognize', 'I get it when I see it'], ['recall', 'Recall', 'I can say it']];
+  const LV = [['seen', 'Seen', 'start fresh'], ['recognize', 'Recognize', 'I get it when I see it'], ['recall', 'Recall', 'I can say it']];
   const SAID = { known: 'you know it', later: 'for later', use: 'you use it' };
   const WIGGLE = 'palabrista.cwWiggle';
   let wiggle = !matchMedia('(prefers-reduced-motion: reduce)').matches && Number(localStorage.getItem(WIGGLE) || 0) < 3;
@@ -201,7 +201,7 @@ export function commonView(app, { lang: id }, query) {
         const nx = bands[bands.indexOf(band) + 1];
         const np = sess.practice.length;
         return h('section', { class: 'card cw-done' }, h('span', { class: 'small muted' }, bandLabel(band)), h('h2', null, 'All sorted'),
-          h('p', null, np ? [h('b', null, np), ` to practise: they start ${q.dayText(q.newCardsStart(store, id).offset)}, with your new cards each day.`] : `Every ${unit.slice(0, -1)} here is sorted.`, sess.later.length ? [' ', h('b', null, sess.later.length), ' for later.'] : ''),
+          h('p', null, np ? [h('b', null, np), ` to practise: they start ${q.dayText(q.newCardsStart(store, id).offset)}, with your new words each day.`] : `Every ${unit.slice(0, -1)} here is sorted.`, sess.later.length ? [' ', h('b', null, sess.later.length), ' for later.'] : ''),
           h('div', { class: 'row', style: { gap: '10px', justifyContent: 'center', flexWrap: 'wrap' } },
             nx && h('a', { class: 'btn', href: `#/l/${id}/common?b=${nx[0]}` }, `Next: ${bandLabel(nx)} →`),
             h('a', { class: 'btn-ghost glass', href: `#/l/${id}/goals` }, 'Back to Goals')));
@@ -232,7 +232,7 @@ export function commonView(app, { lang: id }, query) {
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
         r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'practise · Seen', recognize: 'practise · Recognize', recall: 'practise · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours') : null))),
       // Words collected on the old desktop list still need making into cards.
-      !big && sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Make cards →'))));
+      !big && sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Start practising →'))));
     wireSwipe();
     // Keep the start-it-at bar clear of the tab bar on short phones.
     if (after) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
@@ -349,7 +349,7 @@ export function commonView(app, { lang: id }, query) {
       ? screen({
         back: { href: `#/l/${id}/goals`, label: 'Goals' }, tag: signs ? 'Everyday ASL' : `Everyday ${langEn(l)}`, wide: true,
         body: [h('div', { class: 'page-top' }, h('h1', { class: 'title' }, `Go through the common ${unit}`),
-          h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you learn become cards.`)),
+          h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you choose to practise join your review.`)),
         h('div', { class: 'cw-grid' }, jumpEl, h('div', { class: 'cw-mid' }, phoneEl), sideEl)],
         nav: langNav(id, 'goals'),
       })
