@@ -12,10 +12,11 @@ import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
 import { editCard, KIND_NAME, cardWhen } from './cards.js';
-import { wordMistakes } from './mistakes.js';
+import { wordMistakes, mistakesOf, mistakeSheet } from './mistakes.js';
 import { verbSection } from './conjugation.js';
-import { patternSheet } from './patterns.js';
+import { patternSheet, patternsSection } from './patterns.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
+import { matchFromName, PATTERN_Q } from '../../model/patterns.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
 export function coverage(list, stageOf, minStage = 2) {
@@ -40,18 +41,28 @@ export function wordsView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
   const ws = q.words(store, id);
+  const pats = l.signed ? [] : q.patterns(store, id);
+  const mks = mistakesOf(store, id);
+  const fixCards = new Map(q.cards(store, id).filter((c) => c.kind === 'fix').map((c) => [c.mistakeId, c]));
   const lem = q.lemmatizer(store, id);
   const freq = q.frequencyList(store, id)?.words || [];
   const unitName = l.signed ? 'signs' : 'words';
   const counts = q.stageCounts(store, id);
-  const filter = query.stage != null && query.stage !== '' ? Number(query.stage) : null;
+  const stageQ = query.stage || '';
+  const special = ['patterns', 'mistakes', 'slipping', 'paused'].includes(stageQ) ? stageQ : null;
+  const filter = !special && stageQ !== '' ? Number(stageQ) : null;
   const search = query.q || '';
   const wide = wideScreen();
 
+  const isSlipping = (cs) => (cs || []).some((c) => !c.suspended && (c.fsrs?.lapses || 0) >= 4);
+  const isPaused = (cs) => (cs || []).length > 0 && (cs || []).every((c) => c.suspended);
+  const slipCount = ws.filter((w) => isSlipping(w.cards)).length + pats.filter((p) => isSlipping(p.cards)).length;
+  const pausedCount = ws.filter((w) => isPaused(w.cards)).length + pats.filter((p) => isPaused(p.cards)).length;
+
   const sort = query.sort || (freq.length ? 'freq' : 'added');
   const src = query.src || '';
-  const params = (patch) => new URLSearchParams(Object.entries({ stage: filter ?? '', q: search, sort: query.sort || '', src, w: query.w || '', ...patch }).filter(([, v]) => v !== '' && v != null));
-  const goList = (patch) => app.go(`#/l/${id}/words?${params({ w: '', ...patch })}`);
+  const params = (patch) => new URLSearchParams(Object.entries({ stage: special || (filter ?? ''), q: search, sort: query.sort || '', src, w: query.w || '', p: query.p || '', m: query.m || '', ...patch }).filter(([, v]) => v !== '' && v != null));
+  const goList = (patch) => app.go(`#/l/${id}/words?${params({ w: '', p: '', m: '', ...patch })}`);
   const rank = new Map(freq.map((w, i) => [lem(w), i]));
   const fromSrc = src ? new Set(q.captures(store, id).filter((c) => c.sourceId === src).map((c) => c.lemma)) : null;
   const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
@@ -62,62 +73,328 @@ export function wordsView(app, { lang: id }, query) {
     due: (a, b) => nextDue(a) - nextDue(b),
     az: (a, b) => a.lemma.localeCompare(b.lemma, l.code || 'es'),
   };
-  const matching = ws
-    .filter((w) => (filter == null || w.stage === filter) && (!fromSrc || fromSrc.has(w.lemma)) && (!search || w.lemma.includes(fold(search)) || (w.meaning || '').toLowerCase().includes(search.toLowerCase())))
+  const qf = fold(search);
+  const matching = (special === 'patterns' || special === 'mistakes') ? [] : ws
+    .filter((w) => {
+      if (special === 'slipping' && !isSlipping(w.cards)) return false;
+      if (special === 'paused' && !isPaused(w.cards)) return false;
+      if (filter != null && w.stage !== filter) return false;
+      if (fromSrc && !fromSrc.has(w.lemma)) return false;
+      if (search && !w.lemma.includes(qf) && !(w.meaning || '').toLowerCase().includes(search.toLowerCase())) return false;
+      return true;
+    })
     .sort(sorters[sort] || sorters.added);
-  const list = matching.slice(0, Number(query.n) || 200);
-  const chosen = wide ? (list.find((w) => w.lemma === query.w) || ws.find((w) => w.lemma === query.w) || list[0]) : null;
-  const wordHref = (w) => (wide ? `#/l/${id}/words?${params({ w: w.lemma })}` : `#/l/${id}/word/${encodeURIComponent(w.lemma)}`);
+  const matchingPats = (special === 'patterns' || special === 'slipping' || special === 'paused' || (!special && filter == null && !src))
+    ? pats.filter((p) => {
+      if (special === 'slipping' && !isSlipping(p.cards)) return false;
+      if (special === 'paused' && !isPaused(p.cards)) return false;
+      if (search && !fold(p.name).includes(qf) && !fold(p.meaning || '').includes(qf)) return false;
+      return true;
+    })
+    : [];
+  const matchingMks = special === 'mistakes'
+    ? mks.filter((m) => !search || fold(m.wrong).includes(qf) || fold(m.right).includes(qf) || fold(m.why || '').includes(qf) || fold(m.lemma || '').includes(qf))
+    : [];
 
-  const searchBox = liveSearch(input({ class: 'inp search', placeholder: `Search ${unitName} or meanings`, value: search, type: 'search' }), 'words', (v) => { history.replaceState(null, '', `#/l/${id}/words?${params({ w: '', q: v })}`); app.rerender(); });
+  const list = matching.slice(0, Number(query.n) || 200);
+  const chosenMk = wide ? (matchingMks.find((m) => m.id === query.m) || (special === 'mistakes' ? matchingMks[0] : null)) : null;
+  const chosenPat = wide && !chosenMk ? (matchingPats.find((p) => p.id === query.p) || (special === 'patterns' ? matchingPats[0] : null)) : null;
+  const chosen = wide && !chosenMk && !chosenPat ? (list.find((w) => w.lemma === query.w) || ws.find((w) => w.lemma === query.w) || list[0]) : null;
+  const wordHref = (w) => (wide ? `#/l/${id}/words?${params({ p: '', m: '', w: w.lemma })}` : `#/l/${id}/word/${encodeURIComponent(w.lemma)}`);
+  let openSheet;
+
+  // Bulk select mode (quiet "Select" toggle)
+  let selecting = false;
+  const selKeys = new Set(); // 'w:<lemma>' | 'p:<id>' | 'm:<id>'
+  const cardsOfSel = () => {
+    const out = [];
+    for (const k of selKeys) {
+      if (k.startsWith('w:')) { const w = ws.find((x) => x.lemma === k.slice(2)); if (w) out.push(...w.cards); }
+      else if (k.startsWith('p:')) { const p = pats.find((x) => x.id === k.slice(2)); if (p) out.push(...(p.cards || [])); }
+      else if (k.startsWith('m:')) { const c = fixCards.get(k.slice(2)); if (c) out.push(c); }
+    }
+    return out;
+  };
+
+  const searchBox = liveSearch(input({ class: 'inp search', placeholder: `Search ${unitName}${!l.signed ? ', patterns' : ''} or meanings`, value: search, type: 'search' }), 'words', (v) => { history.replaceState(null, '', `#/l/${id}/words?${params({ w: '', p: '', m: '', q: v })}`); app.rerender(); });
   const sel = (opts, value, key, label) => h('label', { class: 'mini-sel' }, h('span', null, label, ' '),
     h('select', { 'aria-label': label, onchange: (e) => goList({ [key]: e.target.value }) }, opts.map(([v, t]) => h('option', { value: v, selected: v === value }, t))));
   const sources = q.sources(store, id);
-  const chips = [['', `All ${ws.length.toLocaleString()}`], ...STAGE.slice(1).map((st, i) => [String(i + 1), `${st.name} ${counts[i + 1].toLocaleString()}`]).filter(([k], i) => i < 4 || counts[5])];
+  const chips = [
+    ['', `All ${(ws.length + pats.length).toLocaleString()}`],
+    ...STAGE.slice(1).map((st, i) => [String(i + 1), `${st.name} ${counts[i + 1].toLocaleString()}`]).filter(([k], i) => i < 4 || counts[5]),
+    ...(!l.signed ? [['patterns', `Patterns ${pats.length}`]] : []),
+    ['mistakes', `Mistakes ${mks.length}`],
+    ...(slipCount > 0 ? [['slipping', `⚑ Keep slipping ${slipCount}`]] : []),
+    ...(pausedCount > 0 ? [['paused', `⏸ Paused ${pausedCount}`]] : []),
+  ];
 
-  const rows = list.map((w) => h('a', { class: `wrow${chosen && w.lemma === chosen.lemma ? ' on' : ''}`, href: wordHref(w), 'data-lemma': w.lemma },
-    h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
-    h('span', { class: 'wrow-txt' },
-      h('b', { class: 'wrow-w ellipsis' }, l.signed ? w.lemma.toUpperCase() : w.lemma),
-      h('span', { class: 'wrow-m small muted ellipsis' }, w.meaning || '—')),
-    h('span', { class: 'tiny muted wrow-r' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : /\s/.test(w.lemma) ? 'phrase' : '—')));
+  const selBar = h('div', { class: 'words-selbar', hidden: true });
+  const rowsHost = h('div', { class: 'wrows' });
+  const selectBtn = h('button', { type: 'button', class: 'btn-small', onclick: () => { selecting = !selecting; if (!selecting) selKeys.clear(); drawList(); } }, 'Select');
 
+  const drawSelBar = () => {
+    selBar.hidden = !selecting;
+    if (!selecting) return;
+    const cs = cardsOfSel();
+    const n = selKeys.size;
+    const allPaused = cs.length > 0 && cs.every((c) => c.suspended);
+    fill(selBar,
+      h('span', { class: 'small' }, n ? [h('b', null, `${n}`), ' picked'] : h('span', { class: 'muted' }, 'Tap items to pick')),
+      n > 0 && h('div', { class: 'row wrap', style: { gap: '6px' } },
+        cs.length > 0 && smallButton(allPaused ? 'Resume' : 'Pause', {
+          onclick: () => { q.patchCards(store, cs, () => ({ suspended: !allPaused })); toast(allPaused ? 'Resumed.' : 'Paused.'); selKeys.clear(); selecting = false; app.rerender(); },
+        }),
+        cs.length > 0 && smallButton('Start over', {
+          onclick: () => { undoToast(`${plural(cs.length, 'card')} reset to new.`, store, () => q.resetCards(store, cs)); selKeys.clear(); selecting = false; app.rerender(); },
+        }),
+        cs.length > 0 && smallButton('Save study group…', {
+          onclick: () => app.go(`#/l/${id}/study/pick?${new URLSearchParams({ ids: cs.map((c) => c.id).join(',') })}`),
+        }),
+        smallButton('Delete', {
+          onclick: () => {
+            const keys = [...selKeys];
+            undoToast(`${plural(keys.length, 'item')} deleted.`, store, () => {
+              for (const k of keys) {
+                if (k.startsWith('w:')) {
+                  const lemma = k.slice(2);
+                  const w = ws.find((x) => x.lemma === lemma);
+                  (w?.cards || []).forEach((c) => store.remove(`card:${c.id}`));
+                  q.captures(store, id).filter((c) => c.lemma === lemma).forEach((c) => store.remove(`capture:${c.id}`));
+                  store.remove(`word:${id}:${lemma}`);
+                } else if (k.startsWith('p:')) {
+                  const p = pats.find((x) => x.id === k.slice(2));
+                  (p?.cards || []).forEach((c) => store.remove(`card:${c.id}`));
+                  if (p) store.remove(p.key);
+                } else if (k.startsWith('m:')) {
+                  const mid = k.slice(2);
+                  store.remove(`mistake:${mid}`);
+                  const c = fixCards.get(mid);
+                  if (c) store.remove(`card:${c.id}`);
+                }
+              }
+            });
+            selKeys.clear();
+            selecting = false;
+            app.rerender();
+          },
+        })),
+      h('button', { type: 'button', class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' }, onclick: () => { selKeys.clear(); selecting = false; drawList(); } }, 'Done'));
+  };
+
+  const toggleSel = (k) => { selKeys.has(k) ? selKeys.delete(k) : selKeys.add(k); drawList(); };
+  const tickBox = (k) => selecting && h('input', { type: 'checkbox', class: 'tick', checked: selKeys.has(k) || null, onclick: (e) => e.stopPropagation(), onchange: () => toggleSel(k) });
+
+  const drawList = () => {
+    selectBtn.className = `btn-small${selecting ? ' solid' : ''}`;
+    selectBtn.textContent = selecting ? 'Done' : 'Select';
+    drawSelBar();
+
+    const patRows = matchingPats.map((p) => {
+      const k = `p:${p.id}`;
+      const active = !selecting && chosenPat && p.id === chosenPat.id;
+      const picked = selecting && selKeys.has(k);
+      return h('button', {
+        type: 'button',
+        class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}`,
+        style: { border: 'none', background: active ? 'var(--sky3)' : picked ? '#EEF7FA' : 'none', width: '100%', textAlign: 'left' },
+        onclick: () => {
+          if (selecting) return toggleSel(k);
+          if (wide) app.go(`#/l/${id}/words?${params({ w: '', m: '', p: p.id })}`);
+          else { openSheet = sheet(patternDetailBody(app, l, p, () => openSheet.close()), { label: p.name }); }
+        },
+      },
+        tickBox(k),
+        h('span', { class: 'dot', style: { background: (STAGE[p.stage] || STAGE[1]).bg, boxShadow: `inset 0 0 0 1px ${(STAGE[p.stage] || STAGE[1]).bd}` } }),
+        h('span', { class: 'wrow-txt' },
+          h('b', { class: 'wrow-w ellipsis' }, isSlipping(p.cards) ? '⚑ ' : '', isPaused(p.cards) ? '⏸ ' : '', p.name),
+          h('span', { class: 'wrow-m small muted ellipsis' }, p.meaning || '—')),
+        h('span', { class: 'pattern-pill' }, 'Pattern'));
+    });
+
+    const mkRows = matchingMks.map((m) => {
+      const k = `m:${m.id}`;
+      const active = !selecting && chosenMk && m.id === chosenMk.id;
+      const picked = selecting && selKeys.has(k);
+      return h('button', {
+        type: 'button',
+        class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}`,
+        style: { border: 'none', background: active ? 'var(--sky3)' : picked ? '#EEF7FA' : 'none', width: '100%', textAlign: 'left' },
+        onclick: () => {
+          if (selecting) return toggleSel(k);
+          if (wide) app.go(`#/l/${id}/words?${params({ w: '', p: '', m: m.id })}`);
+          else mistakeSheet(app, l, m);
+        },
+      },
+        tickBox(k),
+        h('span', { class: 'wrow-txt' },
+          h('b', { class: 'wrow-w ellipsis' }, m.right),
+          h('span', { class: 'wrow-m small muted ellipsis' }, `Not: ${m.wrong}`)),
+        h('span', { class: 'mistake-pill' }, 'Mistake'));
+    });
+
+    const wordRows = list.map((w) => {
+      const k = `w:${w.lemma}`;
+      const active = !selecting && chosen && w.lemma === chosen.lemma;
+      const picked = selecting && selKeys.has(k);
+      return h(selecting ? 'button' : 'a', {
+        type: selecting ? 'button' : null,
+        class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}`,
+        href: selecting ? null : wordHref(w),
+        style: selecting ? { border: 'none', background: picked ? '#EEF7FA' : 'none', width: '100%', textAlign: 'left' } : null,
+        onclick: selecting ? () => toggleSel(k) : null,
+        'data-lemma': w.lemma,
+      },
+        tickBox(k),
+        h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
+        h('span', { class: 'wrow-txt' },
+          h('b', { class: 'wrow-w ellipsis' }, isSlipping(w.cards) ? '⚑ ' : '', isPaused(w.cards) ? '⏸ ' : '', l.signed ? w.lemma.toUpperCase() : w.lemma),
+          h('span', { class: 'wrow-m small muted ellipsis' }, w.meaning || '—')),
+        h('span', { class: 'tiny muted wrow-r' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : /\s/.test(w.lemma) ? 'phrase' : '—'));
+    });
+
+    const combined = special === 'mistakes' ? mkRows : special === 'patterns' ? patRows : [...patRows, ...wordRows];
+    fill(rowsHost, combined.length ? combined
+      : h('p', { class: 'muted small', style: { margin: '4px 0' } },
+        special === 'mistakes' ? 'No mistakes noted yet. Tap “+ Note a mistake” whenever you catch one.'
+          : special === 'patterns' ? 'No patterns saved yet. Add one above, or pick from the common patterns below.'
+            : ws.length ? 'Nothing matches.' : `No ${unitName} yet. Save some from your Library, or Add → A word or pattern.`));
+  };
+  drawList();
+
+  const activeStageKey = special || (filter == null ? '' : String(filter));
   const listPane = h('section', { class: 'card pad stack words-list' },
-    wide ? h('div', { class: 'row', style: { gap: '8px' } }, h('div', { class: 'grow' }, searchBox), smallButton(l.signed ? '+ Add a sign' : '+ Add a word', { href: `#/l/${id}/word-new` })) : searchBox,
-    h('div', { class: 'chips' }, chips.map(([k, label]) => h('button', { class: `chip-s${(filter == null ? '' : String(filter)) === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
-    h('div', { class: 'row between wrap', style: { gap: '6px' } },
+    h('div', { class: 'row', style: { gap: '8px' } },
+      h('div', { class: 'grow' }, searchBox),
+      (ws.length + pats.length + mks.length) > 0 && selectBtn,
+      wide && smallButton(special === 'mistakes' ? '+ Note a mistake' : l.signed ? '+ Add a sign' : '+ Add',
+        special === 'mistakes' ? { onclick: () => mistakeSheet(app, l) } : { href: `#/l/${id}/word-new${special === 'patterns' ? '?mode=pattern' : ''}` })),
+    h('div', { class: 'chips' }, chips.map(([k, label]) => h('button', { class: `chip-s${activeStageKey === k ? ' on' : ''}`, onclick: () => goList({ stage: k }) }, label))),
+    selBar,
+    !special && h('div', { class: 'row between wrap', style: { gap: '6px' } },
       sel([...(freq.length ? [['freq', 'most common first']] : []), ['added', 'newest first'], ['stage', 'furthest along'], ['due', 'due soonest'], ['az', 'A–Z']], sort, 'sort', 'Sort:'),
       sources.length > 0 && sel([['', 'any source'], ...sources.map((x) => [x.id, x.title])], src, 'src', 'From:')),
-    list.length ? h('div', { class: 'wrows' }, rows) : h('p', { class: 'muted small', style: { margin: 0 } }, ws.length ? 'Nothing matches.' : `No ${unitName} yet. Save some from your Library, or Add → A word or phrase.`),
+    rowsHost,
+    special === 'mistakes' && !wide && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
+    special === 'patterns' && !l.signed && h('div', { style: { marginTop: '8px' } }, patternsSection(app, l)),
     matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) }),
-    wide && list.length > 1 && h('span', { class: 'tiny muted' }, '↑ ↓ to move · Enter to open'));
+    wide && list.length > 1 && !special && !selecting && h('span', { class: 'tiny muted' }, '↑ ↓ to move · Enter to open'));
 
   // ↑ ↓ move through the list on a wide screen.
   const onKey = (e) => {
-    if (!wide || !chosen || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
+    if (!wide || !chosen || selecting || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
     const i = list.findIndex((w) => w.lemma === chosen.lemma);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const nx = list[i + (e.key === 'ArrowDown' ? 1 : -1)];
       if (!nx) return;
       e.preventDefault();
-      history.replaceState(null, '', `#/l/${id}/words?${params({ w: nx.lemma })}`);
+      history.replaceState(null, '', `#/l/${id}/words?${params({ p: '', m: '', w: nx.lemma })}`);
       app.rerender();
     } else if (e.key === 'Enter') app.go(`#/l/${id}/word/${encodeURIComponent(chosen.lemma)}?full=1`);
   };
   addEventListener('keydown', onKey);
-  if (wide && chosen) requestAnimationFrame(() => document.querySelector('.wrow.on')?.scrollIntoView({ block: 'nearest' }));
+  if (wide && (chosen || chosenPat || chosenMk)) requestAnimationFrame(() => document.querySelector('.wrow.on')?.scrollIntoView({ block: 'nearest' }));
+
+  const rightPane = chosenMk
+    ? h('section', { class: 'card pad stack word-pane' }, mistakeDetailBody(app, l, chosenMk, fixCards.get(chosenMk.id)))
+    : chosenPat
+      ? h('section', { class: 'card pad stack word-pane' }, patternDetailBody(app, l, chosenPat))
+      : chosen
+        ? wordPane(app, l, chosen)
+        : special === 'mistakes'
+          ? h('section', { class: 'card pad muted' }, 'Pick a mistake on the left, or note a new one.')
+          : special === 'patterns' && !l.signed
+            ? h('section', { class: 'card pad muted' }, 'Pick a pattern on the left, or add one from Common patterns.')
+            : h('section', { class: 'card pad muted' }, `Pick a ${unitName.slice(0, -1)} on the left.`);
 
   return {
     el: screen({
       wide: true,
-      body: wide ? h('div', { class: 'words-split' }, listPane, chosen ? wordPane(app, l, chosen) : h('section', { class: 'card pad muted' }, `Pick a ${unitName.slice(0, -1)} on the left.`))
-        : [h('div', { class: 'row between lib-head' },
-          h('div', null, h('p', { class: 'kicker' }, h('b', null, ws.length.toLocaleString()), ` ${unitName} · `, h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know'), h('h1', { class: 'title' }, l.signed ? 'Signs' : 'Words')),
-          h('a', { class: 'round add-round', href: `#/l/${id}/word-new`, 'aria-label': l.signed ? 'Add a sign' : 'Add a word' }, icon('plus', 20))), listPane],
+      body: [
+        !wide && h('p', { class: 'kicker' }, h('b', null, ws.length.toLocaleString()), ` ${unitName}`, pats.length ? [' · ', h('b', null, pats.length), ` ${pats.length === 1 ? 'pattern' : 'patterns'}`] : '', ' · ', h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know'),
+        h('div', { class: 'row between lib-head' },
+          h('h1', { class: 'title' }, l.signed ? 'Signs' : 'Words'),
+          h('div', { class: 'row', style: { gap: '8px', flex: 'none' } },
+            freq.length > 0 && h('a', { class: 'btn-ghost glass', style: wide ? { height: '42px', padding: '0 16px', fontSize: '14px', whiteSpace: 'nowrap', flex: 'none' } : { height: '38px', padding: '0 12px', fontSize: '13px', whiteSpace: 'nowrap', flex: 'none' }, href: `#/l/${id}/common` }, wide ? `Sort common ${unitName} →` : `Common ${unitName} →`),
+            !wide && h('a', { class: 'round add-round', href: `#/l/${id}/word-new${special === 'patterns' ? '?mode=pattern' : ''}`, 'aria-label': l.signed ? 'Add a sign' : 'Add a word or pattern' }, icon('plus', 20)))),
+        wide ? h('div', { class: 'words-split' }, listPane, rightPane) : listPane,
+      ],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
     destroy: () => removeEventListener('keydown', onKey),
   };
+}
+
+/** Detail pane for a mistake clicked in Words › Mistakes. */
+function mistakeDetailBody(app, l, m, card) {
+  const { store } = app;
+  return h('div', { class: 'stack', style: { gap: '14px' } },
+    h('span', { class: 'mistake-pill', style: { alignSelf: 'flex-start' } }, 'Mistake'),
+    h('div', { class: 'stack s' },
+      h('span', { class: 'tiny muted' }, 'What you said'),
+      h('p', { style: { margin: 0, fontSize: '18px', color: 'var(--muted)' } }, h('s', null, m.wrong))),
+    h('div', { class: 'stack s' },
+      h('span', { class: 'tiny muted' }, 'The fix'),
+      h('h2', { style: { fontSize: '24px', lineHeight: '1.25' } }, m.right)),
+    m.why && h('div', { class: 'ctx' }, h('span', { class: 'small' }, m.why)),
+    m.lemma && h('span', { class: 'small muted' }, 'Word: ', h('a', { href: `#/l/${l.id}/words?w=${encodeURIComponent(m.lemma)}`, style: { fontWeight: 700 } }, m.lemma)),
+    card && h('span', { class: 'tiny muted' }, `${plural(card.fsrs.reps || 0, 'review')}${card.fsrs.lapses ? ` · forgotten ${card.fsrs.lapses}×` : ''} · ${cardWhen(card)}`),
+    h('div', { class: 'row wrap', style: { gap: '8px' } },
+      h('a', { class: 'btn-sky', style: { height: '38px', padding: '0 14px', fontSize: '13px' }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: 'fix' })}` }, 'Practice mistakes →'),
+      smallButton('Edit mistake', { onclick: () => mistakeSheet(app, l, m) }),
+      !l.signed && smallButton('Practice as pattern', { class: 'btn-small plain', onclick: () => patternSheet(app, l, null, { sentence: m.right }) }),
+      h('button', {
+        class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
+        onclick: () => {
+          undoToast('Mistake and its card deleted.', store, () => {
+            store.remove(`mistake:${m.id}`);
+            if (card) store.remove(`card:${card.id}`);
+          });
+          app.go(`#/l/${l.id}/words?stage=mistakes`);
+        },
+      }, 'Delete mistake')));
+}
+
+/** Detail pane / sheet content for a grammar pattern clicked in Words. */
+function patternDetailBody(app, l, p, close) {
+  const { store } = app;
+  const stage = p.stage || 1;
+  const ladder = h('div', { class: 'ladder' }, [1, 2, 3, 4].map((i) => h('div', { class: 'stack', style: { gap: '4px' } },
+    h('div', { class: `bar${i < stage ? ' past' : i === stage ? ' now' : ''}` }),
+    h('span', { class: i === stage ? 'now' : '' }, STAGE[i].name))));
+  return h('div', { class: 'stack', style: { gap: '14px' } },
+    h('div', { class: 'row between' },
+      h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } },
+        h('span', { class: 'pattern-pill', style: { alignSelf: 'flex-start' } }, 'Pattern'),
+        h('h2', { style: { fontSize: '28px', lineHeight: '1.15' } }, p.name),
+        p.meaning && h('span', { class: 'muted' }, p.meaning)),
+      close && h('button', { class: 'x', 'aria-label': 'Close', onclick: close }, icon('close', 16))),
+    ladder,
+    p.hint && h('p', { class: 'small', style: { margin: 0 } }, h('b', null, 'Note: '), p.hint),
+    p.examples?.length > 0 && h('div', { class: 'stack s' },
+      h('h3', null, 'Examples'),
+      p.examples.map((e) => h('div', { class: 'ctx' },
+        h('span', { style: { fontStyle: 'italic' } }, '“', e.text, '”'),
+        e.en && h('span', { class: 'small muted' }, e.en)))),
+    h('div', { class: 'stack s' },
+      h('h3', null, `Cards · ${(p.cards || []).length}`),
+      (p.cards || []).map((c) => h('div', { class: 'row between small', style: { padding: '6px 0', borderTop: '1px solid var(--line)' } },
+        h('b', null, KIND_NAME[c.kind] || c.kind),
+        h('span', { class: 'muted' }, cardWhen(c))))),
+    h('div', { class: 'row wrap', style: { gap: '8px' } },
+      h('a', { class: 'btn-sky', style: { height: '38px', padding: '0 14px', fontSize: '13px' }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: PATTERN_Q })}` }, 'Practice patterns →'),
+      smallButton('Edit pattern', { onclick: () => { close?.(); patternSheet(app, l, p, { onSaved: () => app.rerender() }); } }),
+      h('button', {
+        class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
+        onclick: () => {
+          close?.();
+          undoToast(`Pattern “${p.name}” deleted.`, store, () => {
+            (p.cards || []).forEach((c) => store.remove(`card:${c.id}`));
+            store.remove(p.key);
+          });
+          app.go(`#/l/${l.id}/words?stage=patterns`);
+        },
+      }, 'Delete pattern')));
 }
 
 /** How much of everyday speech she knows: the map of the list, holes up top, and the bands. On Goals. */
@@ -512,48 +789,193 @@ function claudeCard(l, w, save) {
       h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', color: 'var(--muted)' }, onclick: () => save({ image: null }) }, 'Remove the picture')));
 }
 
-/* ── A word by hand ───────────────────────────────────────────────────────────────────────── */
+/* ── Add a word or pattern by hand ────────────────────────────────────────────────────────── */
+
+const SLOT_HELPERS = ['+ infinitive', '+ subjunctive', '+ gerundio', '[algo]'];
 
 export function newWordView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
-  const word = input({ placeholder: l.signed ? 'Gloss: FINISH, HAVE-TO…' : 'la madrugada, aprovechar…', value: query.w || '' });
-  const meaning = input({ placeholder: 'meaning' });
-  const example = textarea({ placeholder: l.signed ? 'An example (glossed), optional' : 'A sentence with it, optional (makes a fill-in card possible)', style: { minHeight: '70px' } });
-  const make = l.signed ? { 'sign-recognize': true, 'sign-produce': false } : { recognize: true, produce: true, cloze: false };
-  const kinds = l.signed ? [['sign-recognize', 'Sign → meaning'], ['sign-produce', 'Meaning → sign']] : [['recognize', 'Word → meaning'], ['produce', 'Meaning → word'], ['cloze', 'Fill-in (needs the sentence)']];
+  let mode = !l.signed && query.mode === 'pattern' ? 'pattern' : 'word';
 
-  const save = (again) => {
-    const text = word.value.trim();
-    if (!text) return word.focus();
+  const wordInp = input({ placeholder: l.signed ? 'Gloss: FINISH, HAVE-TO…' : 'la madrugada, aprovechar…', value: query.w || '' });
+  const meaningInp = input({ placeholder: 'to make the most of, take advantage of' });
+  const exampleInp = textarea({ placeholder: l.signed ? 'An example (glossed), optional' : 'Quiero aprovechar el buen tiempo para caminar por el parque.', style: { minHeight: '88px' } });
+
+  // Pattern mode fields
+  const patNameInp = input({ placeholder: 'acabar de + infinitive, tan … como…' });
+  const patMeaningInp = input({ placeholder: 'to have just done something' });
+  const patHintInp = input({ placeholder: 'Optional note (hidden until asked during review)' });
+  const patExRows = [{ text: textarea({ placeholder: 'Acabo de terminar el capítulo y me encantó.', style: { minHeight: '72px' } }), en: input({ placeholder: 'English translation (e.g. I just finished the chapter and loved it.)' }) }];
+
+  const segBox = h('div', { class: 'seg-pill', role: 'tablist' });
+  const formCard = h('section', { class: 'card pad stack' });
+  const previewCard = h('section', { class: 'card pad stack' });
+
+  const drawPreview = () => {
+    if (mode === 'word') {
+      const wText = wordInp.value.trim() || (l.signed ? 'FINISH' : 'aprovechar');
+      const mText = meaningInp.value.trim() || (l.signed ? 'finished, already, done' : 'to make the most of, take advantage of');
+      const exText = exampleInp.value.trim();
+      const cardCount = l.signed ? 2 : exText ? 3 : 2;
+      fill(previewCard,
+        h('div', { class: 'row between' },
+          h('b', { class: 'small' }, 'Live card preview'),
+          h('span', { class: 'tiny muted' }, l.signed ? '2 cards auto-saved' : `All ${cardCount} cards auto-saved`)),
+        h('div', { class: 'live-card' },
+          h('span', { class: 'pattern-pill', style: { alignSelf: 'flex-start' } }, l.signed ? 'Sign' : 'Word'),
+          h('div', { class: 'live-card-word' }, l.signed ? wText.toUpperCase() : wText),
+          h('span', { class: 'small muted' }, mText),
+          exText && h('div', { class: 'live-card-ex' }, `“${exText}”`)),
+        h('p', { class: 'tiny muted', style: { margin: 0 } }, l.signed
+          ? 'Palabrista automatically creates Sign → meaning and Meaning → sign cards.'
+          : 'Adding an example sentence automatically unlocks fill-in-the-blank practice alongside recognition and recall.'));
+    } else {
+      const pText = patNameInp.value.trim() || 'acabar de + infinitive';
+      const mText = patMeaningInp.value.trim() || 'to have just done something';
+      const exText = patExRows[0].text.value.trim();
+      const exEn = patExRows[0].en.value.trim();
+      fill(previewCard,
+        h('div', { class: 'row between' },
+          h('b', { class: 'small' }, 'Live card preview'),
+          h('span', { class: 'tiny muted' }, '2 cards auto-saved')),
+        h('div', { class: 'live-card' },
+          h('span', { class: 'pattern-pill', style: { alignSelf: 'flex-start' } }, 'Pattern'),
+          h('div', { class: 'live-card-word' }, pText),
+          h('span', { class: 'small muted' }, mText),
+          exText && h('div', { class: 'live-card-ex' }, `“${exText}”`, exEn ? h('div', { class: 'tiny muted', style: { fontStyle: 'normal', marginTop: '4px' } }, exEn) : null)),
+        h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Creates Pattern → meaning and English → pattern cards. Using it in your diario moves it to Use.'));
+    }
+  };
+
+  for (const el of [wordInp, meaningInp, exampleInp, patNameInp, patMeaningInp, patHintInp, patExRows[0].text, patExRows[0].en]) {
+    el.addEventListener('input', drawPreview);
+  }
+
+  const saveWord = (again) => {
+    const text = wordInp.value.trim();
+    if (!text) return wordInp.focus();
     const lemma = fold(text);
-    q.ensureWord(store, id, lemma, { meaning: meaning.value.trim() });
-    const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
-    let made = q.addWordCards(store, id, lemma, chosen.filter((k) => WORD_KINDS.includes(k))).length;
-    const ex = example.value.trim();
+    q.ensureWord(store, id, lemma, { meaning: meaningInp.value.trim() });
+    const baseKinds = l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
+    let made = q.addWordCards(store, id, lemma, baseKinds).length;
+    const ex = exampleInp.value.trim();
     if (ex) {
       const at = ex.toLocaleLowerCase().indexOf(text.toLocaleLowerCase());
-      const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, at), selEnd: at >= 0 ? at + text.length : 0, lemma, meaning: meaning.value.trim(), now: Date.now() });
+      const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, at), selEnd: at >= 0 ? at + text.length : 0, lemma, meaning: meaningInp.value.trim(), now: Date.now() });
       if (at < 0) cap.span = null;
-      made += q.saveCapture(store, cap, chosen.filter((k) => k === 'cloze')).length;
+      made += q.saveCapture(store, cap, l.signed ? [] : ['cloze']).length;
     }
     toast(['Added ', h('b', null, lemma), made ? ` with ${plural(made, 'card')}.` : '.']);
     if (again) {
-      word.value = meaning.value = example.value = '';
-      word.focus();
+      wordInp.value = meaningInp.value = exampleInp.value = '';
+      drawPreview();
+      wordInp.focus();
     } else app.go(`#/l/${id}/word/${encodeURIComponent(lemma)}`);
   };
 
+  const savePattern = (again) => {
+    const nm = patNameInp.value.trim();
+    if (!nm) return patNameInp.focus();
+    const examples = patExRows
+      .map((r) => ({ text: r.text.value.trim(), en: r.en.value.trim() }))
+      .filter((e) => e.text);
+    if (examples.length < 1) {
+      toast('Add at least one example sentence.');
+      return patExRows[0].text.focus();
+    }
+    const missingEn = patExRows.find((r) => r.text.value.trim() && !r.en.value.trim());
+    if (missingEn) {
+      toast('Add the English translation for the recall card.');
+      return missingEn.en.focus();
+    }
+    const key = q.addPattern(store, id, {
+      name: nm,
+      meaning: patMeaningInp.value.trim(),
+      hint: patHintInp.value.trim(),
+      match: matchFromName(nm),
+      examples,
+    });
+    toast(['Added pattern ', h('b', null, nm), ' with 2 cards.']);
+    if (again) {
+      patNameInp.value = patMeaningInp.value = patHintInp.value = '';
+      patExRows.splice(1);
+      patExRows[0].text.value = patExRows[0].en.value = '';
+      draw();
+      patNameInp.focus();
+    } else {
+      const pid = key.split(':').pop();
+      app.go(`#/l/${id}/words?stage=patterns&p=${encodeURIComponent(pid)}`);
+    }
+  };
+
+  const draw = () => {
+    if (!l.signed) {
+      fill(segBox,
+        h('button', { type: 'button', role: 'tab', class: `seg-pill-b${mode === 'word' ? ' on' : ''}`, 'aria-selected': String(mode === 'word'), onclick: () => { mode = 'word'; draw(); } }, 'Word'),
+        h('button', { type: 'button', role: 'tab', class: `seg-pill-b${mode === 'pattern' ? ' on' : ''}`, 'aria-selected': String(mode === 'pattern'), onclick: () => { mode = 'pattern'; draw(); } }, 'Pattern'));
+    }
+
+    if (mode === 'word') {
+      fill(formCard,
+        field(l.signed ? 'Sign (gloss)' : 'Word or phrase', wordInp),
+        field('Meaning', meaningInp),
+        field('Example sentence', exampleInp),
+        h('div', { class: 'row wrap', style: { gap: '16px', marginTop: '4px' } },
+          h('button', { type: 'button', class: 'btn-coral', onclick: () => saveWord(false) }, l.signed ? 'Save sign' : 'Save word'),
+          h('button', { type: 'button', class: 'btn-link small', onclick: () => saveWord(true) }, 'Save & add another')));
+    } else {
+      const extraBox = h('div', { class: 'stack' }, patExRows.map((r, idx) => h('div', { class: 'stack s', style: idx ? { paddingTop: '10px', borderTop: '1px solid var(--line)' } : null },
+        field(idx ? `Example sentence ${idx + 1}` : 'Example sentence', r.text),
+        field(idx ? `English translation ${idx + 1}` : 'English translation', r.en))));
+      fill(formCard,
+        field('Pattern', patNameInp),
+        h('div', { class: 'stack s' },
+          h('span', { class: 'field-l' }, 'Quick slot helpers'),
+          h('div', { class: 'slot-chips' }, SLOT_HELPERS.map((slot) => h('button', {
+            type: 'button', class: 'slot-chip',
+            onclick: () => {
+              const cur = patNameInp.value.trim();
+              patNameInp.value = cur ? `${cur} ${slot}` : slot;
+              patNameInp.focus();
+              drawPreview();
+            },
+          }, slot)))),
+        field('Meaning', patMeaningInp),
+        extraBox,
+        h('button', {
+          type: 'button', class: 'btn-link small', style: { alignSelf: 'flex-start' },
+          onclick: () => {
+            const nr = { text: textarea({ placeholder: 'Another example sentence', style: { minHeight: '64px' } }), en: input({ placeholder: 'English translation' }) };
+            patExRows.push(nr);
+            draw();
+            nr.text.focus();
+          },
+        }, '+ Add another sentence'),
+        field('Hint (optional)', patHintInp),
+        h('div', { class: 'row wrap', style: { gap: '16px', marginTop: '4px' } },
+          h('button', { type: 'button', class: 'btn-coral', onclick: () => savePattern(false) }, 'Save pattern'),
+          h('button', { type: 'button', class: 'btn-link small', onclick: () => savePattern(true) }, 'Save & add another')));
+    }
+    drawPreview();
+  };
+  draw();
+
   return {
     el: screen({
-      back: { href: `#/l/${id}/words`, label: 'Words' }, tag: l.name, title: l.signed ? 'Add a sign' : 'Add a word',
-      body: h('section', { class: 'card pad stack' },
-        field(l.signed ? 'Sign (gloss)' : 'Word or phrase', word),
-        field('Meaning', meaning),
-        field('Example', example),
-        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Cards'), toggles(kinds, make)),
-        h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => save(true) }, 'Save and add another')),
-      foot: roseButton('Save', { onclick: () => save(false) }),
+      back: { href: `#/l/${id}/words`, label: l.signed ? 'Signs' : 'Words' },
+      wide: true,
+      body: [
+        h('div', { class: 'add-bank-head' },
+          h('div', { class: 'stack', style: { gap: '4px' } },
+            h('h1', { class: 'title' }, l.signed ? 'Add a sign' : 'Add to your bank'),
+            h('p', { class: 'small muted', style: { margin: 0, maxWidth: '520px' } }, l.signed
+              ? 'Save a sign — Palabrista automatically creates recognition and recall cards from it.'
+              : 'Save a word or a reusable grammar pattern — Palabrista automatically creates recognition, recall, and fill-in cards from it.')),
+          !l.signed && segBox),
+        h('div', { class: 'add-bank-grid' }, formCard, previewCard),
+      ],
+      nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
   };
 }

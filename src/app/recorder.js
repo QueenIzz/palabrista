@@ -44,17 +44,19 @@ export function recorderWidget({ kind = 'video', existing = null, onSaved, maxSe
       view.replaceChildren(live);
     }
     const chunks = [];
+    const startedAt = Date.now();
     rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
+      const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const blob = new Blob(chunks, { type: rec.mimeType || (kind === 'video' ? 'video/webm' : 'audio/webm') });
       const id = newId();
       await putBlob(id, blob);
       await showBlob(id);
       btn.textContent = kind === 'video' ? 'Record again' : 'Record again';
       status.textContent = 'Saved on this device.';
-      onSaved?.(id);
+      onSaved?.(id, durationSec);
     };
     rec.start();
     btn.textContent = 'Stop';

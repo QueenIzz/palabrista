@@ -8,6 +8,8 @@ import { newId } from '../../data/keys.js';
 import { LEVELS, SKILLS, LEVEL_INFO, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
 import { addSheet } from './add.js';
 import { coverage } from './words.js';
+import { capsulePrompt } from './extras.js';
+import { getBlob } from '../recorder.js';
 
 const builtinId = (langId, key) => `cefr-${langId}-${key.replace(/\./g, '-')}`;
 const phone = () => matchMedia('(max-width: 899px)').matches;
@@ -226,16 +228,52 @@ export function goalsView(app, { lang: id }) {
     h('div', { class: 'glegend' }, ['Review & study', 'Watching & more', 'Writing'].map((t, k) => h('span', null, h('i', { style: { background: TCOL[k] } }), t))),
     h('span', { class: 'small muted' }, 'Logs itself while you review, study, watch and write. ', h('a', { href: `#/l/${id}/time`, style: { fontWeight: 800 } }, 'Add time by hand')));
 
-  // Time capsule
-  const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => a.month.localeCompare(b.month));
+  // Time capsule (upgraded card with inline playback of previous month)
+  const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => b.month.localeCompare(a.month));
   const month = new Date().toISOString().slice(0, 7);
-  const nextMonth = new Date(d0.getFullYear(), d0.getMonth() + 1, 1).getTime();
-  const daysLeft = Math.max(1, Math.round((nextMonth - d0.getTime()) / q.DAY));
-  const monthName = (m) => new Date(`${m}-15`).toLocaleDateString('en', { month: 'long' });
-  const capsuleCard = h('a', { class: 'card pad stack s g-capsule', href: `#/l/${id}/capsule` },
-    h('div', { class: 'row between' }, h('h2', null, 'Time capsule'), h('b', { class: 'small' }, caps.some((c) => c.month === month) ? `next one in ${plural(daysLeft, 'day')}` : 'this month’s is open')),
-    h('span', { class: 'small' }, l.signed ? 'Sign for a minute about your month. Later, see how far you’ve come.' : 'Talk for a minute about your month. Later, hear how far you’ve come.'),
-    caps.length > 0 && h('div', { class: 'cap-months' }, caps.slice(-2).map((c) => h('span', { class: 'cap-m' }, h('b', null, '▶ ', monthName(c.month)), h('span', { class: 'tiny muted' }, c.month === month ? 'new' : `${new Date(`${c.month}-15`).getFullYear()}`)))));
+  const thisCap = caps.find((c) => c.month === month);
+  const prevCap = caps.find((c) => c.month !== month) || thisCap;
+  const shortMonth = (m) => new Date(`${m}-15`).toLocaleDateString('en', { month: 'short' });
+  const fmtCapDur = (sec) => (sec ? ` (${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')})` : '');
+  const promptText = capsulePrompt(l).replace(/^Habla un minuto:\s*/i, '');
+  const shortPrompt = promptText.replace(/^([¿¡]?)(.)/, (_, p, c) => p + c.toUpperCase());
+  let inlineAudio = null;
+  let hearBtn = null;
+  if (prevCap && !l.signed) {
+    const labelIdle = `▶ Hear ${shortMonth(prevCap.month)}${fmtCapDur(prevCap.durationSec)}`;
+    hearBtn = h('button', {
+      type: 'button', class: 'cap-hear',
+      onclick: async () => {
+        if (inlineAudio) {
+          if (inlineAudio.paused) { inlineAudio.play(); hearBtn.textContent = `⏸ Pause ${shortMonth(prevCap.month)}`; }
+          else { inlineAudio.pause(); hearBtn.textContent = labelIdle; }
+          return;
+        }
+        const blob = await getBlob(prevCap.blob);
+        if (!blob) {
+          toast('That recording is on another device. Opening Time capsule…');
+          return app.go(`#/l/${id}/capsule`);
+        }
+        inlineAudio = new Audio(URL.createObjectURL(blob));
+        inlineAudio.addEventListener('ended', () => { hearBtn.textContent = labelIdle; });
+        inlineAudio.play().then(() => { hearBtn.textContent = `⏸ Pause ${shortMonth(prevCap.month)}`; }).catch(() => app.go(`#/l/${id}/capsule`));
+      },
+    }, labelIdle);
+  } else if (prevCap && l.signed) {
+    hearBtn = h('a', { class: 'cap-hear', href: `#/l/${id}/capsule`, style: { textDecoration: 'none' } }, `▶ Watch ${shortMonth(prevCap.month)}`);
+  }
+  const capsuleCard = h('section', { class: 'card pad g-capsule-v2' },
+    h('div', { class: 'cap-top' },
+      h('div', { class: 'cap-title-wrap' },
+        h('span', { class: 'cap-mic' }, icon(l.signed ? 'cam' : 'mic', 18)),
+        h('div', { class: 'stack', style: { gap: '1px' } },
+          h('h2', null, 'Time capsule'),
+          h('span', { class: 'tiny muted' }, l.signed ? '1-minute sign snapshot' : '1-minute voice snapshot'))),
+      h('span', { class: `cap-pill${thisCap ? ' done' : ''}` }, `${shortMonth(month)} · ${thisCap ? 'Done' : 'Open'}`)),
+    h('div', { class: 'cap-quote' }, `“${shortPrompt}”`),
+    h('div', { class: 'cap-actions' },
+      h('a', { class: 'btn-coral', href: `#/l/${id}/capsule` }, thisCap ? 'Open studio' : '● Record 1 min'),
+      hearBtn));
 
   const levelsSheet = () => {
     const s = sheet(h('div', { class: 'stack' }, h('div', { class: 'sheet-head' }, h('h2', null, 'What A1–C2 mean'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))), cefrExplainer()), { label: 'What the levels mean' });
@@ -252,6 +290,7 @@ export function goalsView(app, { lang: id }) {
         h('div', { class: 'g-side' }, ownCard, timeCard, capsuleCard))],
       nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
+    destroy: () => inlineAudio?.pause(),
   };
 }
 

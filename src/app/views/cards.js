@@ -6,7 +6,6 @@ import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { addSheet } from './add.js';
 import { mistakeSheet } from './mistakes.js';
-import { studyTabs } from './study.js';
 import { patternSheet } from './patterns.js';
 import { PATTERN_Q } from '../../model/patterns.js';
 
@@ -130,8 +129,16 @@ export function cardsView(app, { lang: id }, query) {
         h('span', { class: 'crow-f' }, frontCell(c)),
         h('span', { class: 'tiny muted ellipsis' }, `${KIND_NAME[c.kind] || c.kind} · ${dueText(c)}`)))));
 
+  const saveGroupHref = () => {
+    const pickedIds = [...selected];
+    if (pickedIds.length) return `#/l/${id}/study/pick?${new URLSearchParams({ ids: pickedIds.join(',') })}`;
+    return `#/l/${id}/study/pick?${new URLSearchParams(Object.entries({ kind: f.kind, src: f.src }).filter(([, v]) => v))}`;
+  };
   const listPane = h('section', { class: 'card pad stack cards-list' },
-    wide ? h('div', { class: 'row', style: { gap: '10px' } }, h('div', { class: 'grow' }, search), canStudy && h('a', { class: 'btn-outline', href: studyHref }, `Study these ${list.length.toLocaleString()} →`)) : search,
+    h('div', { class: 'row wrap', style: { gap: '8px' } },
+      h('div', { class: 'grow' }, search),
+      smallButton(wide ? 'Save as study group…' : 'Save group…', { onclick: () => app.go(saveGroupHref()) }),
+      wide && canStudy && h('a', { class: 'btn-sky', style: { height: '36px', padding: '0 14px', fontSize: '13px' }, href: studyHref }, `Study these ${list.length.toLocaleString()} →`)),
     h('div', { class: 'chips cfilters' },
       sel(kinds, f.kind, 'kind', 'Kind:'),
       sel([['', 'any'], ['due', 'due now'], ['new', 'new'], ['learning', 'learning'], ['review', 'in review']], ['due', 'new', 'learning', 'review'].includes(f.state) ? f.state : '', 'state', 'Due:'),
@@ -144,7 +151,7 @@ export function cardsView(app, { lang: id }, query) {
     h('div', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', 'aria-label': 'Pick all shown', onchange: (e) => { shown.forEach((c) => (e.target.checked ? selected.add(c.id) : selected.delete(c.id))); table.querySelectorAll('.tick').forEach((t) => (t.checked = e.target.checked)); drawBar(); } }), bar),
     legend,
     shown.length ? (wide ? h('div', { class: 'ctable-wrap' }, table) : table) : h('p', { class: 'muted small', style: { margin: 0 } }, all.length ? 'Nothing matches.' : 'No cards yet. Save words from your Library and they become cards.'),
-    f.kind === PATTERN_Q && h('div', { class: 'row wrap', style: { gap: '12px' } }, smallButton('+ Add a pattern', { onclick: () => patternSheet(app, l, null, { onSaved: () => app.rerender() }) }), h('a', { class: 'small', href: `#/l/${id}/study`, style: { fontWeight: 700 } }, 'Common patterns on Study →')),
+    f.kind === PATTERN_Q && h('div', { class: 'row wrap', style: { gap: '12px' } }, smallButton('+ Add a pattern', { href: `#/l/${id}/word-new?mode=pattern` }), h('a', { class: 'small', href: `#/l/${id}/words?stage=patterns`, style: { fontWeight: 700 } }, 'Browse common patterns →')),
     f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
     list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) }),
     h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'),
@@ -152,9 +159,9 @@ export function cardsView(app, { lang: id }, query) {
 
   return {
     el: screen({
-      title: wide ? null : 'All cards', wide: true,
-      body: [studyTabs(store, id, 'cards'), wide ? h('div', { class: 'cards-split' }, listPane, chosen ? h('section', { class: 'card pad stack card-editor' }, cardEditor(app, chosen)) : null) : listPane],
-      nav: langNav(id, 'study', () => addSheet(app, l)),
+      title: l.signed ? 'Signs' : 'Words', wide: true,
+      body: wide ? h('div', { class: 'cards-split' }, listPane, chosen ? h('section', { class: 'card pad stack card-editor' }, cardEditor(app, chosen)) : null) : listPane,
+      nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
   };
 }

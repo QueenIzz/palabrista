@@ -14,7 +14,7 @@ function addGroups(app, l) {
       ['Something to watch, read or listen to', 'A link, pasted text, or a file', `#/l/${id}/library/new`]]],
     ['Words', [
       l.signed && ['Save a sign', 'Mark the moment in a video, add the gloss', `#/l/${id}/sign`],
-      [l.signed ? 'A sign by hand' : 'A word or phrase', 'Type it, add the meaning now or later', `#/l/${id}/word-new`],
+      [l.signed ? 'A sign by hand' : 'A word or pattern', l.signed ? 'Type it, add the meaning now or later' : 'Save a word, phrase, or grammar pattern', `#/l/${id}/word-new`],
       ['Import a list', 'From Anki or a spreadsheet', `#/l/${id}/import`]]],
     ['Your practice', [
       !l.signed && ['Diario entry', 'A few lines, with words you’re learning', `#/l/${id}/diario/new`],

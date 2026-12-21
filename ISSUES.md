@@ -1518,3 +1518,48 @@ for her yes.
   - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.
   - [ ] **An assigned diario prompt** (`set_diario_prompt`): today's prompt comes from her AI
     assistant, aimed at her weak patterns, with a "from your AI assistant" line.
+
+## Stitch canvas redesigns & audit (2026-12-21)
+Main canvas: [Palabrista — Current App](https://stitch.google.com/projects/10353286467584063301) (project ID `10353286467584063301`) · [DESIGN.md](https://stitch.google.com/projects/10353286467584063301/nodes/node_10228695142173345271).
+Audit of all new screens, in-place screen edits, canvas notes, and comment threads from Isabel's Stitch design session. Links open paired Desktop + Mobile boards side-by-side in Stitch Focus Mode.
+
+### Design system & global navigation
+- [x] **Updated color tokens (`DESIGN.md`)** (sw v78) — [DESIGN.md](https://stitch.google.com/projects/10353286467584063301/nodes/node_10228695142173345271):
+  - **Note for Claude:** Update your design system (and `app.css` tokens) to match Stitch's `DESIGN.md`.
+  - **Primary CTA = Coral (`#EE9786`, hover `#E88B79`, `#3D160E` `--rose-ink` text)** — flat (no glowy shadow), replacing harsh black buttons everywhere (including `Pick & Save Custom Cards`, `Add Word or Pattern`, Study, and Time Capsule).
+  - **Active filter / toggle / secondary start fill = Sky (`#E4F3F7` `--sky3` with `1px solid #5FAFBF` `--sky1` border and `#182226` `--ink` text)** — replacing dark/black active chips and the `Word | Pattern` toggle fill.
+  - **Provisional note on Sky:** Isabel isn't 100% sure about the Sky active fill and might change it later — centralized in `--active-bg` / `--active-bd` / `--active-ink` in `app.css` so it can be swapped in one place.
+- [x] **Mobile top bar `Goals` quick button (all mobile screens)** (sw v78) — [Today (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_14996434778085103946,node_10966034159857665365):
+  - Add a frosted-glass `Goals` pill (`.goals-quick`, target icon + "Goals") directly into the mobile `.apphead` beside `?` and Settings, keeping the 5-tab bottom bar untouched.
+  - Keep the `.goal-line` progress summary card on Mobile Today as well.
+
+### Redesigned screens & new flows
+- [x] **Study page redesign** (sw v78) — [Study Redesign (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_15633706005261818706,node_6130005233534597383) · [original comment](https://stitch.google.com/projects/10353286467584063301/nodes/node_11439019291407196316?threadId=0bab6d83-1869-4e22-b251-5ac2a17abcd1):
+  - Full-width warm tinted Review hero (`17 cards due today`, subtitle with time / new / due / "moves your schedule", flat Coral `Start review` button).
+  - Two-column desktop layout (stacked on mobile): **Extra practice** ("Leaves your schedule alone") on the left with pinned saved mixes (top 3 + `Show all N saved groups` toggle + edit/delete) + ready-made practice tiles, and **Build your own** card on the right (`From` with `+ N more…` expansion, `Stage`, `Card type`, `Conjugation tenses` with sky-active pills, `Test patterns too` switch, `How many`, `Or hand-pick specific cards →`, `★ Save mix`, sky-active `Start N cards →`).
+  - Moved `All cards` out of Study and under **Words**; removed the buried weekly recap from Study.
+- [x] **Pick & Save Custom Cards flow** (sw v78) — [Pick & Save Custom Cards (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_1718388515634517900,node_6971643141813361124):
+  - New `#/l/:lang/study/pick` view (`src/app/views/pick.js`) supporting creating and editing card-ID custom groups (`mix:<id>` with `cardIds: [...]`), `#/review?practice=1&mix=<id>`, pagination, `+N more` selected chip collapse, flat Coral primary CTA and Sky active pills.
+- [x] **Words: Patterns, Mistakes, Keep slipping, Paused & bulk Select (no subtabs)** (sw v78–v79) — [Words (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_7990974502050253152,node_2996670950626552517):
+  - Removed subtabs from Words; goes straight into your bank with a `Sort common words →` button in the header (and from Goals › Everyday Spanish).
+  - Integrated Patterns (`Patterns N` chip, `.pattern-pill` rows, detail pane/sheet, Common patterns starter browser), Mistakes (`Mistakes N` chip, detail pane/sheet, `+ Note a mistake`), `Keep slipping` (`⚑`), `Paused` (`⏸`), and a quiet `Select` button for bulk Pause / Reset / Delete / Save study group.
+- [x] **Add Word or Pattern (unified screen + auto-create all 3 cards)** (sw v78) — [Add Word or Pattern (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_9038251317013188448,node_13546312104147324561):
+  - Two-column desktop layout (stacked on mobile) with `Word | Pattern` switcher, Quick slot helpers, 1-sentence minimum (+ `+ Add another sentence`) for Patterns, inline Coral `Save` + `Save & add another`, and Live card preview.
+  - Removed manual card-type checkboxes everywhere (Add Word, Reader/Transcript save sheet, Inbox, Import, and ASL Save Sign) so cards auto-create.
+- [x] **Time Capsule studio redesign & upgraded Goals card** (sw v78) — [Time Capsule (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_14248902096036515111,node_8480123037111480362) · [Goals (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_11654225784109598940,node_13993050422102051011):
+  - Upgraded `.g-capsule-v2` card on Goals with inline `▶ Hear <month>` playback + duration (`durationSec` saved on new recordings).
+  - Replaced Time Capsule with the responsive 2-column studio layout (desktop + mobile) with live countdown, waveform, and inline playable list of all past recordings.
+- [x] **Settings refresh** (sw v78) — [Settings (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_15813539072907537237,node_400353142968382051):
+  - Filled out the `You` tab with working controls only (`Synced` status, `Learning defaults`: `Active language`, `Daily target`, and `Your languages & data` summary: `Manage languages`, `Export JSON`).
+  - **Decided:** Left out `Daily study reminder` and `Show CEFR level hints` since there is no functionality for them yet.
+- [x] **Small screen cleanups** (sw v78):
+  - **Time Log** — [Time Log (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_15031245088856995981,node_8771569938834165625): removed the redundant `Goals →` link card.
+  - **Mobile Find My Level** — [Find My Level (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_11028512588260520262,node_18408265433658981662): added breathing room between skill level rows.
+
+### Open notes & product questions from Stitch comments
+- [ ] **Give Study/Review flashcards the same satisfying tactile weight as Common Words cards** — [Common Words comment](https://stitch.google.com/projects/10353286467584063301/nodes/node_13836215673001028220?threadId=cdc66905-879d-42f3-a68f-d471773fd314) · [Review Prompt + Answer (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_7172891080872663326,node_4032332262354192774,node_9130017654531523112,node_9418838404182375491):
+  - Isabel's note: *"making the cards that we study have a similar satisfying weight to these ones."* Bring the layered deck feel, generous radius/shadow, and physical feedback of Common Words cards into Review flashcards.
+- [x] **Clarify or rethink `All Cards` vs. `Words`** (sw v79) — [All Cards comment](https://stitch.google.com/projects/10353286467584063301/nodes/node_1727683045936349083?threadId=96c6db2a-4420-40d5-b995-5e03cd2a9e67):
+  - **Decided & shipped:** Retired `All cards` as a separate screen/tab (old `/cards` and `/mistakes` routes redirect cleanly into `Words`). Folded Mistakes, Keep slipping (`⚑`), Paused (`⏸`), and a quiet `Select` mode (bulk Pause/Resume, Start over, Delete, Save study group) directly into `Words`, with per-card editing inside each word's `Cards · N` section and individual card picking in Study › Pick cards. Removed the subtab bar on `Words` in favor of a single `Sort common words →` button.
+- [ ] **Decide Notebook's future** — [Notebook (Desktop + Mobile)](https://stitch.google.com/projects/10353286467584063301/nodes/node_7728056715232045729,node_1975555541372656041) · [canvas note](https://stitch.google.com/projects/10353286467584063301/nodes/node_15200181852527402625):
+  - Feels like a forgotten feature — either remove Notebook or give it a clear role and entry point (e.g., a quick grammar & phrase scratchpad linked from Words/Diario).

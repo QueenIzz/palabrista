@@ -10,6 +10,8 @@ import { practiseRows, WAYS } from './library.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
 import { SKILLS, skillLevels } from '../../model/cefr.js';
 import { recorderWidget, getBlob } from '../recorder.js';
+import { putBlob } from '../../data/idb.js';
+import { addSheet } from './add.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
 
 function playback(kind, blobId) {
@@ -47,8 +49,7 @@ export function importView(app, { lang: id }) {
   const text = textarea({ placeholder: 'Paste here: one per line. “palabra – meaning”, tab or comma separated, a markdown table, an Anki export…', style: { minHeight: '180px' } });
   const file = h('input', { type: 'file', accept: '.txt,.csv,.tsv,.md,text/*', hidden: true, onchange: async (e) => { text.value = await e.target.files[0].text(); preview(); } });
   const out = h('div', { class: 'stack s' });
-  const make = l.signed ? { 'sign-recognize': true } : { recognize: true, produce: true };
-  const kinds = l.signed ? [WAYS['sign-recognize'], WAYS['sign-produce']] : [WAYS.recognize, WAYS.produce];
+  const autoKinds = l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
   const modes = h('div', { class: 'toggles' });
   const drawModes = () => modes.replaceChildren(...[['words', 'Words to learn'], ['known', 'Words I already know'], ['freq', 'Frequency list']].map(([k, label]) => h('button', { type: 'button', class: `tog${st.mode === k ? ' on' : ''}`, onclick: () => { st.mode = k; drawModes(); preview(); } }, label)));
   drawModes();
@@ -76,7 +77,6 @@ export function importView(app, { lang: id }) {
     }
     const { rows } = parseImport(text.value);
     if (!rows.length) return toast('Nothing to import.');
-    const chosen = kinds.filter(([k]) => make[k]).map(([k]) => k);
     let cards = 0;
     const pace = q.paceText(store, id);
     for (const r of rows) {
@@ -86,7 +86,7 @@ export function importView(app, { lang: id }) {
       }
       q.ensureWord(store, id, r.front, { meaning: r.back });
       if (r.extra) store.update(`word:${id}:${fold(r.front)}`, (w) => (w.notes ? w : { ...w, notes: r.extra }));
-      cards += q.addWordCards(store, id, r.front, r.back ? chosen : chosen.filter((k) => k.includes('recognize'))).length;
+      cards += q.addWordCards(store, id, r.front, r.back ? autoKinds : autoKinds.filter((k) => k.includes('recognize'))).length;
     }
     toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : cards ? `${plural(rows.length, 'word')} in, to practise. ${pace}` : `${plural(rows.length, 'word')} in.`);
     app.go(`#/l/${id}/words`);
@@ -99,7 +99,7 @@ export function importView(app, { lang: id }) {
         h('section', { class: 'card pad stack' }, modes, text,
           h('div', { class: 'row wrap' }, h('label', { class: 'btn-small' }, 'Load a file', file)),
           out,
-          st.mode !== 'freq' && practiseRows(kinds, make)),
+          st.mode === 'words' && h('span', { class: 'tiny muted' }, 'Palabrista automatically creates recognition and recall cards for imported words.')),
         h('section', { class: 'card pad-s small muted stack s' },
           h('span', null, h('b', null, 'Anki: '), 'File → Export → “Notes in Plain Text”, then load the .txt here.'),
           h('span', null, h('b', null, 'Google Sheets / Quizlet: '), 'copy the two columns and paste, or export as CSV.'),
@@ -242,7 +242,6 @@ export function timeView(app, { lang: id }, query) {
               toast(`${n} min logged.`);
             },
           })),
-        h('a', { class: 'card s pad-s stack s', href: `#/l/${id}/goals`, style: { textDecoration: 'none' } }, h('b', null, 'Goals →'), h('span', { class: 'small muted' }, 'Your own goals, your level, and what the levels mean')),
         logs.length > 0 && h('section', { class: 'card pad stack s' }, h('h2', null, 'Logged'),
           logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast(`${t.minutes} min removed.`, store, () => store.remove(`time:${t.id}`)), 'aria-label': 'Remove this time' }, '×')))),
       ],
@@ -291,6 +290,17 @@ export function noteView(app, { lang: id, note: nid }) {
 /* ── Time capsule ─────────────────────────────────────────────────────────────────────────── */
 
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const fmtDur = (sec) => {
+  if (!sec || !Number.isFinite(sec)) return '';
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+};
+const WAVE_HEIGHTS = [10, 18, 14, 24, 30, 16, 22, 28, 12, 20, 32, 18, 26, 14, 22, 28, 16, 24, 12, 18, 26, 14, 20, 10];
+const CAPSULE_TOPIC = { es: 'Habla un minuto: ¿cómo fue tu mes, y qué estás esperando con ganas?' };
+export const capsulePrompt = (l) => (l.signed
+  ? 'Sign for a minute about this month, and one thing you are looking forward to.'
+  : CAPSULE_TOPIC[(l.code || l.id).slice(0, 2)] || 'Talk for a minute about this month, and one thing you are looking forward to.');
 
 export function capsuleView(app, { lang: id }) {
   const { store } = app;
@@ -298,27 +308,157 @@ export function capsuleView(app, { lang: id }) {
   const month = monthKey();
   const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => b.month.localeCompare(a.month));
   const thisMonth = caps.find((c) => c.month === month);
-  // In the language she's learning when there's a prompt for it, else English.
-  const CAPSULE_TOPIC = { es: 'Habla un minuto: ¿cómo fue tu mes, y qué estás esperando con ganas?' };
-  const topic = l.signed ? 'Sign for a minute about this month, and one thing you are looking forward to.' : CAPSULE_TOPIC[(l.code || l.id).slice(0, 2)] || 'Talk for a minute about this month, and one thing you are looking forward to.';
-  const rec = recorderWidget({
-    kind: l.signed ? 'video' : 'audio', maxSec: 120, existing: thisMonth?.blob,
-    onSaved: (blob) => store.put(`capsule:${id}:${month}`, { lang: id, month, blob, prompt: topic, at: Date.now() }),
-  });
-  const older = caps.filter((c) => c.month !== month);
+  const topic = capsulePrompt(l);
+  const kind = l.signed ? 'video' : 'audio';
+  const MAX_SEC = 60;
+
+  let stream = null;
+  let rec = null;
+  let tick = null;
+  let startedAt = 0;
+  let activeAudio = null;
+  let activePlayBtn = null;
+
+  const bars = h('div', { class: 'tc-bars', 'aria-hidden': 'true' }, WAVE_HEIGHTS.map((ht) => h('i', { style: { height: `${ht}px` } })));
+  const clockEl = h('span', { class: 'tc-clock' }, '01:00');
+  const statusEl = h('span', { class: 'tiny muted' }, 'Recordings stay private on this device.');
+  const liveBox = h('div', { hidden: true });
+  const recBtn = h('button', { type: 'button', class: 'btn-coral' }, thisMonth ? '● Record again' : '● Record 1 min');
+
+  const stopRec = () => {
+    clearInterval(tick);
+    tick = null;
+    bars.classList.remove('live');
+    if (rec?.state === 'recording') rec.stop();
+  };
+
+  const startRec = async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: { facingMode: 'user' }, audio: false } : { audio: true });
+    } catch (e) {
+      statusEl.textContent = `No ${kind === 'video' ? 'camera' : 'microphone'}: ${e.message}`;
+      return;
+    }
+    if (kind === 'video') {
+      const live = h('video', { autoplay: true, muted: true, playsinline: true, style: { width: '100%', borderRadius: '14px', transform: 'scaleX(-1)' } });
+      live.srcObject = stream;
+      liveBox.hidden = false;
+      fill(liveBox, live);
+    }
+    const chunks = [];
+    startedAt = Date.now();
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      const blob = new Blob(chunks, { type: rec.mimeType || (kind === 'video' ? 'video/webm' : 'audio/webm') });
+      const bid = newId();
+      await putBlob(bid, blob);
+      store.put(`capsule:${id}:${month}`, { lang: id, month, blob: bid, durationSec, prompt: topic, at: Date.now() });
+      toast('Time capsule saved on this device.');
+      app.rerender();
+    };
+    rec.start();
+    bars.classList.add('live');
+    recBtn.textContent = '■ Stop recording';
+    statusEl.textContent = 'Recording…';
+    tick = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      const left = Math.max(0, MAX_SEC - elapsed);
+      clockEl.textContent = `00:${String(left).padStart(2, '0')}`;
+      if (left <= 0) stopRec();
+    }, 250);
+  };
+
+  recBtn.onclick = () => (rec?.state === 'recording' ? stopRec() : startRec());
+
+  // Playable row for every recorded capsule (current + all past months)
+  const pastRow = (c) => {
+    const label = new Date(`${c.month}-15`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const recDate = c.at ? new Date(c.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+    const durEl = h('span', { class: 'tiny muted', style: { fontVariantNumeric: 'tabular-nums' } }, c.durationSec ? fmtDur(c.durationSec) : '');
+    const playerSlot = h('div', { hidden: true });
+    const playBtn = h('button', { type: 'button', class: 'tc-play', 'aria-label': `Play ${label}` }, icon('play', 14));
+    let loaded = false;
+    playBtn.onclick = async () => {
+      if (kind === 'audio' && activeAudio && activePlayBtn === playBtn) {
+        if (activeAudio.paused) { activeAudio.play(); playBtn.classList.add('playing'); fill(playBtn, icon('pause', 14)); }
+        else { activeAudio.pause(); playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); }
+        return;
+      }
+      if (!loaded) {
+        const b = await getBlob(c.blob);
+        if (!b) {
+          playerSlot.hidden = false;
+          fill(playerSlot, h('span', { class: 'tiny muted' }, 'Recorded on another device.'));
+          return;
+        }
+        const url = URL.createObjectURL(b);
+        const media = h(kind, { src: url, controls: true, playsinline: true, style: { width: '100%' } });
+        media.addEventListener('loadedmetadata', () => {
+          if (!c.durationSec && Number.isFinite(media.duration) && media.duration > 0) durEl.textContent = fmtDur(media.duration);
+        });
+        media.addEventListener('ended', () => { playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); });
+        media.addEventListener('pause', () => { playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); });
+        media.addEventListener('play', () => {
+          if (activeAudio && activeAudio !== media) { activeAudio.pause(); activePlayBtn?.classList.remove('playing'); }
+          activeAudio = media;
+          activePlayBtn = playBtn;
+          playBtn.classList.add('playing');
+          fill(playBtn, icon('pause', 14));
+        });
+        playerSlot.hidden = false;
+        fill(playerSlot, media);
+        loaded = true;
+        media.play().catch(() => {});
+      } else {
+        const media = playerSlot.querySelector(kind);
+        media?.play().catch(() => {});
+      }
+    };
+    return h('div', { class: 'tc-past-item' },
+      h('div', { class: 'tc-past-top' },
+        playBtn,
+        h('div', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } },
+          h('b', { class: 'small ellipsis' }, label, c.month === month ? ' · this month' : ''),
+          h('span', { class: 'tiny muted' }, [recDate ? `Recorded ${recDate}` : '', l.name].filter(Boolean).join(' · '))),
+        durEl),
+      playerSlot);
+  };
+
+  const studioCard = h('section', { class: 'card stack tc-studio' },
+    h('div', { class: 'row between' },
+      h('span', { class: 'small muted' }, new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+      h('span', { class: `cap-pill${thisMonth ? ' done' : ''}` }, thisMonth ? '✓ Recorded' : '• Open')),
+    h('h2', { style: { fontSize: '22px', lineHeight: '1.3' } }, topic),
+    liveBox,
+    h('div', { class: 'tc-wave' }, bars, clockEl),
+    thisMonth && playback(kind, thisMonth.blob),
+    h('div', { class: 'row between wrap', style: { gap: '12px' } }, recBtn, statusEl));
+
+  const pastCard = h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between' }, h('h2', null, 'Past capsules'), h('span', { class: 'small muted' }, `${caps.length} saved`)),
+    caps.length
+      ? h('div', { class: 'stack s' }, caps.map(pastRow))
+      : h('p', { class: 'small muted', style: { margin: 0 } }, 'Your monthly recordings show up here so you can play them back anytime.'),
+    h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Listen back to an older month before you record to hear your pace and vocabulary grow.'));
+
   return {
     el: screen({
-      back: toGoals(id), tag: l.name, title: 'Time capsule',
+      back: toGoals(id), wide: true,
       body: [
-        h('section', { class: 'card pad stack' },
-          h('span', { class: 'small muted' }, new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
-          h('h2', null, topic),
-          rec,
-          h('span', { class: 'tiny muted' }, 'Same prompt every month, so you can hear the difference. Recordings stay on this device.')),
-        older.length > 0 && h('section', { class: 'card pad stack' }, h('h2', null, 'Earlier'),
-          older.map((c) => h('div', { class: 'stack s' }, h('b', null, new Date(c.month + '-15').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), playback(l.signed ? 'video' : 'audio', c.blob)))),
+        h('div', { class: 'stack', style: { gap: '4px' } },
+          h('h1', { class: 'title' }, 'Time capsule'),
+          h('p', { class: 'small muted', style: { margin: 0 } }, `Same prompt every month, so you can hear how your ${langEn(l)} changes.`)),
+        h('div', { class: 'tc-grid' }, studioCard, pastCard),
       ],
+      nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
-    destroy: () => rec.destroy(),
+    destroy: () => {
+      stopRec();
+      stream?.getTracks().forEach((t) => t.stop());
+      activeAudio?.pause();
+    },
   };
 }

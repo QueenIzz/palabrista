@@ -109,7 +109,6 @@ export function signView(app, { lang: id }, query) {
   const tin = input({ placeholder: 'in m:ss', style: { width: '100px', flex: 'none' } });
   const tout = input({ placeholder: 'out m:ss', style: { width: '100px', flex: 'none' } });
   const playerBox = h('div', { class: 'player', hidden: true });
-  const make = lastMake(true);
   let player = null;
   let recording = null;
   let mediaFor = null;
@@ -146,8 +145,7 @@ export function signView(app, { lang: id }, query) {
     const start = tin.value.trim() ? parseTime(tin.value) : m?.t ?? null;
     const end = tout.value.trim() ? parseTime(tout.value) : start != null ? start + 3 : null;
     const c = captureFromClip({ id: newId(), lang: id, sourceId, start, end, gloss: gloss.value.trim(), meaning: meaning.value.trim(), note: note.value.trim(), url: m?.url || pre?.url || null, recording, now: Date.now() });
-    rememberMake(true, make);
-    const made = q.saveCapture(store, c, ['sign-recognize', 'sign-produce'].filter((k) => make[k]));
+    const made = q.saveCapture(store, c, ['sign-recognize', 'sign-produce']);
     toast(['Saved ', h('b', null, c.text), made.length ? ' to practise.' : ' with your signs.']);
     gloss.value = meaning.value = note.value = tin.value = tout.value = '';
     recording = null;
@@ -167,7 +165,7 @@ export function signView(app, { lang: id }, query) {
           h('span', { class: 'tiny muted' }, 'Play to the sign, tap Mark in at its start and Mark out at its end. For Instagram, type the time you see.')),
         h('section', { class: 'card pad stack' }, field('Gloss', gloss), field('Meaning', meaning), field('Notes', note),
           h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'You, signing it (stays on this device)'), rec),
-          practiseRows([WAYS['sign-recognize'], WAYS['sign-produce']], make)),
+          h('span', { class: 'tiny muted' }, 'Automatically creates Sign → meaning and Meaning → sign cards.')),
       ],
       foot: roseButton('Save the sign', { onclick: save }),
     }),

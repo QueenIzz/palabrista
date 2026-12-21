@@ -51,7 +51,7 @@ export function reviewView(app, params, query) {
   const langId = query.lang || null;
   const l = langId ? q.lang(store, langId) : null;
   // Practice (from Study): a fixed set of cards; grading doesn't move their schedule.
-  const practice = query.practice ? q.practiceCards(store, langId, { src: query.src, stage: query.stage, kind: query.kind, word: query.word, hardest: query.hardest === '1', recent: Number(query.recent) || 0, limit: Number(query.limit) || 20 }) : null;
+  const practice = query.practice ? q.practiceCards(store, langId, { mix: query.mix, ids: query.ids, patterns: query.patterns, src: query.src, stage: query.stage, kind: query.kind, word: query.word, hardest: query.hardest === '1', recent: Number(query.recent) || 0, limit: Number(query.limit) || (query.mix || query.ids ? 9999 : 20) }) : null;
   const queueNow = () => (practice ? practice : q.dueQueue(store, langId));
   const total0 = queueNow().length;
   let done = 0;

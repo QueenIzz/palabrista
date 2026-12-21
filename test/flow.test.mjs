@@ -409,3 +409,26 @@ test('Start today: comes up today even past the daily limit; This week goes firs
   assert.equal(q.wordStart(store, 'es', 'cinco', T0 + DAY + 6), null);
   assert.equal(store.get('word:es:cinco').startOn, null);
 });
+
+test('practiceCards supports custom card-ID groups (mix/ids) and excluding patterns', () => {
+  const store = setup();
+  const [c1] = q.addWordCards(store, 'es', 'uno', ['recognize'], T0);
+  const [c2] = q.addWordCards(store, 'es', 'dos', ['recognize'], T0 + 1);
+  const [c3] = q.addWordCards(store, 'es', 'tres', ['recognize'], T0 + 2);
+  q.addPattern(store, 'es', { name: 'acabar de + infinitive', meaning: 'to have just', examples: [{ text: 'Acabo de llegar.', en: 'I just arrived.' }] }, T0 + 3);
+
+  store.put('mix:m1', { id: 'm1', lang: 'es', name: 'Hand-picked', cardIds: [c1.id, c3.id], createdAt: T0 + 4 });
+  const picked = q.practiceCards(store, 'es', { mix: 'm1' }, T0 + 10);
+  assert.deepEqual(picked.map((c) => c.id).sort(), [c1.id, c3.id].sort());
+
+  // paused card leaves the custom group gracefully
+  q.patchCards(store, [c3], () => ({ suspended: true }));
+  assert.deepEqual(q.practiceCards(store, 'es', { mix: 'm1' }, T0 + 11).map((c) => c.id), [c1.id]);
+
+  // patterns: '0' excludes pattern cards when kind isn't explicitly set
+  const withPats = q.practiceCards(store, 'es', { limit: 99 }, T0 + 12);
+  const withoutPats = q.practiceCards(store, 'es', { patterns: '0', limit: 99 }, T0 + 12);
+  assert.ok(withPats.some((c) => c.patternKey));
+  assert.ok(withoutPats.every((c) => !c.patternKey));
+  assert.equal(withPats.length - withoutPats.length, 2);
+});

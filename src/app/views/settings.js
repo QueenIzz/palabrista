@@ -1,6 +1,6 @@
 // Settings: account and sync, the capture token for the phone and the extension, backup.
 
-import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon } from '../ui.js';
+import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon, plural } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
@@ -159,8 +159,48 @@ export function settingsView(app, params, query) {
       h('label', { class: 'btn-small' }, 'Restore from file', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => restoreBackup(store, e.target.files[0]) }))));
 
   const synced = user && cloud.status?.state !== 'error';
+  const ls = q.langs(store);
+  const curLangId = localStorage.getItem('palabrista.lastLang') || ls[0]?.id || '';
+  const curLang = ls.find((l) => l.id === curLangId) || ls[0];
+  const curWords = curLang ? q.words(store, curLang.id).length : 0;
+  const syncText = synced && cloud.status?.lastSync
+    ? `Synced · ${Math.max(1, Math.round((Date.now() - cloud.status.lastSync) / 60000))} min ago`
+    : synced ? 'Synced' : 'On this device';
+  const langSelect = ls.length > 0 && h('select', {
+    class: 'inp',
+    onchange: (e) => {
+      localStorage.setItem('palabrista.lastLang', e.target.value);
+      toast(`Switched active language to ${ls.find((l) => l.id === e.target.value)?.name || e.target.value}.`);
+      app.rerender();
+    },
+  }, ls.map((l) => h('option', { value: l.id, selected: l.id === curLang?.id || null }, `${l.name}${l.code ? ` (${l.code.toUpperCase()})` : ''}`)));
+  const dailyTarget = h('select', {
+    class: 'inp',
+    onchange: (e) => {
+      save({ dailyMinutes: Number(e.target.value) });
+      toast(`Daily target set to ${e.target.value} min / day.`);
+    },
+  }, [10, 15, 20, 25, 30, 45].map((m) => h('option', { value: String(m), selected: Number(s.dailyMinutes) === m || null }, `${m} min / day`)));
+
+  const youCards = h('div', { class: 'stack', style: { gap: '16px' } },
+    h('section', { class: 'card pad stack set-card' },
+      h('div', { class: 'row between' }, h('h2', null, 'You'), h('span', { class: 'tiny muted' }, syncText)),
+      field('Name', name)),
+    h('section', { class: 'card pad stack set-card' },
+      h('h2', null, 'Learning defaults'),
+      h('div', { class: 'set-grid2' },
+        langSelect && field('Active language', langSelect),
+        field('Daily target', dailyTarget))),
+    h('section', { class: 'card pad set-card set-summary' },
+      h('div', { class: 'stack', style: { gap: '2px' } },
+        h('b', null, 'Your languages & data'),
+        h('span', { class: 'small muted' }, `${plural(ls.length, 'active language')}${curLang ? ` · ${curWords.toLocaleString()} ${curLang.name} ${curLang.signed ? 'signs' : 'words'}` : ''}`)),
+      h('div', { class: 'row wrap', style: { gap: '8px' } },
+        smallButton('Manage languages', { class: 'btn-small solid', href: '#/settings?s=languages' }),
+        smallButton('Export JSON', { onclick: () => downloadBackup(store) }))));
+
   const cards = {
-    you: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'You'), field('Name', name)),
+    you: youCards,
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
       field('New cards per day, per language', perDay, 'Reviews of cards you already know are never capped.'),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern cards ', h('span', { class: 'small muted' }, '(accents never count)')))),

@@ -6,8 +6,8 @@ import { libraryView, newSourceView, sourceView, inboxView } from './views/libra
 import { reviewView } from './views/review.js';
 import { wordsView, wordView, newWordView } from './views/words.js';
 import { diarioView, entryView } from './views/diario.js';
-import { cardsView } from './views/cards.js';
 import { studyView } from './views/study.js';
+import { pickCardsView } from './views/pick.js';
 import { goalsView } from './views/goals.js';
 import { commonView } from './views/common.js';
 import { quickView, signView, captureLinkView } from './views/capture.js';
@@ -27,8 +27,15 @@ export const routes = [
   ['/l/:lang/source/:source', sourceView],
   ['/l/:lang/inbox', inboxView],
   ['/l/:lang/words', wordsView],
-  ['/l/:lang/cards', cardsView],
+  // All cards is retired into Words (Mistakes, Patterns, Keep slipping, Paused & bulk Select).
+  ['/l/:lang/cards', (app, params, query) => {
+    const stage = query.kind === 'fix' ? 'mistakes' : query.kind?.includes('pattern') ? 'patterns' : query.state === 'slipping' ? 'slipping' : query.state === 'paused' ? 'paused' : '';
+    const qs = stage ? `?stage=${stage}` : '';
+    history.replaceState(null, '', `#/l/${params.lang}/words${qs}`);
+    return wordsView(app, params, stage ? { stage } : {});
+  }],
   ['/l/:lang/study', studyView],
+  ['/l/:lang/study/pick', pickCardsView],
   ['/l/:lang/goals', goalsView],
   ['/l/:lang/common', commonView],
   ['/l/:lang/word/:lemma', wordView],
@@ -39,11 +46,11 @@ export const routes = [
   ['/l/:lang/sign', signView],
   ['/l/:lang/import', importView],
   ['/l/:lang/placement', placementView],
-  // The old mistake bank is now a filter of the card browser (and a sheet to add one).
+  // Mistakes live inside Words › Mistakes (plus a sheet to add one).
   ['/l/:lang/mistakes', (app, params, query) => {
-    history.replaceState(null, '', `#/l/${params.lang}/cards?kind=fix`);
+    history.replaceState(null, '', `#/l/${params.lang}/words?stage=mistakes`);
     if (query.new) setTimeout(() => import('./views/mistakes.js').then((m) => m.mistakeSheet(app, app.store.get(`lang:${params.lang}`))), 0);
-    return cardsView(app, params, { kind: 'fix' });
+    return wordsView(app, params, { stage: 'mistakes' });
   }],
   ['/l/:lang/time', timeView],
   ['/l/:lang/notes', notesView],

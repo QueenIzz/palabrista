@@ -8,6 +8,7 @@ import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { BANDS, bandLabel, stageBar } from './goals.js';
 import { coverage } from './words.js';
+import { addSheet } from './add.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 
 const sessionKey = (id) => `palabrista.common.${id}`;
@@ -347,13 +348,18 @@ export function commonView(app, { lang: id }, query) {
   return {
     el: isWide
       ? screen({
-        back: { href: `#/l/${id}/goals`, label: 'Goals' }, tag: signs ? 'Everyday ASL' : `Everyday ${langEn(l)}`, wide: true,
-        body: [h('div', { class: 'page-top' }, h('h1', { class: 'title' }, `Go through the common ${unit}`),
-          h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you learn become cards.`)),
-        h('div', { class: 'cw-grid' }, jumpEl, h('div', { class: 'cw-mid' }, phoneEl), sideEl)],
-        nav: langNav(id, 'goals'),
+        back: { href: `#/l/${id}/words`, label: signs ? 'Signs' : 'Words' }, tag: signs ? 'Everyday ASL' : `Everyday ${langEn(l)}`, wide: true,
+        body: [
+          h('div', { class: 'page-top' },
+            h('h1', { class: 'title' }, `Go through the common ${unit}`),
+            h('span', { class: 'small cw-note' }, `Most common first, from ${signs ? 'how often deaf signers see them' : 'TV, news and Wikipedia together'}. Sort each one; the ones you learn become cards.`)),
+          h('div', { class: 'cw-grid' }, jumpEl, h('div', { class: 'cw-mid' }, phoneEl), sideEl),
+        ],
       })
-      : screen({ back: { href: `#/l/${id}/goals`, label: 'Goals' }, title: `Common ${unit}`, right: bandPick, body: phoneEl }),
+      : screen({
+        back: { href: `#/l/${id}/words`, label: signs ? 'Signs' : 'Words' }, title: `Common ${unit}`, right: bandPick,
+        body: phoneEl,
+      }),
     // Sorting writes records; this screen redraws its own parts, so a sync mustn't redraw it under her.
     update: () => {},
     destroy: () => { removeEventListener('keydown', onKey); clock.stop(); },

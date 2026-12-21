@@ -8,10 +8,15 @@ Isabel's language-learning hub, Spanish and ASL to start:
 - a diario.
 
 The plan, the capture paths and the build status are in MEDIA-PLAN.md. The MAIN design canvas, the one
-to open and add redesigns to, is "Palabrista desktop layouts"
-https://claude.ai/artifact/FGDFG37WMegjsG9DL4i2zb (slug 737fa502-0c5b-436c-acb7-c4b098999ea8).
-It uses her Palabrista design system https://claude.ai/artifact/6QArnZ5NubDRBBPjT8sPWn. The older
-canvases ("mockups in your design system", "UI directions, round 1", "flashcards") are history only.
+to open and add redesigns to, is the Google Stitch project **"Palabrista — Current App"**
+https://stitch.google.com/projects/10353286467584063301 (project ID `10353286467584063301`, `DESIGN_V2`).
+Its design system lives on that canvas in `DESIGN.md`
+(https://stitch.google.com/projects/10353286467584063301/nodes/node_10228695142173345271). **Note for Claude:**
+update your design system / `app.css` tokens to match the Stitch `DESIGN.md` (especially the new flat
+Coral primary CTA `#EE9786` and Sky active fill `#E4F3F7` + `#5FAFBF` border, keeping Sky cleanly
+tokenized since Isabel isn't 100% settled on it and may swap it later). The older
+Claude canvases ("Palabrista desktop layouts", "Palabrista design system", "mockups in your design
+system", "UI directions, round 1", "flashcards") are history only.
 This project has its own look: don't bring in other projects' styles or rules.
 
 ## Run

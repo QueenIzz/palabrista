@@ -313,13 +313,26 @@ export const isLowPriority = (store, card) => card.fsrs?.state === 'new' && !!ca
 /**
  * Practice: cards picked by a filter, for a session that doesn't touch the schedule.
  * `f`: { src (source id), stage (1-4), kind, hardest (true: most forgotten / hardest first),
- * recent (days: words added in the last N days), word (one lemma), limit }. Paused cards and known words stay out.
+ * recent (days: words added in the last N days), word (one lemma), ids (explicit card ids),
+ * mix (saved mix id), patterns ('0' to exclude patterns), limit }. Paused cards and known words stay out.
  */
 export function practiceCards(store, langId, f = {}, now = Date.now()) {
+  if (f.mix) {
+    const m = store.get(`mix:${f.mix}`);
+    if (!m) return [];
+    if (m.cardIds?.length) return practiceCards(store, langId, { ids: m.cardIds, limit: f.limit || m.cardIds.length }, now);
+    return practiceCards(store, langId, { ...(m.f || {}), ...(f.limit ? { limit: f.limit } : {}) }, now);
+  }
+  const known = new Set(words(store, langId).filter((w) => w.stage === 5).map((w) => w.key));
+  if (f.ids) {
+    const idList = Array.isArray(f.ids) ? f.ids : String(f.ids).split(',').filter(Boolean);
+    const idSet = new Set(idList);
+    const picked = cards(store, langId).filter((c) => idSet.has(c.id) && !c.suspended && !(c.wordKey && known.has(c.wordKey)));
+    return shuffle(picked).slice(0, f.limit || picked.length || 20);
+  }
   // src, stage and kind may each be several, comma-separated ("s1,s2", "2,3").
   const many = (v) => (v == null || v === '' ? null : new Set(String(v).split(',').filter(Boolean)));
   const stage = stageMap(store, langId);
-  const known = new Set(words(store, langId).filter((w) => w.stage === 5).map((w) => w.key));
   const srcs = many(f.src);
   const stages = many(f.stage);
   const kinds = many(f.kind);
@@ -329,6 +342,7 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
   const pstage = new Map(patterns(store, langId).map((p) => [p.key, p.stage]));
   let list = cards(store, langId).filter((c) => {
     if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
+    if (f.patterns === '0' && c.patternKey && !kinds) return false;
     if (kinds && !kinds.has(c.kind)) return false;
     if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
     if (fromSrc && !fromSrc.has(c.wordKey)) return false;

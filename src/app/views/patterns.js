@@ -19,7 +19,7 @@ export function patternsSection(app, l) {
       p.cards?.length ? stageTag(p) : smallButton('+ Add', { class: 'btn-small', onclick: () => { q.addPattern(store, l.id, p); toast(`Added ${p.name}: two cards, in your next reviews.`); draw(); } }));
     const shown = more ? left : left.slice(0, 4);
     fill(box,
-      h('div', { class: 'row between' }, h('h2', null, mine.length ? `Patterns · ${mine.length}` : 'Patterns'), mine.length > 0 && h('a', { class: 'small', style: { fontWeight: 700 }, href: `#/l/${l.id}/cards?kind=${PATTERN_Q}` }, 'Their cards →')),
+      h('div', { class: 'row between' }, h('h2', null, mine.length ? `Patterns · ${mine.length}` : 'Patterns'), mine.length > 0 && h('a', { class: 'small', style: { fontWeight: 700 }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: PATTERN_Q })}` }, 'Practice patterns →')),
       smallButton('+ Add your own', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: () => patternSheet(app, l, null, { onSaved: draw }) }),
       h('p', { class: 'small muted', style: { margin: 0 } }, 'Structures, not single words. Each gets two cards and climbs Seen → Recognize → Recall → Use; it reaches Use when you write it in your diario.'),
       mine.length > 0 && h('div', null, mine.map(row)),
@@ -79,7 +79,7 @@ export function patternSheet(app, l, p = null, { sentence = '', en = '', onSaved
     if (!nm) return name.focus();
     const examples = rows.map((r) => ({ text: r.text.value.trim(), en: r.en.value.trim(), alts: r.alts.map((a) => a.value.trim()).filter(Boolean) }))
       .filter((e) => e.text).map(({ alts, ...e }) => (alts.length ? { ...e, alts } : e));
-    if (examples.length < 2) return toast('Give it at least two sentences: each review shows a different one.');
+    if (examples.length < 1) return toast('Add at least one example sentence.');
     const noEn = rows.find((r) => r.text.value.trim() && !r.en.value.trim());
     if (noEn) { toast('Add the English: the say-it card asks for it.'); return noEn.en.focus(); }
     const spec = { name: nm, meaning: meaning.value.trim(), hint: hint.value.trim(), match: ruleOf(), examples };
@@ -98,9 +98,9 @@ export function patternSheet(app, l, p = null, { sentence = '', en = '', onSaved
     field('The pattern', name), rule,
     field('What it means', meaning),
     field('Hint', hint, 'Optional. Hidden on the card until you ask for it.'),
-    h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Sentences ', h('span', { class: 'muted', style: { fontWeight: 500 } }, '· 2 or more, a different one each review')), list,
+    h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Sentences ', h('span', { class: 'muted', style: { fontWeight: 500 } }, '· 1 or more; extra sentences rotate in review')), list,
       h('button', { type: 'button', class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { addRow(); drawRule(); rows.at(-1).text.focus(); } }, '+ another sentence')),
-    h('div', { class: 'row wrap', style: { gap: '12px' } }, roseButton(p ? 'Save' : 'Add it · 2 cards', { onclick: save }), !p && h('span', { class: 'small muted' }, 'Starts at Seen, with your new cards'))), { label: p ? 'Edit the pattern' : 'Add a pattern' });
+    h('div', { class: 'row wrap', style: { gap: '12px' } }, h('button', { class: 'btn-coral full', onclick: save }, p ? 'Save pattern' : 'Add pattern · 2 cards'), !p && h('span', { class: 'small muted' }, 'Starts at Seen, with your new cards'))), { label: p ? 'Edit the pattern' : 'Add a pattern' });
   focusSoon(p ? meaning : name);
   return s;
 }

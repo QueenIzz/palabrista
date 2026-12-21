@@ -71,6 +71,7 @@ const ICONS = {
   library: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.5 5l3.8 1 -3.6 14-3.8-1"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17h.01"/>',
   sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
 };
 
 export function icon(name, size = 20) {
@@ -127,6 +128,7 @@ function appHeader(langId, active, onAdd) {
     sw,
     h('nav', { class: 'apphead-nav', 'aria-label': 'Main' }, navItems(langId, active).map((it) => h('a', { class: `hn${it.on ? ' on' : ''}`, href: it.href, 'aria-current': it.on ? 'page' : null }, it.label))),
     h('button', { class: 'add-pill', 'aria-haspopup': 'menu', 'aria-label': 'Add', onclick: (e) => openAdd(e.currentTarget, langId, onAdd) }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'add-w' }, 'Add'), h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
+    h('a', { class: `goals-quick${active === 'goals' ? ' on' : ''}`, href: `#/l/${langId}/goals`, 'aria-current': active === 'goals' ? 'page' : null }, icon('target', 16), h('span', null, 'Goals')),
     h('button', { class: 'round-w', 'aria-label': 'How Palabrista works', title: 'How Palabrista works (?)', onclick: openHelp }, icon('help', 20)),
     h('a', { class: 'round-w', href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear', 20)));
 }
@@ -155,7 +157,7 @@ function headerFor() {
   const id = hash.match(/^#\/l\/([^/?]+)/)?.[1] || localStorage.getItem('palabrista.lastLang');
   if (!id || !APP.store.get(`lang:${id}`)) return null;
   const rest = hash.replace(/^#\/l\/[^/?]+/, '');
-  const active = /^\/(words|word|word-new)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : /^\/(study|mistakes|cards)/.test(rest) ? 'study' : /^\/(goals|time|capsule|placement)/.test(rest) ? 'goals' : rest === '' ? 'today' : '';
+  const active = /^\/(words|word|word-new|common|cards|mistakes)/.test(rest) ? 'words' : /^\/diario/.test(rest) ? 'diario' : /^\/(library|source|inbox|quick|sign)/.test(rest) ? 'library' : /^\/study/.test(rest) ? 'study' : /^\/(goals|time|capsule|placement)/.test(rest) ? 'goals' : rest === '' ? 'today' : '';
   const onAdd = () => import('./views/add.js').then((m) => m.addSheet(APP, APP.store.get(`lang:${id}`)));
   return appHeader(id, active, onAdd);
 }
