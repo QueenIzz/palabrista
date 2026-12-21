@@ -92,6 +92,31 @@ export const WORD_KINDS = ['recognize', 'produce', 'sign-recognize', 'sign-produ
 export const RECOGNITION = new Set(['recognize', 'listen', 'sign-recognize']);
 export const PRODUCTION = new Set(['produce', 'cloze', 'sign-produce']);
 
+export const DEFAULT_PRACTICE = { cloze: true, recognize: true, produce: true, listen: false };
+export const DEFAULT_SIGN_PRACTICE = { 'sign-recognize': true, 'sign-produce': false };
+
+/**
+ * Automatic practice modes for a word, chosen from its stage, context and Settings preferences.
+ * Skips modes that don't fit (fill-in without a sentence, listening without a timed clip,
+ * recognition when she already recognizes the word).
+ */
+export function defaultPracticeKinds({ signed = false, hasSentence = false, hasTime = false, stage = 0, prefs = null } = {}) {
+  const base = signed ? DEFAULT_SIGN_PRACTICE : DEFAULT_PRACTICE;
+  const p = { ...base, ...(prefs || {}) };
+  if (signed) {
+    const out = [];
+    if (p['sign-recognize'] && stage < 2) out.push('sign-recognize');
+    if (p['sign-produce'] || (stage >= 2 && stage < 3 && !out.length)) out.push('sign-produce');
+    return out;
+  }
+  const out = [];
+  if (p.cloze && hasSentence) out.push('cloze');
+  if (p.recognize && stage < 2) out.push('recognize');
+  if (p.produce) out.push('produce');
+  if (p.listen && hasTime) out.push('listen');
+  return out;
+}
+
 /**
  * The cards to make from a capture. `kinds`: what the person ticked. `existing`: a Set of
  * `${wordKey}|${kind}` for word cards that already exist (never duplicated). Kinds that don't

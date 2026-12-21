@@ -60,6 +60,9 @@ export function reviewView(app, params, query) {
   let undo = null;
   let player = null;
   let clipBox = null; // one per card, kept across redraws so the clip doesn't reload on reveal
+  let clipPlayed = false;
+  let clipPending = false;
+  let speechErr = '';
   let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
   let hint = false;
   let typed = null; // { text, right } once she checks a typed answer
@@ -82,6 +85,9 @@ export function reviewView(app, params, query) {
     context = false;
     hint = false;
     typed = null;
+    clipPlayed = false;
+    clipPending = false;
+    speechErr = '';
     clipBox = h('div', { class: 'clip' });
     card = queueNow()[0] || null;
     draw();
@@ -107,24 +113,47 @@ export function reviewView(app, params, query) {
     const opts = schedule(card.fsrs, now);
 
     const face = h('section', { class: 'rcard' });
-    const mountClip = (autoplay) => {
-      if (player) return;
+    const say = (text, lang, label) => speakButton(text, lang, label, {
+      onStart: () => { if (speechErr) { speechErr = ''; draw(); } },
+      onError: (msg) => { speechErr = msg; draw(); },
+    });
+    const mountClip = (playNow = false) => {
+      if (player) {
+        if (playNow) playCurrentClip();
+        return;
+      }
       if (cap?.recording && (card.kind === 'sign-produce' || !src?.youtubeId)) {
+        if (playNow) clipPending = true;
+        if (clipBox.dataset.loading) return;
+        clipBox.dataset.loading = '1';
         getBlob(cap.recording).then((b) => {
           if (!b) return clipBox.replaceChildren(h('div', { class: 'pad small', style: { color: '#fff' } }, 'Your recording is on another device.'));
-          player = videoPlayer(clipBox, URL.createObjectURL(b), {});
-          if (autoplay) player.play();
+          player = videoPlayer(clipBox, URL.createObjectURL(b), { onError: () => { speechErr = 'Tap the video or Play again to start the sound.'; draw(); } });
+          if (clipPending) { clipPending = false; player.play(); }
         });
       } else if (src?.youtubeId && cap?.t != null) {
-        player = youtubePlayer(clipBox, src.youtubeId, { start: cap.t });
-        const end = cap.end ?? cap.t + 5;
-        if (autoplay) player.playClip(Math.max(0, cap.t - 0.3), end + 0.3);
+        const from = Math.max(0, cap.t - 0.3);
+        const end = (cap.end ?? cap.t + 5) + 0.3;
+        player = youtubePlayer(clipBox, src.youtubeId, { start: cap.t, autoplay: playNow });
+        if (playNow) player.playClip(from, end);
       } else clipBox.replaceChildren(h('div', { class: 'pad small', style: { color: '#fff' } }, src?.url ? ['Open ', h('a', { href: src.url, target: '_blank', style: { color: '#fff' } }, src.title), cap?.t != null ? ` at ${formatTime(cap.t)}` : ''] : 'No clip saved for this one.'));
     };
-    const replay = () => (player && cap?.t != null && src?.youtubeId ? player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3) : player?.playClip?.(0, 99));
+    const playCurrentClip = () => {
+      if (!player) return mountClip(true);
+      if (cap?.t != null && src?.youtubeId) player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3);
+      else player.playClip?.(0, 99);
+    };
+    const playTap = () => {
+      speechErr = '';
+      clipPlayed = true;
+      playCurrentClip();
+      const btn = root.querySelector('.clip-play');
+      if (btn) btn.textContent = '▶ Play again';
+    };
+    const playBtn = () => h('button', { type: 'button', class: 'btn-soft strong clip-play', style: { alignSelf: 'flex-start' }, onclick: playTap }, clipPlayed ? '▶ Play again' : '▶ Play');
     const exampleBox = (c) => c?.sentence && h('div', { class: 'ctx' },
       shown && c.before && h('span', { class: 'tiny muted' }, c.before),
-      h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'), shown && speakButton(c.sentence, cl, 'Hear the sentence')),
+      h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'), shown && say(c.sentence, cl, 'Hear the sentence')),
       shown && c.after && h('span', { class: 'tiny muted' }, c.after),
       shown && c.en && h('span', { class: 'small muted' }, c.en));
     // Claude's picture stands in for the English on Recall cards (unless she turned it off for this word).
@@ -132,7 +161,7 @@ export function reviewView(app, params, query) {
 
     const front = [];
     if (card.kind === 'recognize') {
-      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, fitText(h('h1', { class: 'prompt big fit' }, card.front || word.lemma), { lang: cl.code }), speakButton(card.front || word.lemma, cl)));
+      front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, fitText(h('h1', { class: 'prompt big fit' }, card.front || word.lemma), { lang: cl.code }), say(card.front || word.lemma, cl)));
       if (cap?.sentence && !shown) front.push(context ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
@@ -145,11 +174,12 @@ export function reviewView(app, params, query) {
         parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : fitText(h('h1', { class: 'prompt fit' }, word.lemma), { lang: cl.code }),
         meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
-      front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'), clipBox, h('button', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: replay }, '▶ Play again'));
-      mountClip(true);
+      // No autoplay with sound (phones block it): prepare the player quietly and start from her tap.
+      front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'), clipBox, playBtn());
+      mountClip(false);
     } else if (card.kind === 'sign-recognize') {
-      front.push(clipBox, h('h1', { class: 'prompt', style: { fontSize: '26px' } }, 'What does this sign mean?'), h('button', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: replay }, '▶ Play again'));
-      mountClip(true);
+      front.push(clipBox, h('h1', { class: 'prompt', style: { fontSize: '26px' } }, 'What does this sign mean?'), playBtn());
+      mountClip(false);
     } else if (card.kind === 'fix') {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'conj') {
@@ -157,7 +187,7 @@ export function reviewView(app, params, query) {
         fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'pattern-recognize') {
       // The pattern isn't named or marked until the answer: spotting it is part of the card.
-      front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, shown ? pmarked : pex.text), speakButton(pex.text, cl)));
+      front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, shown ? pmarked : pex.text), say(pex.text, cl)));
     } else if (card.kind === 'pattern-produce') {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, pex.en || '(no English for this sentence)'),
         hint || shown ? h('span', { class: 'small muted' }, 'hint: ', h('b', null, pat.name), pat.hint ? ` · ${pat.hint}` : '') : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?'));
@@ -170,28 +200,28 @@ export function reviewView(app, params, query) {
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
         const form = t?.[card.tense]?.[conjPerson(card)] || '?';
-        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), speakButton(form, cl)),
+        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), say(form, cl)),
           t && h('p', { class: 'small muted', style: { margin: 0 } }, t[card.tense].map((f, i) => (i === conjPerson(card) ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
       } else if (card.kind === 'pattern-recognize') answer.push(h('div', { class: 'answer', style: { fontSize: '26px' } }, pex.en || '—'),
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''), pat.hint && h('p', { class: 'small muted', style: { margin: 0 } }, pat.hint));
-      else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), speakButton(pex.text, cl)),
+      else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), say(pex.text, cl)),
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''));
       else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
         store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
       else if (card.kind === 'recognize') answer.push(h('div', { class: 'abox' }, word.image?.url && word.pictureCue !== false && h('img', { class: 'abox-pic', src: word.image.thumb || word.image.url, alt: '' }),
         h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, fitText(h('div', { class: 'answer fit' }, card.back || meaning || '—')), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
       else if (card.kind === 'sign-produce') {
-        answer.push(fitText(h('div', { class: 'answer fit' }, card.back || word.lemma.toUpperCase())), clipBox);
-        mountClip(true);
+        answer.push(fitText(h('div', { class: 'answer fit' }, card.back || word.lemma.toUpperCase())), clipBox, playBtn());
+        mountClip(false);
       } else if (card.kind === 'sign-recognize') answer.push(fitText(h('div', { class: 'answer fit' }, card.back || word.lemma.toUpperCase())), meaning && h('p', { class: 'muted', style: { margin: 0 } }, meaning));
       else {
         const sub = [cap?.text && word.lemma !== cap.text && card.kind !== 'produce' ? word.lemma : '', word.pos, card.kind === 'produce' ? '' : meaning].filter(Boolean).join(' · ');
         const said = card.back || (cap?.text && card.kind !== 'produce' ? cap.text : word.lemma);
-        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), speakButton(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
+        answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), say(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
       }
       if (card.kind !== 'cloze' && !pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
-      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example by your AI assistant' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix' && card.kind !== 'conj' && !pat) answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
 
@@ -239,7 +269,8 @@ export function reviewView(app, params, query) {
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : ((shown = true), draw())) }),
           canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
-    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new cards were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean)), panel);
+    const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
+    face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new words were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
@@ -274,6 +305,9 @@ export function reviewView(app, params, query) {
     undo = null;
     player?.destroy();
     player = null;
+    clipPlayed = false;
+    clipPending = false;
+    speechErr = '';
     clipBox = h('div', { class: 'clip' });
     shown = false;
     card = prev;
@@ -300,8 +334,8 @@ export function reviewView(app, params, query) {
       back: { href: back, label: backLabel }, tag: l?.name,
       title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
       body: h('section', { class: 'card pad stack' },
-        practice && !done && h('p', { style: { margin: 0 } }, 'No cards match that. Try a wider filter on the Study page.'),
-        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), done === 1 ? ' card' : ' cards', ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'No cards are waiting right now.'),
+        practice && !done && h('p', { style: { margin: 0 } }, 'Nothing matches that. Try a wider filter on the Study page.'),
+        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'Nothing is waiting right now.'),
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
         !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),

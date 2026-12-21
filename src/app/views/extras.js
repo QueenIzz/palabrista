@@ -6,7 +6,7 @@ import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold, tokenize } from '../../model/text.js';
 import { parseImport } from '../../model/importer.js';
-import { practiseRows, WAYS } from './library.js';
+import { defaultPracticeKinds, WORD_KINDS } from '../../model/capture.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
 import { SKILLS, skillLevels } from '../../model/cefr.js';
 import { recorderWidget, getBlob } from '../recorder.js';
@@ -49,7 +49,6 @@ export function importView(app, { lang: id }) {
   const text = textarea({ placeholder: 'Paste here: one per line. “palabra – meaning”, tab or comma separated, a markdown table, an Anki export…', style: { minHeight: '180px' } });
   const file = h('input', { type: 'file', accept: '.txt,.csv,.tsv,.md,text/*', hidden: true, onchange: async (e) => { text.value = await e.target.files[0].text(); preview(); } });
   const out = h('div', { class: 'stack s' });
-  const autoKinds = l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
   const modes = h('div', { class: 'toggles' });
   const drawModes = () => modes.replaceChildren(...[['words', 'Words to learn'], ['known', 'Words I already know'], ['freq', 'Frequency list']].map(([k, label]) => h('button', { type: 'button', class: `tog${st.mode === k ? ' on' : ''}`, onclick: () => { st.mode = k; drawModes(); preview(); } }, label)));
   drawModes();
@@ -77,6 +76,7 @@ export function importView(app, { lang: id }) {
     }
     const { rows } = parseImport(text.value);
     if (!rows.length) return toast('Nothing to import.');
+    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: false, hasTime: false, prefs: q.settings(store).practice }).filter((k) => WORD_KINDS.includes(k));
     let cards = 0;
     const pace = q.paceText(store, id);
     for (const r of rows) {
@@ -86,7 +86,7 @@ export function importView(app, { lang: id }) {
       }
       q.ensureWord(store, id, r.front, { meaning: r.back });
       if (r.extra) store.update(`word:${id}:${fold(r.front)}`, (w) => (w.notes ? w : { ...w, notes: r.extra }));
-      cards += q.addWordCards(store, id, r.front, r.back ? autoKinds : autoKinds.filter((k) => k.includes('recognize'))).length;
+      cards += q.addWordCards(store, id, r.front, r.back ? chosen : chosen.filter((k) => k.includes('recognize'))).length;
     }
     toast(st.mode === 'known' ? `${plural(rows.length, 'word')} marked as known.` : cards ? `${plural(rows.length, 'word')} in, to practise. ${pace}` : `${plural(rows.length, 'word')} in.`);
     app.go(`#/l/${id}/words`);
@@ -98,8 +98,7 @@ export function importView(app, { lang: id }) {
       body: [
         h('section', { class: 'card pad stack' }, modes, text,
           h('div', { class: 'row wrap' }, h('label', { class: 'btn-small' }, 'Load a file', file)),
-          out,
-          st.mode === 'words' && h('span', { class: 'tiny muted' }, 'Palabrista automatically creates recognition and recall cards for imported words.')),
+          out),
         h('section', { class: 'card pad-s small muted stack s' },
           h('span', null, h('b', null, 'Anki: '), 'File → Export → “Notes in Plain Text”, then load the .txt here.'),
           h('span', null, h('b', null, 'Google Sheets / Quizlet: '), 'copy the two columns and paste, or export as CSV.'),
@@ -143,7 +142,7 @@ export function placementView(app, { lang: id }) {
       has && (parsed.known.length > 0 || parsed.learning.length > 0) && h('p', { class: 'small muted', style: { margin: 0 } },
         parsed.known.length > 0 && [h('b', { style: { color: 'var(--ink)' } }, parsed.known.length), ` ${parsed.known.length === 1 ? 'word' : 'words'} marked as known`],
         parsed.known.length > 0 && parsed.learning.length > 0 && ' · ',
-        parsed.learning.length > 0 && [h('b', { style: { color: 'var(--ink)' } }, parsed.learning.length), ` to learn, as cards`]));
+        parsed.learning.length > 0 && [h('b', { style: { color: 'var(--ink)' } }, parsed.learning.length), ` to practise`]));
   };
   reply.addEventListener('input', draw);
   draw();
@@ -168,26 +167,38 @@ export function placementView(app, { lang: id }) {
 
   const step = (n, title, text) => h('div', { class: 'pl-step' }, h('span', { class: 'pl-n' }, n), h('div', { class: 'stack', style: { gap: '2px' } }, h('b', null, title), h('span', { class: 'small muted' }, text)));
   const last = l.placement;
-  const talk = h('section', { class: 'card pad stack' },
-    h('div', { class: 'row between' }, h('h2', null, 'Talk it through with your AI assistant'), h('span', { class: 'small muted' }, 'about 15 minutes')),
-    q.connectorUsed(store) && h('div', { class: 'ask-ai stack s' },
-      h('b', null, 'Or just ask your AI assistant'),
-      h('span', { class: 'small' }, `“Find my level in ${langEn(l)} for Palabrista”`),
-      h('span', { class: 'tiny muted' }, 'It talks it through with you and saves a level for each skill on Goals. Nothing to paste.'),
-      smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(`Find my level in ${langEn(l)} for Palabrista`)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') })),
+  const hasConn = q.connectorUsed(store);
+  const pasteSteps = [
     h('div', { class: 'pl-steps' },
       step(1, 'Copy the prompt', 'Paste it into a new chat with your AI assistant.'),
       step(2, 'Answer and take the tests', 'A few questions, then short rounds that get harder. One at a time.'),
       step(3, 'Paste its last reply here', 'Each skill gets its own level on Goals, and the next can-dos follow from it.')),
     h('div', { class: 'row wrap', style: { gap: '10px' } },
       h('button', { class: 'btn-ghost ev-go', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }, 'Copy the prompt'),
-      h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗')),
-    h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny' }, prompt)));
+      !hasConn && h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗')),
+    h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny' }, prompt)),
+  ];
+  const talk = h('section', { class: 'card pad stack' },
+    h('div', { class: 'row between' }, h('h2', null, 'Talk it through'), h('span', { class: 'small muted' }, 'about 15 minutes')),
+    hasConn && h('div', { class: 'ask-ai stack s' },
+      h('b', null, 'Ask your AI assistant'),
+      h('span', { class: 'small' }, `“Find my level in ${langEn(l)} for Palabrista”`),
+      h('span', { class: 'tiny muted' }, 'It talks it through with you and saves a level for each skill on Goals. Nothing to paste.'),
+      h('div', { class: 'row wrap', style: { gap: '8px' } },
+        smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(`Find my level in ${langEn(l)} for Palabrista`)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }),
+        h('a', { class: 'btn-small', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗'))),
+    hasConn
+      ? h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'Or copy and paste instead'), h('div', { class: 'stack', style: { marginTop: '10px' } }, ...pasteSteps))
+      : pasteSteps);
   const lastCard = last && h('section', { class: 'card pad stack s' },
     h('div', { class: 'row between' }, h('h2', null, 'Last time'), h('span', { class: 'small muted' }, ago(last.at))),
     last.summary && h('p', { style: { margin: 0 } }, last.summary),
     last.next?.length > 0 && h('div', { class: 'cando' }, last.next.map((t) => h('div', { class: 'cando-row' }, h('span', { class: 'grow' }, t)))));
-  const bring = h('section', { class: 'card pad stack' }, h('h2', null, 'Bring it in'), reply, preview, go,
+  const bring = h('section', { class: 'card pad stack' },
+    h('h2', null, hasConn ? 'Your levels' : 'Bring it in'),
+    hasConn
+      ? [preview, h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'Or paste a reply instead'), h('div', { class: 'stack', style: { marginTop: '10px' } }, reply, go))]
+      : [reply, preview, go],
     h('span', { class: 'tiny muted' }, 'You can still change any level on Goals afterwards.'));
 
   return {

@@ -42,8 +42,28 @@ export async function readBookFile(file, onProgress = () => {}) {
     onProgress(p, doc.numPages);
   }
   const info = (await doc.getMetadata().catch(() => null))?.info || {};
+  const outline = await readPdfOutline(doc);
   task.destroy();
-  const chapters = pdfChapters(pages);
+  const chapters = pdfChapters(pages, 10, outline);
   if (!chapters.length) throw new Error('This PDF has no text in it: it may be scanned pages, which need a photo-to-text step.');
   return { kind, title: (info.Title || '').trim() || baseName(file.name), author: (info.Author || '').trim(), chapters, pages: pages.length };
+}
+
+/** Resolve a pdf.js outline (bookmarks) into [{ title, page }] (1-based page numbers). */
+async function readPdfOutline(doc) {
+  const raw = await doc.getOutline().catch(() => null);
+  if (!Array.isArray(raw) || !raw.length) return null;
+  // Many PDFs wrap every chapter under one root book-title bookmark: unwrap that level.
+  const entries = raw.length === 1 && raw[0].items?.length >= 2 ? raw[0].items : raw;
+  const out = [];
+  for (const item of entries) {
+    if (!item?.title || !item.dest) continue;
+    try {
+      const dest = typeof item.dest === 'string' ? await doc.getDestination(item.dest) : item.dest;
+      if (!Array.isArray(dest) || !dest[0]) continue;
+      const idx = await doc.getPageIndex(dest[0]);
+      if (Number.isInteger(idx) && idx >= 0) out.push({ title: item.title, page: idx + 1 });
+    } catch { /* skip broken bookmark */ }
+  }
+  return out.length ? out : null;
 }

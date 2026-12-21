@@ -69,7 +69,7 @@ export function languages(app) {
 
   return {
     el: screen({
-      kicker: ['hola', s.name ? [' ', h('b', null, s.name.toLowerCase())] : '', due ? [', ', h('b', null, due), ` ${due === 1 ? 'card is' : 'cards are'} waiting`] : ''],
+      kicker: ['hola', s.name ? [' ', h('b', null, s.name.toLowerCase())] : '', due ? [', ', h('b', null, due), ' to review'] : ''],
       title: 'Your languages',
       right: h('div', { class: 'row' }, syncBadge(app), h('a', { class: 'round glass', href: '#/settings', 'aria-label': 'Settings' }, icon('gear'))),
       body,
@@ -137,11 +137,11 @@ function sourceRow(store, l, src, now) {
 function reviewRow(rs, id, now, mins, newWords) {
   const href = rs.due.length ? `#/review?lang=${id}` : null;
   if (rs.done) {
-    const meta = rs.again ? `Done · ${plural(rs.again, 'card')} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
+    const meta = rs.again ? `Done · ${rs.again} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
     return { title: 'Review', meta, done: true, href };
   }
-  if (rs.due.length) return { title: `Review ${plural(rs.fresh.length || rs.due.length, 'card')}`, meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${plural(newWords, 'new card')}` : ''}`, done: false, href };
-  if (rs.next) return { title: 'Review', meta: `Nothing due · next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`, done: true, quiet: true, href: null };
+  if (rs.due.length) return { title: `${rs.fresh.length || rs.due.length} to review`, meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${newWords} new` : ''}`, done: false, href };
+  if (rs.next) return { title: 'Review', meta: `Nothing due · next: ${rs.nextCount} ${q.whenText(rs.next, now)}`, done: true, quiet: true, href: null };
   return null;
 }
 
@@ -203,7 +203,7 @@ export function today(app, { lang: id }) {
     !total && { title: l.signed ? 'Save your first sign' : 'Find words in your Library', meta: l.signed ? 'Mark a moment in a video and add the gloss' : 'Tap any word in a transcript to save it', done: false, href: l.signed ? `#/l/${id}/sign` : `#/l/${id}/library` },
     !l.signed && { title: 'Write in your diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     using[0] && sourceRow(store, l, using[0], now),
-    inbox.length && { title: `Sort ${plural(inbox.length, 'capture')} in your inbox`, meta: 'Add meanings, make cards', done: false, href: `#/l/${id}/inbox` },
+    inbox.length && { title: `Sort ${plural(inbox.length, 'capture')} in your inbox`, meta: 'Add meanings and start practising', done: false, href: `#/l/${id}/inbox` },
     cando && { title: `Try a can-do: ${cando.text.charAt(0).toLowerCase()}${cando.text.slice(1)}`, meta: tickedToday ? 'Ticked one off today' : cando.sub, done: tickedToday, href: `#/l/${id}/goals` },
     !l.signed && (!capsule || capsule.at >= since) && { title: `Record your ${monthName} capsule`, meta: capsule ? 'Done · hear how far you have come →' : 'One minute, once a month', done: !!capsule, href: `#/l/${id}/capsule` },
   ].filter(Boolean);
@@ -226,7 +226,7 @@ export function today(app, { lang: id }) {
     h('div', { class: 'row', style: { alignItems: 'baseline', gap: '8px' } }, h('span', { class: 'big-num' }, total.toLocaleString()), h('span', { class: 'small muted' }, `${unit(l, total)} · tap a stage`)),
     stageBar(counts, 12),
     h('div', { class: 'grid2 stage-links' }, [1, 2, 3, 4].map(stageLink)),
-    h('span', { class: 'tiny muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[5].toLocaleString()), ' known', leeches ? ` · ${plural(leeches, 'card')} keep slipping (need a new hint)` : ''));
+    h('span', { class: 'tiny muted' }, h('b', { style: { color: 'var(--ink)' } }, counts[5].toLocaleString()), ' known', leeches ? ` · ${leeches} keep slipping (need a new hint)` : ''));
 
   // Goals: how much of everyday speech she knows, and the next can-do.
   const freq = q.frequencyList(store, id)?.words || [];
@@ -253,7 +253,7 @@ export function today(app, { lang: id }) {
   const week = q.dueByDay(store, id, now);
   const most = Math.max(1, ...week.map((d) => d.n));
   const dueCard = h('section', { class: 'card pad stack s t-due' },
-    h('div', { class: 'row between' }, h('h2', null, 'Due this week'), h('span', { class: 'small muted' }, plural(week.reduce((a, d) => a + d.n, 0), 'card'))),
+    h('div', { class: 'row between' }, h('h2', null, 'Due this week'), h('span', { class: 'small muted' }, `${week.reduce((a, d) => a + d.n, 0)} to review`)),
     h('div', { class: 'due-chart' }, week.map((d, i) => h('div', { class: 'due-col', title: `${d.n} on ${new Date(d.at).toLocaleDateString('en', { weekday: 'long' })}` },
       h('span', { class: 'tiny muted' }, d.n),
       h('span', { class: `due-bar${i === 0 ? ' now' : ''}`, style: { height: `${Math.max(3, Math.round((d.n / most) * 54))}px` } }),
@@ -274,7 +274,7 @@ export function today(app, { lang: id }) {
     h('div', { class: 'row between' }, h('h2', null, 'Quick study'), h('a', { class: 'more-a', href: `#/l/${id}/study` }, 'Build your own →')),
     quick.length
       ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref(x.f), title: x.label }, h('span', { class: 'qchip-l' }, x.label), ' · ', Math.min(x.n, x.f.hardest ? 20 : x.n))))
-      : h('span', { class: 'small muted' }, 'Practice sessions show up here once you have cards.'));
+      : h('span', { class: 'small muted' }, 'Practice sessions show up here once you save some words.'));
 
   const head = h('div', { class: 'today-head' },
     h('div', null,

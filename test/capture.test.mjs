@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor } from '../src/model/capture.js';
+import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor, defaultPracticeKinds } from '../src/model/capture.js';
 import { parseTranscript } from '../src/model/transcript.js';
 import { stageOf, lemmasIn, usedInEntry, HOLD } from '../src/model/stages.js';
 import { makeLemmatizer } from '../src/model/lemma.js';
@@ -106,4 +106,15 @@ test('a word copied from the diario prompt is not counted as used', () => {
   assert.ok(!used.has('hoy'), 'hoy is in the prompt');
   assert.ok(used.has('playa'));
   assert.ok(usedInEntry({ text: 'hoy' }, lem).has('hoy'), 'no prompt: everything counts');
+});
+
+test('defaultPracticeKinds picks automatic practice modes from stage, context and Settings prefs', () => {
+  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: false, stage: 0 }), ['cloze', 'recognize', 'produce']);
+  assert.deepEqual(defaultPracticeKinds({ hasSentence: false, hasTime: false, stage: 0 }), ['recognize', 'produce']);
+  // Already at Recognize (stage 2): skips word → meaning.
+  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: false, stage: 2 }), ['cloze', 'produce']);
+  // Respects Settings → Study toggles (e.g. listening on, cloze off).
+  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: true, stage: 0, prefs: { cloze: false, listen: true } }), ['recognize', 'produce', 'listen']);
+  // Listening is skipped when there is no timed clip.
+  assert.deepEqual(defaultPracticeKinds({ hasSentence: false, hasTime: false, stage: 0, prefs: { listen: true } }), ['recognize', 'produce']);
 });

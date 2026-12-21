@@ -13,8 +13,8 @@ const PAGES = [
     label: '1 · The daily loop',
     steps: [
       ['Watch, read, listen.', 'Add a show, video or book to your Library. Real things you enjoy are the lessons.'],
-      ["Tap a word you don't know.", "It's saved with the sentence and the moment you met it, and becomes cards."],
-      ['Study a little every day.', "Cards come back just before you'd forget them. Grade honestly: Again is useful, not a failure."],
+      ["Tap a word you don't know.", "It's saved with the sentence and the moment you met it, ready to practise."],
+      ['Study a little every day.', "Words come back just before you'd forget them. Grade honestly: Again is useful, not a failure."],
       ['Watch words grow.', 'Seen → Recognize (you know it when you see it) → Recall (you can say it) → Use (you wrote it in your diario). Each word shows its next step.'],
     ],
   },
@@ -42,11 +42,11 @@ const KEYS = [
 const go = (href, label, s) => h('a', { href, onclick: () => s.close(), style: { fontWeight: 800 } }, label);
 const lang = () => localStorage.getItem('palabrista.lastLang');
 const TIPS = (s) => [
-  ['Ten minutes a day beats an hour on Sunday.', 'Cards are timed for daily visits.'],
+  ['Ten minutes a day beats an hour on Sunday.', 'Reviews are timed for daily visits.'],
   ['Need something to watch or read?', ['Library → Find something new suggests shows, YouTube channels, podcasts and books at your level. ', lang() && go(`#/l/${lang()}/library`, 'Find something →', s)]],
   ['Already know a word?', 'Mark it Known and it stops coming up in review and in your Library to-dos.'],
   ["Stars in the Library are words you're learning.", 'Tap one in a transcript to add that line to where you met it.'],
-  ['A card that keeps slipping?', "Forgotten four times or more, it gets a ⚑ in All cards and a note in review. Doing it again won't help; give it a new angle: a picture, a mnemonic, your own sentence."],
+  ['Something that keeps slipping?', "Forgotten four times or more, it gets a ⚑ in All cards and a note in review. Doing it again won't help; give it a new angle: a picture, a mnemonic, your own sentence."],
   ['What do A1 to C2 mean?', ['The Goals page explains the levels in plain words, with can-do lists for each. ', lang() && go(`#/l/${lang()}/goals`, 'Goals →', s)]],
   ['Let an AI assistant fill in the rest.', ['Connect any assistant that supports connectors (MCP) and it can add examples, grammar notes and pictures to new words. ', go('#/settings?s=ai', 'Connect one →', s)]],
 ];
