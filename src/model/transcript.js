@@ -115,18 +115,20 @@ export function parseTranscript(raw, format = detectFormat(raw)) {
 }
 
 /**
- * A book's chapters ([{ title, paragraphs }], from an EPUB or a PDF) → one transcript: each
- * sentence its own segment, paragraphs marked, and `chapters` [{ title, start }] saying where each
- * chapter begins, for the reading view's Contents.
+ * A book's chapters ([{ title, paragraphs, pages? }], from an EPUB or a PDF) → one transcript:
+ * each sentence its own segment, paragraphs marked, optional `page` (1-based PDF page number) kept
+ * per segment, and `chapters` [{ title, start }] saying where each chapter begins, for Contents.
  */
 export function fromChapters(chapters) {
   const segments = [];
   const marks = [];
   for (const ch of chapters) {
     const start = segments.length;
-    for (const para of ch.paragraphs) {
-      sentences(para.replace(/\s+/g, ' ').trim()).forEach((s, k) => segments.push(k ? { t: null, end: null, text: s.text } : { t: null, end: null, text: s.text, p: true }));
-    }
+    ch.paragraphs.forEach((para, pi) => {
+      const page = ch.pages?.[pi];
+      const pg = page != null ? { page } : {};
+      sentences(para.replace(/\s+/g, ' ').trim()).forEach((s, k) => segments.push(k ? { t: null, end: null, text: s.text, ...pg } : { t: null, end: null, text: s.text, p: true, ...pg }));
+    });
     if (segments.length > start) marks.push({ title: ch.title || `Part ${marks.length + 1}`, start });
   }
   return { format: 'text', segments, chapters: marks };

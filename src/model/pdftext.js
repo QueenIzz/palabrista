@@ -1,6 +1,7 @@
-// Turning a PDF's text (pdf.js getTextContent items, page by page) into paragraphs and page-range
-// chapters. Pure, so it's tested with made-up items. Text-based PDFs only: a scanned page has no
-// text items, and the caller says so.
+// Turning a PDF's text (pdf.js getTextContent items, page by page) into paragraphs and chapters
+// (from the PDF's own outline/bookmarks when it has one, else page-range groups). Pure, so it's
+// tested with made-up items. Text-based PDFs only: a scanned page has no text items, and the caller
+// says so.
 
 const ENDS = /[.!?…»”"):;]$/;
 
@@ -42,25 +43,73 @@ export function joinLines(lines) {
 }
 
 /**
- * Pages of paragraphs → chapters of `per` pages ("Pages 1–10"). A paragraph cut by a page break
- * (no closing punctuation, next page starts lowercase) is joined back together.
+ * Turn normalized chapter boundaries [{ title, firstPage }] into chapters with `paragraphs` and a
+ * parallel `pages` array (1-based PDF page number per paragraph). Mends paragraphs split across
+ * page breaks.
  */
-export function pdfChapters(pages, per = 10) {
+function buildChapters(pages, starts) {
   const chapters = [];
+  let si = 0;
   let carry = null;
   for (let p = 0; p < pages.length; p++) {
-    if (p % per === 0) {
-      const last = Math.min(pages.length, p + per);
-      chapters.push({ title: last - p > 1 ? `Pages ${p + 1}–${last}` : `Page ${p + 1}`, paragraphs: [], firstPage: p + 1 });
+    const pageNum = p + 1;
+    while (si < starts.length && starts[si].firstPage <= pageNum) {
+      chapters.push({ title: starts[si].title, paragraphs: [], pages: [], firstPage: pageNum });
+      si++;
     }
+    if (!chapters.length) chapters.push({ title: `Page ${pageNum}`, paragraphs: [], pages: [], firstPage: pageNum });
     const paras = [...pages[p]];
     if (carry && paras.length && /^[a-záéíóúñü]/.test(paras[0])) {
       carry.target[carry.index] = joinLines([carry.target[carry.index], paras.shift()]);
     }
     const ch = chapters.at(-1);
-    ch.paragraphs.push(...paras);
+    for (const para of paras) {
+      ch.paragraphs.push(para);
+      ch.pages.push(pageNum);
+    }
     const lastPara = ch.paragraphs.at(-1);
     carry = lastPara && !ENDS.test(lastPara) ? { target: ch.paragraphs, index: ch.paragraphs.length - 1 } : null;
   }
   return chapters.filter((c) => c.paragraphs.length);
+}
+
+/**
+ * Clean a PDF outline ([{ title, page }]) into sorted, deduplicated chapter starts, or null when
+ * the outline isn't useful (e.g. empty, or only 1 entry on a multi-section PDF).
+ */
+export function normalizeOutline(outline, pageCount, per = 10) {
+  if (!Array.isArray(outline) || !outline.length || !pageCount) return null;
+  const seen = new Set();
+  const clean = [];
+  for (const item of outline) {
+    const page = Number(item?.page);
+    const title = String(item?.title || '').replace(/\s+/g, ' ').trim();
+    if (!title || !Number.isInteger(page) || page < 1 || page > pageCount) continue;
+    clean.push({ title, firstPage: page });
+  }
+  clean.sort((a, b) => a.firstPage - b.firstPage);
+  const starts = clean.filter((x) => !seen.has(x.firstPage) && seen.add(x.firstPage));
+  if (starts.length < 2 && pageCount > per) return null;
+  if (!starts.length) return null;
+  if (starts[0].firstPage > 1) {
+    const end = starts[0].firstPage - 1;
+    starts.unshift({ title: end > 1 ? `Pages 1–${end}` : 'Page 1', firstPage: 1 });
+  }
+  return starts;
+}
+
+/**
+ * Pages of paragraphs → chapters. Uses the PDF's outline ([{ title, page }]) when it has a usable
+ * one; otherwise groups pages into `per`-page ranges ("Pages 1–10"). Each chapter carries a
+ * parallel `pages` array (1-based page number per paragraph) so captures know their page.
+ */
+export function pdfChapters(pages, per = 10, outline = null) {
+  const fromOutline = normalizeOutline(outline, pages.length, per);
+  if (fromOutline) return buildChapters(pages, fromOutline);
+  const starts = [];
+  for (let p = 0; p < pages.length; p += per) {
+    const last = Math.min(pages.length, p + per);
+    starts.push({ title: last - p > 1 ? `Pages ${p + 1}–${last}` : `Page ${p + 1}`, firstPage: p + 1 });
+  }
+  return buildChapters(pages, starts);
 }

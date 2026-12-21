@@ -26,7 +26,7 @@ function loadApi() {
  * Mount a player inside `host`. Options: { start, end, onTime(sec), rate }.
  * Returns { seek(sec, play), playClip(from, to), play(), pause(), time(), setRate(r), destroy() }.
  */
-export function youtubePlayer(host, videoId, { start = 0, end = null, onTime, onError } = {}) {
+export function youtubePlayer(host, videoId, { start = 0, end = null, autoplay = false, onTime, onError } = {}) {
   const box = document.createElement('div');
   host.append(box);
   let player = null;
@@ -39,7 +39,7 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, onTime, on
   loadApi().then((YT) => {
     player = new YT.Player(box, {
       videoId,
-      playerVars: { start: Math.floor(start || 0), end: end ? Math.ceil(end) : undefined, rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 0 },
+      playerVars: { start: Math.floor(start || 0), end: end ? Math.ceil(end) : undefined, autoplay: autoplay ? 1 : undefined, rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 0 },
       events: {
         onReady: () => {
           ready = true;
@@ -94,7 +94,7 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, onTime, on
 }
 
 /** A plain <video> (an mp4 link, or her own recording) with the same controls. */
-export function videoPlayer(host, src, { onTime, muted = false } = {}) {
+export function videoPlayer(host, src, { onTime, onError, muted = false } = {}) {
   const v = document.createElement('video');
   v.src = src;
   v.controls = true;
@@ -102,6 +102,7 @@ export function videoPlayer(host, src, { onTime, muted = false } = {}) {
   v.muted = muted;
   host.append(v);
   let stopAt = null;
+  const safePlay = () => Promise.resolve(v.play()).catch((e) => onError?.(e));
   v.addEventListener('timeupdate', () => {
     if (stopAt != null && v.currentTime >= stopAt) {
       v.pause();
@@ -114,14 +115,14 @@ export function videoPlayer(host, src, { onTime, muted = false } = {}) {
     seek: (s, play = true) => {
       stopAt = null;
       v.currentTime = s;
-      if (play) v.play();
+      if (play) safePlay();
     },
     playClip: (from, to) => {
       v.currentTime = from;
       stopAt = to;
-      v.play();
+      safePlay();
     },
-    play: () => v.play(),
+    play: safePlay,
     pause: () => v.pause(),
     toggle: () => (v.paused ? v.play() : v.pause()),
     time: () => v.currentTime,

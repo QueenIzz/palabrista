@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { readZip } from '../src/model/zip.js';
 import { parseEpub, xhtmlParagraphs, decodeEntities } from '../src/model/epub.js';
-import { pageParagraphs, pdfChapters, joinLines } from '../src/model/pdftext.js';
+import { pageParagraphs, pdfChapters, joinLines, normalizeOutline } from '../src/model/pdftext.js';
 import { fromChapters } from '../src/model/transcript.js';
+import { captureFromSegment } from '../src/model/capture.js';
 
 // A minimal zip writer: entries stored (method 0) or deflated (method 8). CRCs are left 0; the
 // reader doesn't check them.
@@ -130,4 +131,36 @@ test('chapters become one tappable transcript, with where each chapter starts', 
   assert.deepEqual(tr.segments.map((s) => s.text), ['Hola.', 'Adiós.', 'Otra frase.', 'Fin.']);
   assert.deepEqual(tr.segments.map((s) => !!s.p), [true, false, true, true]);
   assert.deepEqual(tr.chapters, [{ title: 'Uno', start: 0 }, { title: 'Dos', start: 3 }]);
+});
+
+test('PDF outline bookmarks split chapters and keep each paragraph’s page number through to capture.page', () => {
+  const pages = [
+    ['Prólogo breve.'],
+    ['Capítulo uno empieza aquí.', 'Sigue en la página dos.'],
+    ['La historia continúa en la tres.'],
+    ['Capítulo dos llega con lluvia.'],
+  ];
+  const outline = [
+    { title: 'Capítulo 1', page: 2 },
+    { title: 'Capítulo 2', page: 4 },
+  ];
+  const ch = pdfChapters(pages, 10, outline);
+  assert.deepEqual(ch.map((c) => c.title), ['Page 1', 'Capítulo 1', 'Capítulo 2']);
+  assert.deepEqual(ch[1].pages, [2, 2, 3]);
+  assert.deepEqual(ch[2].pages, [4]);
+
+  const tr = fromChapters(ch);
+  assert.deepEqual(tr.segments.map((s) => s.page), [1, 2, 2, 3, 4]);
+  const cap = captureFromSegment({
+    id: 'c1', lang: 'es', sourceId: 's1', segments: tr.segments, segIndex: 4,
+    start: 23, end: 29, lemma: 'lluvia', now: 1,
+  });
+  assert.equal(cap.page, 4);
+});
+
+test('a thin PDF outline (only 1 entry on a long PDF) falls back to page-range chapters', () => {
+  const pages = Array.from({ length: 15 }, (_, i) => [`Página ${i + 1}.`]);
+  assert.equal(normalizeOutline([{ title: 'Portada', page: 1 }], 15, 10), null);
+  const ch = pdfChapters(pages, 10, [{ title: 'Portada', page: 1 }]);
+  assert.deepEqual(ch.map((c) => c.title), ['Pages 1–10', 'Pages 11–15']);
 });

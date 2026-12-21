@@ -237,7 +237,7 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   store it); Later makes its cards right away, as the board's card shows; the list loads as she
   scrolls within a stretch, then links to the next.
 
-## Design pass 2: Today, More, spacing, Words (planned 2026-12-16, NOT built yet)
+## Design pass 2: Today, More, spacing, Words (planned 2026-12-16; built in Redesign above, sw v26–v28)
 From her canvas comments ("not what the page looks like in real life; old coral button; spacing
 is off; More feels disconnected"; "Words two-pane isn't implemented, is it planned?") and Claude's
 screenshots of the live app at 1440 px and 390 px. Plan only: mock up first, then build.
@@ -446,7 +446,7 @@ is step 3, the frequency-list source.
   estar's page or affect its stage.
 
 ## Words vs cards
-- [ ] (Isabel, canvas comment) The difference between Words and Cards is confusing.
+- [x] (Isabel, canvas comment) The difference between Words and Cards is confusing. (Shipped in Study/All cards redesign, sw v29; remaining "cards" wording settled 2026-12-21 below.)
   Decided: cards move into Study (tabs: Review, Build a session, All cards); Words stays her
   vocabulary. Nav: Today · Words · Study · Diario · Library.
 
@@ -592,16 +592,16 @@ is step 3, the frequency-list source.
     - Tick boxes: the muted grey (#64747A) with a white tick, not black.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
-- [ ] **FIGURE IT OUT (Isabel, 2026-12-19): set a word's stage from the Library.** While reading or
+- [ ] **Set a word's stage from the Library (Isabel, 2026-12-19; decided 2026-12-21).** While reading or
   watching, she wants to mark a word she meets as Seen, Recognize, Recall (and so on) right
-  there, not only "Learn it" or "I know it". Open questions to work out before mocking:
-  - Stages are computed from her reviews, never stored (`model/stages.js`). A word page already has
-    a `stageOverride` and "I already knew it": decide whether marking a stage sets that override,
-    or pre-fills review history so the stage follows from it (e.g. Recall = the cards start further
-    along in FSRS).
-  - Where it lives: the save sheet (a row of stage chips under the word, beside Learn it / I know
-    it), and/or a long-press on a word that's already tinted.
-  - What happens to her cards when she moves a word down or up, and how to undo.
+  there, not only "Learn it" or "I know it".
+  - **Decided (2026-12-21):**
+    - Reuse Common words' `stageFloor` (not `stageOverride` and not fake FSRS history): setting
+      Recognize or Recall starts the word at that stage, skips earlier cards, and still lets
+      reviews/diario carry it higher naturally.
+    - Lives inside the save sheet (no long-press gesture on the text).
+    - Moving a word down clears `stageFloor`/`knownAt` and restores practice cards, backed by
+      `undoToast` (`withUndo`).
   - Mock it on the main canvas (phone and desktop) before building.
 - [x] **FIGURE IT OUT (Isabel, 2026-12-19): names shouldn't show up as new words.** (Done, sw v75: `model/names.js`, `q.namesIn`, tests in `test/names.test.mjs`. A capital met mid-sentence is a name everywhere in that text, and a capitalized word the frequency list, form table and her words don't know is a likely name; both step back if the word also appears in lower case. All-caps is never a name. Still open below: the "It's a name" button.) Today a capital
   letter mid-sentence counts as a name (`isName` in library.js), but a name at the start of a
@@ -630,24 +630,20 @@ is step 3, the frequency-list source.
   episode and the time, to sort later." Dismissed with "Got it" (remembered per device and synced
   as a setting), and reachable again from the ? tips. **Mock first** (phone and desktop, on a show
   item), then build. Pairs with the + menu rework's rename ("Save a word you heard").
-- [ ] **POLL ISABEL (2026-12-19, canvas comment): how the app talks about "cards".**
+- [ ] **How the app talks about "cards" (Isabel, 2026-12-19; decided 2026-12-21).**
   Her concerns, in her words: "I don't think it makes sense to treat those as different cards from
   a user perspective even if they are from an app perspective. And this info just feels
   unnecessary." Also: "keeps this sentence" makes it sound like the word itself isn't saved.
-  - Today one word becomes several cards (fill-in, word → meaning, meaning → word, listening), and
-    the app says so in many places: the save sheet ("3 cards made", the Make: row), All cards,
-    Review's card labels, the word page's Cards section, "Start over" on several cards, counts
-    like "23 cards due".
-  - Ask her, with mocks, how to put it:
-    1. One word, practised several ways: say "words" everywhere she sees counts ("12 words to
-       review"), show the way only on the review card itself ("Fill in the blank"), and keep
-       card-level detail on the word page and in All cards.
-    2. Keep "cards" only in All cards (the power-user list) and nowhere else.
-    3. Something she suggests.
-  - Also ask: should the save sheet show the practice choices at all, or set them in Settings
-    once (with a per-word change on the word page)?
+  - **Decided (2026-12-21):**
+    - Keep **"cards"** strictly inside **Study → All cards** (the power-user list/editor).
+      Everywhere else, use plain counts ("12 to review") and label the word page's section
+      **Practice** (showing the modes she can tap to pause/edit).
+    - Drop the "How to practise it" picker from the save sheet, Inbox, and Add a word: let
+      Palabrista choose practice modes automatically from the word's stage and context (with
+      optional quiet global toggles in Settings → Study, and Pause/Delete on the word page or All
+      cards for any single annoying prompt).
   - The board 3 mock already drops the cards line and says "saves the word, with this sentence,
-    to practise" until this is decided.
+    to practise".
 - [x] **(Isabel, 2026-12-19, canvas comment) The + / Add menu feels scattered and confusing.**
   - **Built 2026-12-19, as board 4:** three groups in `add.js` (popMenu takes `{ heading }` rows);
     Library's + opens Add to library. Quick capture left the menu (it's on a show's page).
@@ -706,22 +702,19 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
   top, or the merged form above), and pair it with the one-time "what Quick capture is for" note.
 - [ ] **The word-colour key on video pages.** Mock it (it's at the top of the reading view
   already), then build. See the item above.
-- [ ] **Books, follow-ups:**
-  - PDF chapters are 10-page groups. Use the PDF's own outline (bookmarks, `getOutline()` in
-    pdf.js) when it has one.
-  - PDF page numbers don't reach `capture.page` yet: keep each segment's page so a word saved
-    from page 112 says so, and book progress can follow.
-  - A whole novel is one `transcript:` record, synced as one row. Try it on a long book (300k+
-    words) and check the size, how long sync takes, and how the reading view handles it. Store
-    chapters as separate records if it's slow.
-  - EPUB images, footnotes and tables are dropped or flattened. Fine for now; note it if a book
-    reads oddly.
-  - Scanned PDFs say "no text" and point to the photo-to-text step (MEDIA-PLAN step 8).
-- [ ] **POLL ISABEL: "your AI assistant" wording in copy-and-paste flows.** It's still in diario
+- [x] **Books, follow-ups** (built 2026-12-21, sw v78; note for Claude: touched `src/model/pdftext.js`, `src/app/books.js`, `src/model/transcript.js`, `src/app/views/library.js`, `src/app/views/reader.js`, `src/app/views/words.js`, `test/books.test.mjs`):
+  - PDF outline (bookmarks): `books.js` resolves `doc.getOutline()` (unwrapping a single root wrapper bookmark when present) and `pdftext.js` `pdfChapters`/`normalizeOutline` uses those chapter starts when usable (2+ bookmarks, or short PDF), falling back to 10-page chunks otherwise.
+  - PDF page numbers: `pdftext.js` keeps a parallel `pages` array per chapter, `fromChapters` stamps `page` on each segment, `library.js` preserves `seg.page` in `capture.page` (no longer overwritten by `src.progress`) and saves `source.pages`, `words.js` formats numeric pages as `p. 112`, and `reader.js` updates `source.progress` (`p. N of M`) on scroll unless she wrote a custom note.
+  - 300k+ word novel benchmark (synthetic 312k words, 40 chapters, 19,200 sentences): `fromChapters` 275 ms, raw `transcript:` JSON 2.35 MB (~800 KB gzipped for realistic prose, well under Supabase limits and write-once), `nameFinder` full book 228 ms once (WeakMap-cached), single chapter tokenize 5 ms. One `transcript:` record is fine for now—no chapter-splitting needed unless real phone testing shows lag (if it does, memoize `totalWordsIn` in `reader.js` first).
+  - EPUB images, footnotes and tables are dropped or flattened. Fine for now; note it if a book reads oddly.
+  - Scanned PDFs already throw a clear "no text / scanned pages, needs a photo-to-text step" error in `books.js`.
+- [ ] **"Your AI assistant" wording in copy-and-paste flows (decided 2026-12-21).** Still in diario
   corrections, Import, Talk it through, Goals' Find my level, help, and "Ask your AI assistant for
-  N meanings" in Library. Those are instructions (paste this into your assistant), not a source
-  label, so they may be fine. Ask whether to keep them, shorten them, or drop them where the
-  connector does the job.
+  N meanings" in Library.
+  - **Decided (2026-12-21):** When the connector is active (`connectorUsed`), collapse
+    copy-and-paste flows behind an "Or copy and paste instead ▾" toggle (and align Inbox meanings
+    with the same pattern). Drop passive "by/from your AI assistant" source labels (e.g. review
+    examples, Goals placement summary) to match Connector round 2's rule.
 
 ## Diario
 - [x] (Isabel) There isn't a new prompt for the diario each day. Fixed with the Diario redesign.
@@ -735,7 +728,7 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
 ## Words
 - [x] The "Known, by thousand" bars look clickable but aren't.
 - [x] The white floating UI (glass nav, tags, sheets) blends into the light background.
-- [ ] Hard to actually get to words and cards.
+- [x] Hard to actually get to words and cards. (Done in step 6 / Words and All cards redesign, sw v28–v29.)
   Why (Claude): the list shows only the newest 300, sorted by date added; no sort by frequency,
   due date or stage age; no card browser.
 - [x] Spanish frequency list feels wrong. (Replaced by our own blended list, step 3.)
@@ -796,7 +789,7 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
   last month's next to this month's.
 - [x] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
   log time when she watches inside the app.
-- [ ] "More" mixes daily tools (mistakes, notebook) with one-offs (import, placement).
+- [x] "More" mixes daily tools (mistakes, notebook) with one-offs (import, placement). (Done: More retired in Today redesign, sw v27.)
 
 ## Audit 3: every screen, phone and desktop (2026-12-17)
 Claude read every view and app.css, then took screenshots with throwaway data (scratch Chrome
@@ -822,7 +815,7 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   finger, so nothing shows that a swipe registered. Why: it listens for pointerdown/pointerup on
   the card. iPhone Safari cancels those (pointercancel) once it decides the drag is a page
   gesture, and `touch-action: pan-y` doesn't stop that there. **[poll: answered]**
-- [ ] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M; needs her iPhone.) Needs a test on her iPhone to
+- [ ] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M built 2026-12-21, sw v78; tick after her iPhone check.) Needs a test on her iPhone to
   confirm which of these it is (possibly several):
   - **Speaker button (the device's voice, `speech.js`).**
     - iPhone mutes the Web Speech voice when the ring/silent switch is on silent, even though
@@ -1065,7 +1058,7 @@ https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
     down saving.
 
 ### Everyday words picture: replace the dot map (Isabel, 2026-12-17)
-- [ ] **Replace the dot map on Goals with a soft gradient heatmap of her whole list.** The bars
+- [x] **Replace the dot map on Goals with a soft gradient heatmap of her whole list.** (Done: liquid take C shipped in Plan L, sw v55.) The bars
   below it stay as they are.
   - Why: the dots stop at the top 2,000 (1,000 on a phone), which is useless for a B2 learner
     who knows thousands of words: she has already filled the part it shows.
@@ -1370,12 +1363,9 @@ size goes by the panel's width. Checked with 4,000 throwaway words; speed on her
 - Built once per visit and cached (keyed by the stage counts); check speed on her phone.
 - The palette and these numbers come from the board "Everyday words as liquid (A–C)".
 
-**M. Audio on phones** (needs her iPhone; from the audit)
-- `speech.js`: don't `cancel()` when nothing is speaking; wait for `voiceschanged` (up to 1 s) if
-  the voice list is empty; pick a voice by `lang` prefix.
-- Listening and sign cards: no autoplay with sound; a big "▶ Play" on the card that starts the
-  clip inside the tap (create the player on the tap if it isn't ready).
-- If the voice fails, say so on the card and mention the silent switch.
+**M. Audio on phones** (built 2026-12-21, sw v78; waiting on her iPhone check before ticking. Note for Claude: added `src/model/speech.js` + `test/speech.test.mjs`, updated `src/app/speech.js`, `src/app/youtube.js`, `src/app/views/review.js`, and added `src/model/speech.js` to `sw.js`.)
+- `src/model/speech.js` + `src/app/speech.js`: warms up `getVoices()` early; never calls `cancel()` when idle (`speaking || pending` only) and calls `resume()` if paused; waits up to 1 s for `voiceschanged` if `getVoices()` starts empty; matches voices by exact locale then language prefix (normalizing `_` → `-` for iOS); surfaces errors via `onError` (or `toast` fallback) with a message mentioning the iPhone silent switch.
+- Listening and sign cards (`review.js` + `youtube.js`): removed autoplay with sound; pre-mounts quietly and shows a prominent "▶ Play" (`btn-soft strong`, switching to "▶ Play again") that starts playback inside the tap (creating the player on tap if not ready). Voice errors render as a quiet note right on the review card.
 - She tests on her iPhone; tick only after that.
 
 **N. Time that counts itself** (from her 2026-12-18 note)
@@ -1427,8 +1417,7 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
   (`B2.reading.1`), so Library's "Find something new" and Goals share them, instead of a
   separate `try` list in `CAN_DO`.
 - [ ] Maybe later: her own goals can carry a link too (a URL or a Library item).
-- [ ] **Upload a PDF to a Library source and pull its text.** (Moved up: ships with the Library
-  "Add a file" item above, with EPUB too.)
+- [x] **Upload a PDF to a Library source and pull its text.** (Done: shipped with Library "Add a file" + EPUB in sw v69.)
   - Why: today the transcript/text card only takes pasted text or .txt/.srt/.vtt files
     (`addTranscriptCard` in `src/app/views/library.js`). A PDF has to be opened, selected and
     copied by hand.
@@ -1439,10 +1428,22 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
     transcript, so load a chapter or a page range at a time.
   - Text-based PDFs only. Scanned PDFs need OCR, which is the separate "photo of a page → text"
     item in MEDIA-PLAN.md (step 8).
-- Questions for Isabel:
-  - Is a link to a free PDF download enough, or should it open inside Palabrista? With the PDF
-    upload above, it could be "download, then add to Library".
-  - Should ASL get the same thing (ASL-LEX, videos), or Spanish only for now?
+- **Decided with Isabel (2026-12-21):**
+  - **Bundled reading examples:** She wants a few downloaded public-domain/CC-licensed Spanish
+    examples bundled in the app to display and read directly. Store them as small extracted JSON
+    files under `data/es/readings/<slug>.json` (`{ title, author, level, canDo, sourceUrl, license,
+    chapters: [{ title, paragraphs }] }`, credited in `data/README.md`, NOT in `sw.js` precache),
+    with a small `scripts/` helper to convert local `.epub`/`.pdf`/`.txt` files into that format.
+    Reference them from `src/data/discover.js` (tagged by CEFR level + `canDo` key); tapping one
+    lazy-loads the JSON, turns it into a normal `source:` + `transcript:` via `fromChapters()`, and
+    opens it straight in `reader.js`. Copyrighted personal downloads stay out of the public repo
+    (uploaded via Library → Add a file).
+    - **Prep built (2026-12-21; note for Claude):** added `scripts/add-reading.mjs` +
+      `test/reading-script.test.mjs` (converts `.epub`, `.pdf`, `.txt`, `.md` into
+      `data/<lang>/readings/<slug>.json`, prints a ready-to-paste `discover.js` snippet; supports
+      `--chapters` slicing, `--level`, `--to`, `--cando`, `--source`, `--license`). App-side
+      `discover.js` lazy-fetch / UI wiring still waits for the Goals "try it" mocks and her OK.
+  - **ASL deferred:** Ignore the ASL side for now—she'll come back to ASL once Spanish is polished.
 - Order: 1. diario prompt link + writing prompts; 2. tag discover items, add the reading list;
   3. the row action and sheet on Goals; 4. PDF upload. Mocks first; one deploy each, with tests
   for the logic and a sw.js VERSION bump.

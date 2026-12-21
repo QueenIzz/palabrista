@@ -266,7 +266,11 @@ export function newSourceView(app, { lang: id, source: sid }) {
     if (!file.book || !file.shown) return;
     const chs = file.book.chapters;
     const paras = splitParagraphs(fileText.value);
-    if (paras.join('\n') !== chs[file.ch].paragraphs.join('\n')) chs[file.ch] = { ...chs[file.ch], paragraphs: paras };
+    if (paras.join('\n') !== chs[file.ch].paragraphs.join('\n')) {
+      const old = chs[file.ch];
+      const pages = old.pages?.length === paras.length ? old.pages : old.firstPage ? paras.map(() => old.firstPage) : undefined;
+      chs[file.ch] = { ...old, paragraphs: paras, ...(pages ? { pages } : {}) };
+    }
   };
   const showChapter = (k) => {
     keepFileEdit();
@@ -383,7 +387,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
       const tr = fromChapters(file.book.chapters);
       if (!tr.segments.length) return toast('No text left to add.');
       const newSid = newId();
-      putSource(newSid, { title: title.value.trim() || file.book.title, author: file.book.author || '', url: '', youtubeId: null, file: file.name });
+      putSource(newSid, { title: title.value.trim() || file.book.title, author: file.book.author || '', url: '', youtubeId: null, file: file.name, ...(file.book.pages ? { pages: file.book.pages } : {}) });
       store.put(`transcript:${newSid}`, { sourceId: newSid, format: 'text', segments: tr.segments, chapters: tr.chapters, addedAt: Date.now() });
       const start = tr.chapters[file.ch]?.start;
       if (start) localStorage.setItem(`palabrista.read.${newSid}`, String(start));
@@ -730,7 +734,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
 
   function newCapture(withMeaning) {
     const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: withMeaning ? meaning.value.trim() : '', url: src.url || null, now: Date.now() });
-    if (src.type === 'book' && src.progress) capture.page = src.progress;
+    if (capture.page == null && src.type === 'book' && src.progress) capture.page = src.progress;
     return capture;
   }
   // A word she's already learning: one tap keeps this line with it, no new cards.

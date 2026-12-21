@@ -392,7 +392,18 @@ export function readerView(app, l, src) {
     }
     for (const p of ps) p.classList.toggle('dim', focus && fade() && p !== best);
   }
-  const save = () => localStorage.setItem(posKey(sid), String(pos));
+  const isPageNote = (note) => !String(note ?? '').trim() || /^p\.\s*\d+(?:\s*(?:of|\/|de)\s*\d+)?$/i.test(String(note).trim());
+  const save = () => {
+    localStorage.setItem(posKey(sid), String(pos));
+    const pg = segs()[pos]?.page;
+    if (typeof pg === 'number') {
+      const cur = store.get(`source:${sid}`);
+      if (cur && isPageNote(cur.progress)) {
+        const note = cur.pages ? `p. ${pg} of ${cur.pages}` : `p. ${pg}`;
+        if (note !== cur.progress) store.update(`source:${sid}`, (s) => ({ ...s, progress: note }));
+      }
+    }
+  };
   const onKey = (e) => {
     if (e.key === 'Escape' && focus && !document.querySelector('.sheet-wrap, .pop')) setFocus(false);
   };
