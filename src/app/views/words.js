@@ -4,7 +4,7 @@
 import { h, undoToast, fitText, liveSearch, fill, screen, langNav, roseButton, smallButton, sheet, field, input, textarea, icon, toast, plural, toggles, marked, STAGE, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
-import { fold } from '../../model/text.js';
+import { fold, tokenize, findPhrases } from '../../model/text.js';
 import { usedInEntry } from '../../model/stages.js';
 import { formatTime } from '../../model/transcript.js';
 import { captureFromText, WORD_KINDS, wordExamples, defaultPracticeKinds } from '../../model/capture.js';
@@ -57,9 +57,12 @@ export function wordsView(app, { lang: id }, query) {
   const wide = wideScreen();
 
   const isSlipping = (cs) => (cs || []).some((c) => !c.suspended && (c.fsrs?.lapses || 0) >= 4);
-  const isPaused = (cs) => (cs || []).length > 0 && (cs || []).every((c) => c.suspended);
-  const slipCount = ws.filter((w) => isSlipping(w.cards)).length + pats.filter((p) => isSlipping(p.cards)).length;
-  const pausedCount = ws.filter((w) => isPaused(w.cards)).length + pats.filter((p) => isPaused(p.cards)).length;
+  const isPaused = (cs) => (cs || []).some((c) => c.suspended);
+  const mkCards = (m) => { const c = fixCards.get(m.id); return c ? [c] : []; };
+  const slipMks = mks.filter((m) => isSlipping(mkCards(m)));
+  const pausedMks = mks.filter((m) => isPaused(mkCards(m)));
+  const slipCount = ws.filter((w) => isSlipping(w.cards)).length + pats.filter((p) => isSlipping(p.cards)).length + slipMks.length;
+  const pausedCount = ws.filter((w) => isPaused(w.cards)).length + pats.filter((p) => isPaused(p.cards)).length + pausedMks.length;
 
   const sort = query.sort || (freq.length ? 'freq' : 'added');
   const src = query.src || '';
@@ -94,8 +97,13 @@ export function wordsView(app, { lang: id }, query) {
       return true;
     })
     : [];
-  const matchingMks = special === 'mistakes'
-    ? mks.filter((m) => !search || fold(m.wrong).includes(qf) || fold(m.right).includes(qf) || fold(m.why || '').includes(qf) || fold(m.lemma || '').includes(qf))
+  const matchingMks = (special === 'mistakes' || special === 'slipping' || special === 'paused')
+    ? mks.filter((m) => {
+      if (special === 'slipping' && !isSlipping(mkCards(m))) return false;
+      if (special === 'paused' && !isPaused(mkCards(m))) return false;
+      if (search && !fold(m.wrong).includes(qf) && !fold(m.right).includes(qf) && !fold(m.why || '').includes(qf) && !fold(m.lemma || '').includes(qf)) return false;
+      return true;
+    })
     : [];
 
   const list = matching.slice(0, Number(query.n) || 200);
@@ -128,7 +136,7 @@ export function wordsView(app, { lang: id }, query) {
     ...(!l.signed ? [['patterns', `Patterns ${pats.length}`]] : []),
     ['mistakes', `Mistakes ${mks.length}`],
     ...(slipCount > 0 ? [['slipping', `⚑ Keep slipping ${slipCount}`]] : []),
-    ...(pausedCount > 0 ? [['paused', `⏸ Paused ${pausedCount}`]] : []),
+    ...(pausedCount > 0 ? [['paused', [icon('pause', 12), ` Paused ${pausedCount}`]]] : []),
   ];
 
   const selBar = h('div', { class: 'words-selbar', hidden: true });
@@ -145,7 +153,7 @@ export function wordsView(app, { lang: id }, query) {
       h('span', { class: 'small' }, n ? [h('b', null, `${n}`), ' picked'] : h('span', { class: 'muted' }, 'Tap items to pick')),
       n > 0 && h('div', { class: 'row wrap', style: { gap: '6px' } },
         cs.length > 0 && smallButton(allPaused ? 'Resume' : 'Pause', {
-          onclick: () => { q.patchCards(store, cs, () => ({ suspended: !allPaused })); toast(allPaused ? 'Resumed.' : 'Paused.'); selKeys.clear(); selecting = false; app.rerender(); },
+          onclick: () => { q.patchCards(store, cs, () => ({ suspended: !allPaused, pausedByDrill: false })); toast(allPaused ? 'Resumed.' : 'Paused.'); selKeys.clear(); selecting = false; app.rerender(); },
         }),
         cs.length > 0 && smallButton('Start over', {
           onclick: () => { undoToast(`${plural(cs.length, 'card')} reset to new.`, store, () => q.resetCards(store, cs)); selKeys.clear(); selecting = false; app.rerender(); },
@@ -209,7 +217,7 @@ export function wordsView(app, { lang: id }, query) {
         tickBox(k),
         h('span', { class: 'dot', style: { background: (STAGE[p.stage] || STAGE[1]).bg, boxShadow: `inset 0 0 0 1px ${(STAGE[p.stage] || STAGE[1]).bd}` } }),
         h('span', { class: 'wrow-txt' },
-          h('b', { class: 'wrow-w ellipsis' }, isSlipping(p.cards) ? '⚑ ' : '', isPaused(p.cards) ? '⏸ ' : '', p.name),
+          h('b', { class: 'wrow-w ellipsis' }, isSlipping(p.cards) ? '⚑ ' : '', isPaused(p.cards) ? [icon('pause', 12), ' '] : '', p.name),
           h('span', { class: 'wrow-m small muted ellipsis' }, p.meaning || '—')),
         h('span', { class: 'pattern-pill' }, 'Pattern'));
     });
@@ -218,6 +226,7 @@ export function wordsView(app, { lang: id }, query) {
       const k = `m:${m.id}`;
       const active = !selecting && chosenMk && m.id === chosenMk.id;
       const picked = selecting && selKeys.has(k);
+      const mcs = mkCards(m);
       return h('button', {
         type: 'button',
         class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}`,
@@ -230,7 +239,7 @@ export function wordsView(app, { lang: id }, query) {
       },
         tickBox(k),
         h('span', { class: 'wrow-txt' },
-          h('b', { class: 'wrow-w ellipsis' }, m.right),
+          h('b', { class: 'wrow-w ellipsis' }, isSlipping(mcs) ? '⚑ ' : '', isPaused(mcs) ? [icon('pause', 12), ' '] : '', m.right),
           h('span', { class: 'wrow-m small muted ellipsis' }, `Not: ${m.wrong}`)),
         h('span', { class: 'mistake-pill' }, 'Mistake'));
     });
@@ -250,19 +259,36 @@ export function wordsView(app, { lang: id }, query) {
         tickBox(k),
         h('span', { class: 'dot', style: { background: STAGE[w.stage].bg, boxShadow: `inset 0 0 0 1px ${STAGE[w.stage].bd}` } }),
         h('span', { class: 'wrow-txt' },
-          h('b', { class: 'wrow-w ellipsis' }, isSlipping(w.cards) ? '⚑ ' : '', isPaused(w.cards) ? '⏸ ' : '', l.signed ? w.lemma.toUpperCase() : w.lemma),
+          h('b', { class: 'wrow-w ellipsis' }, isSlipping(w.cards) ? '⚑ ' : '', isPaused(w.cards) ? [icon('pause', 12), ' '] : '', l.signed ? w.lemma.toUpperCase() : w.lemma),
           h('span', { class: 'wrow-m small muted ellipsis' }, w.meaning || '—')),
         h('span', { class: 'tiny muted wrow-r' }, rank.has(w.lemma) ? `#${(rank.get(w.lemma) + 1).toLocaleString()}` : /\s/.test(w.lemma) ? 'phrase' : '—'));
     });
 
-    const combined = special === 'mistakes' ? mkRows : special === 'patterns' ? patRows : [...patRows, ...wordRows];
+    const combined = special === 'mistakes' ? mkRows : special === 'patterns' ? patRows : [...patRows, ...mkRows, ...wordRows];
+    const startersEl = special === 'patterns' && !l.signed ? h('div', { style: { marginTop: '10px' } }, patternsSection(app, l, { startersOnly: true })) : null;
     fill(rowsHost, combined.length ? combined
       : h('p', { class: 'muted small', style: { margin: '4px 0' } },
         special === 'mistakes' ? 'No mistakes noted yet. Tap “+ Note a mistake” whenever you catch one.'
           : special === 'patterns' ? 'No patterns saved yet. Add one above, or pick from the common patterns below.'
-            : ws.length ? 'Nothing matches.' : `No ${unitName} yet. Save some from your Library, or Add → A word or pattern.`));
+            : ws.length ? 'Nothing matches.' : `No ${unitName} yet. Save some from your Library, or Add → A word or pattern.`),
+      startersEl);
   };
   drawList();
+
+  const backToTop = () => {
+    if (wide) rowsHost.scrollTo({ top: 0, behavior: 'smooth' });
+    else scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const topFab = h('button', {
+    type: 'button', class: 'back-top glass', 'aria-label': 'Back to top', hidden: true,
+    onclick: backToTop,
+  }, icon('arrowUp', 15), h('span', null, 'Top'));
+  const syncTopBtn = () => {
+    const y = wide ? rowsHost.scrollTop : scrollY;
+    topFab.hidden = y < 340;
+  };
+  if (wide) rowsHost.addEventListener('scroll', syncTopBtn, { passive: true });
+  else addEventListener('scroll', syncTopBtn, { passive: true });
 
   const activeStageKey = special || (filter == null ? '' : String(filter));
   const listPane = h('section', { class: 'card pad stack words-list' },
@@ -278,8 +304,9 @@ export function wordsView(app, { lang: id }, query) {
       sources.length > 0 && sel([['', 'any source'], ...sources.map((x) => [x.id, x.title])], src, 'src', 'From:')),
     rowsHost,
     special === 'mistakes' && !wide && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
-    special === 'patterns' && !l.signed && h('div', { style: { marginTop: '8px' } }, patternsSection(app, l)),
-    matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { onclick: () => goList({ n: String(list.length + 200) }) }),
+    (matching.length > list.length || list.length > 30) && h('div', { class: 'row between wrap', style: { gap: '8px' } },
+      matching.length > list.length && smallButton(`Show more (${matching.length - list.length})`, { class: 'btn-small grow', style: { justifyContent: 'center' }, onclick: () => goList({ n: String(list.length + 200) }) }),
+      list.length > 30 && smallButton('↑ Back to top', { class: 'btn-small plain', onclick: backToTop })),
     wide && list.length > 1 && !special && !selecting && h('span', { class: 'tiny muted' }, '↑ ↓ to move · Enter to open'));
 
   // ↑ ↓ move through the list on a wide screen.
@@ -320,10 +347,15 @@ export function wordsView(app, { lang: id }, query) {
             freq.length > 0 && h('a', { class: 'btn-ghost glass', style: wide ? { height: '42px', padding: '0 16px', fontSize: '14px', whiteSpace: 'nowrap', flex: 'none' } : { height: '38px', padding: '0 12px', fontSize: '13px', whiteSpace: 'nowrap', flex: 'none' }, href: `#/l/${id}/common` }, wide ? `Sort common ${unitName} →` : `Common ${unitName} →`),
             !wide && h('a', { class: 'round add-round', href: `#/l/${id}/word-new${special === 'patterns' ? '?mode=pattern' : ''}`, 'aria-label': l.signed ? 'Add a sign' : 'Add a word or pattern' }, icon('plus', 20)))),
         wide ? h('div', { class: 'words-split' }, listPane, rightPane) : listPane,
+        topFab,
       ],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
-    destroy: () => removeEventListener('keydown', onKey),
+    destroy: () => {
+      removeEventListener('keydown', onKey);
+      if (wide) rowsHost.removeEventListener('scroll', syncTopBtn);
+      else removeEventListener('scroll', syncTopBtn);
+    },
   };
 }
 
@@ -579,7 +611,7 @@ function learnSheet(app, l, holes, lem, title = 'Holes up top') {
       ? [h('span', { class: 'grow muted', style: { textDecoration: 'line-through' } }, label(w)), h('span', { class: 'tiny muted' }, 'known'),
         smallButton('Undo', { class: 'btn-small plain', onclick: () => undo(r) })]
       : [h('b', { style: { width: '110px', flex: 'none' } }, label(w)), r.meaning,
-        h('a', { href: lookupUrl(l, w), target: '_blank', rel: 'noopener', class: 'small', style: { flex: 'none' } }, '↗'),
+        h('a', { href: lookupUrl(l, w), target: '_blank', rel: 'noopener', class: 'small', 'aria-label': `Look up ${w}`, style: { flex: 'none' } }, icon('external', 13)),
         smallButton('Know it', { class: 'btn-small plain', onclick: () => know(r) })]);
     r.draw = draw;
     draw();
@@ -704,7 +736,8 @@ function wordPane(app, l, w) {
   const key = `word:${id}:${lemma}`;
   const caps = q.captures(store, id).filter((c) => c.lemma === lemma).sort((a, b) => a.createdAt - b.createdAt);
   const lem = q.lemmatizer(store, id);
-  const used = q.entries(store, id).filter((e) => usedInEntry(e, lem).has(lemma));
+  const phraseList = /\s/.test(lemma) ? [lemma] : [];
+  const used = q.entries(store, id).filter((e) => usedInEntry(e, lem, phraseList).has(lemma));
   const save = (patch) => store.update(key, (x) => ({ ...x, ...patch }));
   const listLem = q.listLemma(store, id);
   const freq = q.frequencyList(store, id)?.words || [];
@@ -716,7 +749,7 @@ function wordPane(app, l, w) {
     const k = i + 1;
     const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recognition holding' : 'Next step') : k === 3 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recall holding' : k === w.stage + 1 ? 'Next step' : 'Later') : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : l.signed ? 'Sign it to someone, then tap I’ve used it' : 'Write it in your diario';
     return h('div', { class: `stile${k < w.stage ? ' past' : ''}${k === w.stage ? ' now' : ''}`, style: k <= w.stage ? { background: st.bg, color: k === 4 ? '#fff' : 'var(--ink)' } : null },
-      h('b', null, st.name), h('span', { class: 'tiny' }, k === w.stage && k !== 2 && k !== 3 ? 'You are here' : why));
+      h('b', null, st.name), h('span', { class: 'tiny' }, why));
   }));
 
   // Each practice mode as a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
@@ -738,7 +771,7 @@ function wordPane(app, l, w) {
   const left = [
     verbSection(app, l, w, caps.map((c) => c.text).filter(Boolean), { compact: true }),
     claudeCard(l, w, save),
-    !l.signed && store.list('mistake:').some((m) => m.lang === id && m.lemma === lemma) && wordMistakes(app, l, lemma),
+    !l.signed && mistakesOf(store, id).some((m) => m.lemma === lemma) && wordMistakes(app, l, lemma),
   ].filter(Boolean);
 
   return h('section', { class: 'card pad stack word-pane' },
@@ -765,11 +798,11 @@ function wordPane(app, l, w) {
           w.cards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'Not in practice yet.'),
           missing.length > 0 && h('div', { class: 'row wrap' }, missing.map((k) => smallButton(`+ ${k.includes('recognize') ? (l.signed ? 'Sign → meaning' : 'Word → meaning') : l.signed ? 'Meaning → sign' : 'Meaning → word'}`, { onclick: () => q.addWordCards(store, id, lemma, [k]) })))))),
     h('div', { class: 'row wrap', style: { gap: '8px' } },
-      h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ↗'),
+      h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ', icon('external', 13)),
       !l.signed && smallButton('Note a mistake', { class: 'btn-small plain', onclick: () => import('./mistakes.js').then((m) => m.mistakeSheet(app, l, null, { lemma })) }),
       !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
       !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
-      !known && w.stageOverride != null && smallButton('Let it move again', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
+      !known && (w.stageOverride != null || w.usedAt != null) && smallButton('Let it move again', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
         onclick: () => {
@@ -846,20 +879,23 @@ export function newWordView(app, { lang: id }, query) {
   const drawPreview = () => {
     if (mode === 'word') {
       const wText = wordInp.value.trim() || (l.signed ? 'FINISH' : 'aprovechar');
+      const hasMeaning = !!meaningInp.value.trim();
       const mText = meaningInp.value.trim() || (l.signed ? 'finished, already, done' : 'to make the most of, take advantage of');
       const exText = exampleInp.value.trim();
-      const cardCount = l.signed ? 2 : exText ? 3 : 2;
+      const planned = defaultPracticeKinds({ signed: l.signed, hasSentence: !!exText, hasTime: false, stage: 0, prefs: q.settings(store).practice })
+        .filter((k) => k !== 'produce' || hasMeaning || !wordInp.value.trim());
+      const cardCount = Math.max(1, planned.length);
       fill(previewCard,
         h('div', { class: 'row between' },
           h('b', { class: 'small' }, 'Live card preview'),
-          h('span', { class: 'tiny muted' }, l.signed ? '2 cards auto-saved' : `All ${cardCount} cards auto-saved`)),
+          h('span', { class: 'tiny muted' }, `${plural(cardCount, 'card')} auto-saved`)),
         h('div', { class: 'live-card' },
           h('span', { class: 'pattern-pill', style: { alignSelf: 'flex-start' } }, l.signed ? 'Sign' : 'Word'),
           h('div', { class: 'live-card-word' }, l.signed ? wText.toUpperCase() : wText),
           h('span', { class: 'small muted' }, mText),
           exText && h('div', { class: 'live-card-ex' }, `“${exText}”`)),
         h('p', { class: 'tiny muted', style: { margin: 0 } }, l.signed
-          ? 'Palabrista automatically creates Sign → meaning and Meaning → sign cards.'
+          ? 'Palabrista automatically creates your chosen sign practice cards.'
           : 'Adding an example sentence automatically unlocks fill-in-the-blank practice alongside recognition and recall.'));
     } else {
       const pText = patNameInp.value.trim() || 'acabar de + infinitive';
@@ -887,15 +923,34 @@ export function newWordView(app, { lang: id }, query) {
     const text = wordInp.value.trim();
     if (!text) return wordInp.focus();
     const lemma = fold(text);
+    const meaningText = meaningInp.value.trim();
     const st = q.stageMap(store, id).get(lemma) ?? 0;
-    q.ensureWord(store, id, lemma, { meaning: meaningInp.value.trim() });
+    q.ensureWord(store, id, lemma, { meaning: meaningText });
     const ex = exampleInp.value.trim();
-    const at = ex ? ex.toLocaleLowerCase().indexOf(text.toLocaleLowerCase()) : -1;
-    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: at >= 0, hasTime: false, stage: st, prefs: q.settings(store).practice });
-    let made = q.addWordCards(store, id, lemma, chosen.filter((k) => WORD_KINDS.includes(k))).length;
+    let selStart = -1;
+    let selEnd = 0;
     if (ex) {
-      const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, at), selEnd: at >= 0 ? at + text.length : 0, lemma, meaning: meaningInp.value.trim(), now: Date.now() });
-      if (at < 0) cap.span = null;
+      const exact = ex.toLocaleLowerCase().indexOf(text.toLocaleLowerCase());
+      if (exact >= 0) {
+        selStart = exact;
+        selEnd = exact + text.length;
+      } else {
+        const lem = q.lemmatizer(store, id);
+        if (/\s/.test(lemma)) {
+          const hit = findPhrases(ex, [lemma], lem)[0];
+          if (hit) { selStart = hit.start; selEnd = hit.end; }
+        } else {
+          const hit = tokenize(ex).find((tok) => lem(tok.text) === lemma);
+          if (hit) { selStart = hit.start; selEnd = hit.end; }
+        }
+      }
+    }
+    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: selStart >= 0, hasTime: false, stage: st, prefs: q.settings(store).practice });
+    const wordKinds = chosen.filter((k) => WORD_KINDS.includes(k) && (k !== 'produce' || meaningText));
+    let made = q.addWordCards(store, id, lemma, wordKinds).length;
+    if (ex) {
+      const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, selStart), selEnd: selStart >= 0 ? selEnd : 0, lemma, meaning: meaningText, now: Date.now() });
+      if (selStart < 0) cap.span = null;
       made += q.saveCapture(store, cap, chosen.filter((k) => k === 'cloze')).length;
     }
     feel.check(store);
@@ -952,7 +1007,7 @@ export function newWordView(app, { lang: id }, query) {
 
     if (mode === 'word') {
       fill(formCard,
-        field(l.signed ? 'Sign (gloss)' : 'Word or phrase', wordInp),
+        field(l.signed ? 'Sign (gloss)' : 'Word or fixed phrase', wordInp, !l.signed && 'Single words or fixed expressions like de repente, sin embargo.'),
         field('Meaning', meaningInp),
         field('Example sentence', exampleInp),
         h('div', { class: 'row wrap', style: { gap: '16px', marginTop: '4px' } },
@@ -963,7 +1018,7 @@ export function newWordView(app, { lang: id }, query) {
         field(idx ? `Example sentence ${idx + 1}` : 'Example sentence', r.text),
         field(idx ? `English translation ${idx + 1}` : 'English translation', r.en))));
       fill(formCard,
-        field('Pattern', patNameInp),
+        field('Pattern', patNameInp, 'A reusable grammar template with blanks or slots, like acabar de + infinitive.'),
         h('div', { class: 'stack s' },
           h('span', { class: 'field-l' }, 'Quick slot helpers'),
           h('div', { class: 'slot-chips' }, SLOT_HELPERS.map((slot) => h('button', {
@@ -1000,6 +1055,7 @@ export function newWordView(app, { lang: id }, query) {
       back: { href: `#/l/${id}/words`, label: l.signed ? 'Signs' : 'Words' },
       wide: true,
       body: [
+        h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('a', { href: `#/l/${id}/words` }, `← ${l.signed ? 'Signs' : 'Words'}`)),
         h('div', { class: 'add-bank-head' },
           h('div', { class: 'stack', style: { gap: '4px' } },
             h('h1', { class: 'title' }, l.signed ? 'Add a sign' : 'Add to your bank'),
@@ -1011,6 +1067,7 @@ export function newWordView(app, { lang: id }, query) {
       ],
       nav: langNav(id, 'words', () => addSheet(app, l)),
     }),
+    update: () => {},
   };
 }
 

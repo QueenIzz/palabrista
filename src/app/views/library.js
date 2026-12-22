@@ -4,7 +4,7 @@ import { h, undoToast, fitText, fill, screen, langNav, roseButton, smallButton, 
 import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
-import { tokenize, fold } from '../../model/text.js';
+import { tokenize, fold, findPhrases, suggestIdiom, sentenceAround } from '../../model/text.js';
 import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
 import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
@@ -61,9 +61,9 @@ export function practiseRows(kinds, make, onChange, label = 'How to practise it'
 const STATUS = { using: 'Now', want: 'Want', done: 'Finished' };
 // "Now" said by type: Watching now, Reading now, Listening now.
 const nowLabel = (type) => ({ Watch: 'Watching now', Read: 'Reading now', Listen: 'Listening now' })[(TYPES[type] || TYPES.other).verb] || 'Doing now';
-const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'article'], listen: ['audio'] };
-const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
-const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
+const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'story', 'article'], listen: ['audio'] };
+const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', story: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
+const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', story: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
 const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', book: 'Book', story: 'Story', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
 
 /** How far along, as 0–1, when the progress note says "18:40 of 42:00", "p. 38 of 96" or "14 of 25 min". */
@@ -81,7 +81,7 @@ export function libraryView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
   const f = query.f || 'using';
-  const t = query.t || '';
+  const t = typeGroup[query.t] ? query.t : '';
   const sort = query.sort || 'opened';
   const all = q.sources(store, id);
   const caps = q.captures(store, id);
@@ -95,10 +95,10 @@ export function libraryView(app, { lang: id }, query) {
   const going = all.filter((s) => (s.status || 'using') === 'using');
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const thisMonth = caps.filter((c) => c.sourceId && c.createdAt >= monthStart).length;
-  const hero = [...going].sort((a, b) => opened(b) - opened(a))[0];
+  const hero = f === 'using' && !t ? [...going].sort((a, b) => opened(b) - opened(a))[0] || null : null;
   const href = (patch) => `#/l/${id}/library?${new URLSearchParams(Object.entries({ f, t, sort, ...patch }).filter(([, v]) => v))}`;
   const shown = all.filter((s) => (f === 'all' || (s.status || 'using') === f) && (!t || typeGroup[t].includes(s.type)) && s !== hero)
-    .sort({ opened: (a, b) => opened(b) - opened(a), saved: (a, b) => savedOf(b).length - savedOf(a).length, az: (a, b) => a.title.localeCompare(b.title) }[sort]);
+    .sort({ opened: (a, b) => opened(b) - opened(a), saved: (a, b) => savedOf(b).length - savedOf(a).length, az: (a, b) => a.title.localeCompare(b.title) }[sort] || ((a, b) => opened(b) - opened(a)));
   const inbox = q.inbox(store, id);
   const wide = matchMedia('(min-width: 900px)').matches;
 
@@ -143,15 +143,26 @@ export function libraryView(app, { lang: id }, query) {
 
   const disc = discoverFor(l, all);
   const picks = (disc.fits.length ? disc.fits : disc.all).slice(0, 3);
-  const addPick = (x) => {
+  const hasPick = (x) => q.sources(store, id).some((s) => (x.url && s.url === x.url) || fold(s.title) === fold(x.title));
+  const addPick = (x, btn) => {
+    if (hasPick(x)) return;
     const sid = newId();
     store.put(`source:${sid}`, { id: sid, lang: id, title: x.title, type: x.type, url: x.url || '', status: 'want', notes: x.note, createdAt: Date.now() });
+    if (btn) { btn.disabled = true; btn.replaceChildren(icon('check', 15)); btn.setAttribute('aria-label', `${x.title} added`); }
     toast(['Added ', h('b', null, x.title), ' to Want.']);
   };
-  const pickRow = (x) => h('div', { class: 'disc-row' },
-    h('span', { class: 'lib-ic s', style: { background: TYPE_TINT[x.type] } }, icon(TYPE_ICON[x.type], 18)),
-    h('span', { class: 'grow stack', style: { gap: '1px', minWidth: 0 } }, x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'disc-title' }, x.title) : h('b', { class: 'disc-title' }, x.title), h('span', { class: 'tiny muted' }, x.note, x.t ? ' · transcripts' : '')),
-    h('button', { class: 'round-s', 'aria-label': `Add ${x.title}`, title: 'Add to Want', onclick: () => addPick(x) }, icon('plus', 16)));
+  const pickRow = (x) => {
+    const added = hasPick(x);
+    const btn = h('button', {
+      type: 'button', class: 'round-s', disabled: added || null,
+      'aria-label': added ? `${x.title} added` : `Add ${x.title}`, title: added ? 'Already in your Library' : 'Add to Want',
+      onclick: () => addPick(x, btn),
+    }, icon(added ? 'check' : 'plus', 16));
+    return h('div', { class: 'disc-row' },
+      h('span', { class: 'lib-ic s', style: { background: TYPE_TINT[x.type] || TYPE_TINT.other } }, icon(TYPE_ICON[x.type] || 'article', 18)),
+      h('span', { class: 'grow stack', style: { gap: '1px', minWidth: 0 } }, x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'disc-title' }, x.title) : h('b', { class: 'disc-title' }, x.title), h('span', { class: 'tiny muted' }, x.note, x.t ? ' · transcripts' : '')),
+      btn);
+  };
   const findCard = picks.length > 0 && h('section', { class: 'card pad stack s' },
     h('div', { class: 'row between' }, h('h2', null, 'Find something new'), h('span', { class: 'tiny muted' }, `for ${disc.level}+`)),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Picked for your level. The ones with transcripts let you tap any word to save it.'),
@@ -241,6 +252,13 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const footSub = h('span', { class: 'sv-sub' });
   // Add a file: what was read, which chapter is in the box, and edits to chapters she's checked.
   const file = { book: null, name: '', ch: 0, shown: false, busy: '', error: '' };
+  const busyText = h('span', { class: 'small muted' });
+  let readSeq = 0;
+  let autoTitle = '';
+  const normLink = (v) => {
+    const s = String(v || '').trim();
+    return /^(?:www\.)?(?:youtube\.com|youtu\.be|m\.youtube\.com|instagram\.com|netflix\.com)\//i.test(s) ? `https://${s}` : s;
+  };
 
   const textTypes = ['article', 'story', 'book', 'other'];
   const drawChoices = () => {
@@ -249,7 +267,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
     statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
   link.addEventListener('input', () => {
-    const m = parseMediaUrl(link.value);
+    const m = parseMediaUrl(normLink(link.value));
     if (!m) return (detected.textContent = '');
     st.type = typeForLink(m);
     detected.textContent = m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: use quick capture, or the extension in the browser.' : '';
@@ -281,16 +299,24 @@ export function newSourceView(app, { lang: id, source: sid }) {
   };
   async function takeFile(f) {
     if (!f) return;
+    const seq = ++readSeq;
     Object.assign(file, { book: null, name: f.name, ch: 0, shown: false, busy: 'Reading the file…', error: '' });
+    busyText.textContent = file.busy;
     draw();
     try {
-      const book = await readBookFile(f, (p, n) => { file.busy = `Reading page ${p} of ${n}…`; draw(); });
+      const book = await readBookFile(f, (p, n) => {
+        if (seq !== readSeq) return;
+        file.busy = `Reading page ${p} of ${n}…`;
+        busyText.textContent = file.busy;
+      });
+      if (seq !== readSeq) return;
       file.book = book;
       file.busy = '';
-      if (!title.value.trim()) title.value = book.title;
+      if (!title.value.trim()) { title.value = book.title; autoTitle = book.title; }
       st.type = book.kind === 'epub' || (book.pages || 0) > 12 ? 'book' : 'article';
       showChapter(0);
     } catch (e) {
+      if (seq !== readSeq) return;
       Object.assign(file, { busy: '', error: e.message || 'Couldn’t read that file.' });
     }
     drawChoices();
@@ -298,7 +324,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   }
 
   const fileBox = () => {
-    if (file.busy) return h('div', { class: 'add-drop' }, h('b', null, file.name), h('span', { class: 'small muted' }, file.busy));
+    if (file.busy) return h('div', { class: 'add-drop' }, h('b', null, file.name), busyText);
     if (!file.book) {
       const pick = h('input', { type: 'file', accept: '.txt,.pdf,.epub,text/plain,application/pdf,application/epub+zip', hidden: true, onchange: (e) => takeFile(e.target.files[0]) });
       return h('label', {
@@ -316,7 +342,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
     return h('div', { class: 'stack s' },
       h('div', { class: 'add-file row' },
         h('div', { class: 'grow stack', style: { gap: '0', minWidth: 0 } }, h('b', { class: 'add-fname' }, file.name), h('span', { class: 'tiny muted' }, `${what} · text found`)),
-        smallButton('Change', { class: 'btn-small plain', onclick: () => { Object.assign(file, { book: null, name: '' }); draw(); } })),
+        smallButton('Change', { class: 'btn-small plain', onclick: () => { readSeq++; Object.assign(file, { book: null, name: '', ch: 0, shown: false, busy: '', error: '' }); if (autoTitle && title.value === autoTitle) { title.value = ''; autoTitle = ''; } draw(); } })),
       chs.length > 1 && h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Start with'),
         h('select', { class: 'inp', onchange: (e) => showChapter(Number(e.target.value)) },
           chs.map((c, k) => h('option', { value: k, selected: k === file.ch || null }, c.title || `Part ${k + 1}`)))),
@@ -397,18 +423,26 @@ export function newSourceView(app, { lang: id, source: sid }) {
     if (mode === 'file') {
       if (!file.book) return toast(file.busy ? 'Still reading the file…' : 'Choose a file first.');
       keepFileEdit();
+      const chosenObj = file.book.chapters[file.ch];
+      const nonEmpty = file.book.chapters.filter((c) => c.paragraphs?.some((p) => p && p.trim()));
+      const chosenIdx = nonEmpty.indexOf(chosenObj);
       const tr = fromChapters(file.book.chapters);
       if (!tr.segments.length) return toast('No text left to add.');
       const newSid = newId();
       putSource(newSid, { title: title.value.trim() || file.book.title, author: file.book.author || '', url: '', youtubeId: null, file: file.name, ...(file.book.pages ? { pages: file.book.pages } : {}) });
       store.put(`transcript:${newSid}`, { sourceId: newSid, format: 'text', segments: tr.segments, chapters: tr.chapters, addedAt: Date.now() });
-      const start = tr.chapters[file.ch]?.start;
+      const start = chosenIdx >= 0 ? tr.chapters[chosenIdx]?.start : undefined;
       if (start) localStorage.setItem(`palabrista.read.${newSid}`, String(start));
       return app.go(`#/l/${id}/source/${newSid}`);
     }
-    const m = link.value.trim() ? parseMediaUrl(link.value) : null;
+    const rawLink = normLink(link.value);
+    const m = rawLink ? parseMediaUrl(rawLink) : null;
     if (!title.value.trim() && !m) return title.focus();
-    const newSid = old?.id || (m ? sourceIdForUrl(m) : newId());
+    let newSid = old?.id || (m ? sourceIdForUrl(m) : newId());
+    if (!old) {
+      const ex = store.get(`source:${newSid}`);
+      if (ex && ex.lang !== id) newSid = newId();
+    }
     putSource(newSid, { title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null });
     app.go(`#/l/${id}/source/${newSid}`);
   };
@@ -423,6 +457,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
       body: h('section', { class: 'card pad stack add-card' }, body),
       foot: h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, old ? 'Save' : 'Add it'), footSub),
     }),
+    destroy: () => { readSeq++; },
   };
 }
 
@@ -536,11 +571,32 @@ export function sourceView(app, { lang: id, source: sid }) {
     const lem = q.lemmatizer(store, id);
     const stageOfTok = (w) => stages.get(lem(w)) ?? 0;
     const named = q.namesIn(store, id, tr.segments);
+    const learningPhrases = [...stages.entries()].filter(([k, st]) => /\s/.test(k) && st >= 1 && st <= 3).map(([k]) => k);
     const lines = tr.segments.map((seg, i) => {
       const toks = tokenize(seg.text);
+      const pHits = learningPhrases.length ? findPhrases(seg.text, learningPhrases, lem) : [];
+      const hitAt = new Map(pHits.map((m) => [m.startIdx, m]));
       const out = [];
       let pos = 0;
-      for (const [, t] of toks.entries()) {
+      for (let k = 0; k < toks.length; k++) {
+        const pm = hitAt.get(k);
+        if (pm) {
+          if (pm.start > pos) out.push(seg.text.slice(pos, pm.start));
+          const st = stages.get(pm.phrase) ?? 1;
+          const isPicked = picked && picked.seg === i && !(pm.end <= picked.start || pm.start >= picked.end);
+          const fresh = justSaved && fold(pm.phrase) === justSaved;
+          out.push(h('button', {
+            class: `tok phrase-tok s${st} star${isPicked ? ' picked' : ''}${fresh ? ' just-saved' : ''}`,
+            'data-s': pm.start,
+            'data-e': pm.end,
+            title: `You're learning “${pm.phrase}”: tap to add this line`,
+            onclick: () => pick(i, pm.start, pm.end),
+          }, seg.text.slice(pm.start, pm.end)));
+          pos = pm.end;
+          k = pm.endIdx;
+          continue;
+        }
+        const t = toks[k];
         if (t.start > pos) out.push(seg.text.slice(pos, t.start));
         const name = named(t.text, seg.text, t.start);
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
@@ -562,7 +618,6 @@ export function sourceView(app, { lang: id, source: sid }) {
         seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => { manualUntil = 0; player?.seek(seg.t); } }, formatTime(seg.t)) : null,
         h('div', { class: 'line-x' }, out));
     });
-
     if (linesEl) {
       const prevTop = linesEl.scrollTop;
       fill(linesEl, lines);
@@ -584,7 +639,9 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', null, h('span', { style: { background: STAGE[1].bg, borderRadius: '4px', padding: '0 4px', color: 'var(--ink)' } }, 'seen')),
         h('span', null, h('span', { class: 'tok s2', style: { padding: 0 } }, 'recognize')),
         h('span', null, h('span', { class: 'tok star', style: { padding: 0 } }, 'learning'), ' (tap to keep the line)'),
-        h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it'))));
+        h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
+      h('div', { class: 'row wrap', style: { padding: '8px 4px 0', flex: 'none' } },
+        smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
 
     if (nowIdx > 0) requestAnimationFrame(() => scrollActiveLine({ instant: true }));
   }
@@ -635,7 +692,7 @@ export function sourceView(app, { lang: id, source: sid }) {
     const t = player?.time();
     const d = player?.duration();
     const cur = store.get(`source:${sid}`);
-    if (!t || !d || !cur || !isPlaceNote(cur.progress)) return;
+    if (t == null || !d || !cur || !isPlaceNote(cur.progress)) return;
     if (Math.abs(t - kept) < (force ? 2 : 30)) return;
     kept = t;
     const note = placeNote(t, d);
@@ -647,7 +704,7 @@ export function sourceView(app, { lang: id, source: sid }) {
   if (src.youtubeId) addEventListener('pagehide', onLeave);
   // Time here logs itself: watching while the video plays, reading while she's active on a text
   // (5 minutes from the last touch, since reading is quiet). Not while her Start timer runs here.
-  const activity = src.youtubeId || ['show', 'video', 'podcast'].includes(src.type) ? (src.type === 'podcast' ? 'Listening' : 'Watching') : 'Reading';
+  const activity = ['audio', 'podcast'].includes(src.type) ? 'Listening' : (src.youtubeId || ['show', 'video', 'social'].includes(src.type)) ? 'Watching' : 'Reading';
   const ownTimer = () => sourceTimer()?.sid === sid;
   const reading = activeWithin(5 * 60_000);
   const clock = activeTimer(src.youtubeId ? () => !!player?.playing() : () => !ownTimer() && reading(),
@@ -681,7 +738,7 @@ export function sourceView(app, { lang: id, source: sid }) {
 
   const header = h('div', { class: 'reader-player stack s' },
     src.youtubeId ? [playerBox, h('div', { class: 'player-bar' },
-      smallButton('▶︎ / ❚❚', { class: 'btn-small plain', onclick: () => player?.toggle() }),
+      h('button', { type: 'button', class: 'btn-small plain', 'aria-label': 'Play or pause', onclick: () => player?.toggle() }, icon('play', 12), ' / ', icon('pause', 12)),
       smallButton('↺ 5 s', { class: 'btn-small plain', onclick: () => { manualUntil = 0; player?.seek(Math.max(0, player.time() - 5)); } }),
       rateBtn,
       h('label', { class: 'row small', style: { gap: '6px', marginLeft: 'auto' } },
@@ -700,7 +757,7 @@ export function sourceView(app, { lang: id, source: sid }) {
       : h('div', { class: 'card pad-s stack s' },
         h('div', { class: 'row between' },
           h('span', { class: 'small muted' }, [TYPES[src.type]?.label, src.progress].filter(Boolean).join(' · ')),
-          src.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'Open ↗')),
+          src.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'Open ', icon('external', 13))),
         h('div', { class: 'row wrap' },
           !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
           l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
@@ -764,28 +821,42 @@ function addTranscriptCard(app, l, src) {
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
 
 export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onSaved, replay }) {
-  // Board 3 on the design canvas: two answers that say what they do (Learn it, I know it), the
-  // base word on top with "change", a phrase picked by tapping its words, the practice choices
-  // out of sight until "change".
+  // Redesigned capture sheet: inline tappable sentence for effortless phrase selection, 1-tap idiom
+  // suggestion when a known phrase matches around the tapped word, homograph switcher for ambiguous
+  // forms, and live stage-aware actions (never allowing "I know it" or duplicate "Learn it" on a
+  // word already in the learning ladder).
   const { store } = app;
   const lem = q.lemmatizer(store, l.id);
   const seg = segs[picked.seg];
-  const toks = tokenize(seg.text);
+  const origA = picked.start;
+  const origB = picked.end;
+  const origSent = sentenceAround(seg.text, origA);
+  const toks = tokenize(seg.text).filter((t) => t.start >= origSent.start && t.end <= origSent.end);
+  const origText = seg.text.slice(origA, origB);
   let a = picked.start;
   let b = picked.end;
-  let open = false; // "change": the filed-under box and the practice choices
-  let phrase = false; // "Save a phrase instead": the sentence as word chips
+  let open = false; // "change": the filed-under box
+  let edited = false; // user manually edited the lemma field
+  let meaningEdited = false; // user manually edited the meaning field
   const tapped = () => seg.text.slice(a, b);
   const inRange = () => toks.filter((t) => t.start >= a && t.end <= b);
   const ctxGuess = () => (inRange().length === 1 ? q.suggestLemmaInContext(store, l.id, tapped(), seg.text, a) : { lemma: fold(tapped()), pos: '', options: null });
-  const suggest = () => ctxGuess().lemma;
+  const suggest = () => {
+    const sel = inRange();
+    if (sel.length === 1) return ctxGuess().lemma;
+    // If a saved phrase already matches this exact span (e.g. conjugated "echo de menos"), use its stored lemma.
+    const stages = q.stageMap(store, l.id);
+    const savedPhrases = [...stages.keys()].filter((k) => /\s/.test(k));
+    const hit = savedPhrases.length && findPhrases(seg.text, savedPhrases, lem).find((m) => m.start === a && m.end === b);
+    return hit ? hit.phrase : fold(tapped());
+  };
   const lemma = input({ value: suggest(), 'aria-label': 'Filed under' });
-  let edited = false;
-  const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
-  const meaningPlaceholder = () => q.bundledMeaning(store, l.id, lemma.value || tapped()) || 'in your words';
+  const word = () => store.get(`word:${l.id}:${fold(lemma.value.trim() || tapped())}`);
+  const freqMeaning = (key) => q.bundledMeaning(store, l.id, key) || '';
+  const meaningPlaceholder = () => freqMeaning(lemma.value.trim() || tapped()) || 'in your words';
   const meaning = input({ value: word()?.meaning || '', placeholder: meaningPlaceholder() });
   const hasTime = seg.t != null && !!src.youtubeId;
-  const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'look it up ↗');
+  const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small sv-lookup' }, 'look it up', icon('external', 13));
   const chosen = () => {
     const w = word();
     const st = w ? q.stageMap(store, l.id).get(w.lemma) ?? 0 : 0;
@@ -793,29 +864,77 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   };
 
   const head = h('div', { class: 'sheet-head' });
-  const body = h('div', { class: 'stack' });
-  const learnSub = h('span', { class: 'sv-sub' });
-  const known = word();
-  const lineSaved = known && q.captures(store, l.id).some((c) => c.lemma === known.lemma && c.sourceId === src.id && c.sentence && c.sentence.includes(seg.text.trim().slice(0, 40)));
+  const sentenceBox = h('div', { class: 'stack s' });
+  const actionsBox = h('div', { class: 'stack' });
+  const meaningField = h('label', { class: 'field' }, h('span', { class: 'field-l row between' }, 'What it means (optional)', lookup), meaning);
 
-  function draw() {
+  const isLineSaved = (w) => {
+    if (!w) return false;
+    const sent = origSent.text.trim();
+    return q.captures(store, l.id).some((c) => c.lemma === w.lemma && c.sourceId === src.id && c.sentence && c.sentence.trim() === sent);
+  };
+
+  function syncMeaning(override = null) {
+    meaning.placeholder = meaningPlaceholder();
+    if (override != null) {
+      meaning.value = override;
+      meaningEdited = false;
+      return;
+    }
+    if (meaningEdited) return;
     const w = word();
+    meaning.value = w?.meaning || '';
+  }
+
+  function renderInlineSentence() {
+    const nodes = [];
+    let pos = 0;
+    let hlWrap = null;
+    const flushHl = () => { if (hlWrap) { nodes.push(hlWrap); hlWrap = null; } };
+    for (const t of toks) {
+      const inside = t.start >= a && t.end <= b;
+      const gap = seg.text.slice(pos, t.start);
+      if (inside) {
+        if (!hlWrap) {
+          if (gap) nodes.push(gap);
+          hlWrap = h('span', { class: 'sv-hl' });
+        } else if (gap) {
+          hlWrap.append(gap);
+        }
+        hlWrap.append(h('button', { type: 'button', class: 'sv-tok on', onclick: () => togglePhrase(t) }, t.text));
+      } else {
+        flushHl();
+        if (gap) nodes.push(gap);
+        nodes.push(h('button', { type: 'button', class: 'sv-tok', onclick: () => togglePhrase(t) }, t.text));
+      }
+      pos = t.end;
+    }
+    flushHl();
+    if (pos < seg.text.length) nodes.push(seg.text.slice(pos));
+    return nodes;
+  }
+
+  function drawHead() {
+    const curLemma = fold(lemma.value.trim() || tapped());
+    const w = store.get(`word:${l.id}:${curLemma}`);
     const stage = w ? q.stageMap(store, l.id).get(w.lemma) ?? 1 : 0;
     const guess = ctxGuess();
     const ambigOpts = guess.options;
-    const curLem = fold(lemma.value || tapped());
-    const curOpt = ambigOpts?.find((o) => o.lemma === curLem) || null;
+    const curOpt = ambigOpts?.find((o) => o.lemma === curLemma) || null;
     const altOpt = ambigOpts && curOpt ? ambigOpts[(ambigOpts.indexOf(curOpt) + 1) % ambigOpts.length] : ambigOpts?.[0] || null;
-    lookup.href = lookupUrl(l, lemma.value || tapped());
+    const lineSaved = isLineSaved(w);
+    const isPhrase = inRange().length > 1 || /\s/.test(curLemma);
+    lookup.href = lookupUrl(l, lemma.value.trim() || tapped());
     meaning.placeholder = meaningPlaceholder();
-    const ambigPill = !open && ambigOpts && altOpt && altOpt.lemma !== curLem && h('button', {
+    const ambigPill = !open && !isPhrase && ambigOpts && altOpt && altOpt.lemma !== curLemma && h('button', {
       type: 'button',
       class: 'sv-ambig',
       onclick: () => {
         feel.tap(store);
         lemma.value = altOpt.lemma;
         edited = true;
-        if (!meaning.value.trim()) meaning.placeholder = meaningPlaceholder();
+        meaningEdited = false;
+        syncMeaning();
         draw();
       },
     }, `${curOpt?.pos || 'word'} · switch to ${altOpt.pos} (${altOpt.lemma})`);
@@ -823,26 +942,102 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
       h('div', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } },
         open
           ? [h('label', { class: 'field-l' }, 'Filed under'), lemma, h('span', { class: 'tiny muted' }, 'The dictionary form, e.g. tener for tienes')]
-          : [h('div', { class: 'row', style: { gap: '10px', alignItems: 'baseline' } },
-            h('b', { class: 'sv-word', lang: l.code }, lemma.value || tapped()),
-            h('button', { class: 'sv-change', onclick: () => { open = true; draw(); lemma.focus(); } }, '✎ change')),
-          h('span', { class: 'small muted' }, inRange().length === 1 && fold(tapped()) !== fold(lemma.value) ? 'filed under its dictionary form · ' : '',
-            'you tapped “', tapped(), '” · ', h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'), w?.meaning ? ` · ${w.meaning}` : ''),
+          : [h('div', { class: 'row', style: { gap: '10px', alignItems: 'baseline', flexWrap: 'wrap' } },
+            h('b', { class: 'sv-word', lang: l.code }, lemma.value.trim() || tapped()),
+            h('button', { type: 'button', class: 'sv-change', onclick: () => { open = true; drawHead(); lemma.focus(); } }, '✎ change')),
+          h('span', { class: 'small muted' },
+            isPhrase ? 'phrase · '
+              : [inRange().length === 1 && fold(tapped()) !== curLemma ? 'filed under its dictionary form · ' : '', 'you tapped “', tapped(), '” · '],
+            h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'),
+            lineSaved ? ' · already saved from this line' : ''),
           ambigPill]),
-      h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16)));
-    const chips = toks.map((t) => h('button', { class: `wc${t.start >= a && t.end <= b ? ' on' : ''}`, onclick: () => togglePhrase(t) }, t.text));
-    fill(body,
-      phrase
-        ? h('div', { class: 'ctx' }, h('b', { class: 'small', style: { color: '#44555D' } }, 'Save a phrase: tap its words'), h('div', { class: 'sv-chips' }, chips))
-        : h('div', { class: 'ctx' },
-          h('span', null, seg.text.slice(0, a), h('b', { class: 'hl' }, tapped()), seg.text.slice(b)),
-          hasTime && replay && h('button', { class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · ▶ replay this line`)),
-      !phrase && toks.length > 1 && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { phrase = true; draw(); } }, 'Save a phrase instead'),
-      h('label', { class: 'field' }, h('span', { class: 'field-l row between' }, 'What it means (optional)', lookup), meaning),
-      known && !lineSaved && h('button', { class: 'sv-ans glass', onclick: keepLine }, h('b', null, `Add this line to “${known.lemma}”`), h('span', { class: 'sv-sub' }, 'you’re already learning it · nothing new to practise')),
-      h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), learnSub),
-      h('button', { class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · out of review')));
-    learnSub.textContent = chosen().length ? 'saves the word, with this sentence, to practise' : 'saved to your Inbox, to practise later';
+      h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16)));
+  }
+
+  function drawBody() {
+    const curLemma = fold(lemma.value.trim() || tapped());
+    const w = store.get(`word:${l.id}:${curLemma}`);
+    const stage = w ? q.stageMap(store, l.id).get(w.lemma) ?? 1 : 0;
+    const inLearning = !!w && stage >= 1 && stage <= 4;
+    const isKnown = !!w && stage === 5;
+    const lineSaved = isLineSaved(w);
+    const isPhrase = inRange().length > 1 || /\s/.test(curLemma);
+    const changedRange = a !== origA || b !== origB;
+    const gloss = w?.meaning || freqMeaning(curLemma);
+    const idiom = inRange().length === 1 ? suggestIdiom(seg.text, a, b, gloss, lem) : null;
+    const meaningDirty = !!w && meaning.value.trim() !== (w.meaning || '').trim();
+
+    fill(sentenceBox,
+      h('div', { class: 'ctx sv-sent-box' },
+        h('div', { class: 'sv-sent' }, renderInlineSentence()),
+        toks.length > 1 && h('div', { class: 'row between sv-sent-foot' },
+          h('span', { class: 'tiny muted' }, inRange().length > 1 ? 'Tap neighboring words to adjust' : 'Tap neighboring words to grab a phrase'),
+          changedRange && h('button', {
+            type: 'button', class: 'btn-link tiny sv-reset',
+            onclick: () => {
+              a = origA;
+              b = origB;
+              edited = false;
+              meaningEdited = false;
+              lemma.value = suggest();
+              syncMeaning();
+              onChange?.({ seg: picked.seg, start: a, end: b });
+              draw();
+            },
+          }, `Reset to “${origText}”`)),
+        hasTime && replay && h('button', { type: 'button', class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · `, icon('play', 12), ' replay this line')),
+      idiom && h('button', {
+        type: 'button', class: 'sv-idiom',
+        onclick: () => {
+          a = idiom.start;
+          b = idiom.end;
+          edited = false;
+          lemma.value = idiom.phrase;
+          const existing = store.get(`word:${l.id}:${idiom.phrase}`);
+          syncMeaning(existing?.meaning || (freqMeaning(idiom.phrase) ? '' : idiom.meaning));
+          onChange?.({ seg: picked.seg, start: a, end: b });
+          draw();
+        },
+      }, h('span', null, 'Select phrase ', h('b', null, `“${idiom.phrase}”`)), h('span', { class: 'sv-idiom-arr', 'aria-hidden': 'true' }, '→')));
+
+    const wordHref = `#/l/${l.id}/word/${encodeURIComponent(w?.lemma || curLemma)}`;
+    const openWordLink = h('a', { class: 'btn-link small sv-open-link', href: wordHref, onclick: () => s.close() }, 'Open word page →');
+
+    if (inLearning && !lineSaved) {
+      fill(actionsBox,
+        h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: keepLine },
+          h('b', null, `Add this line to “${w.lemma}”`),
+          h('span', { class: 'sv-sub' }, 'saves this sentence as an extra example · no new cards')),
+        openWordLink);
+    } else if (inLearning && lineSaved) {
+      fill(actionsBox,
+        meaningDirty
+          ? h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: saveMeaningOnly },
+            h('b', null, 'Save meaning'),
+            h('span', { class: 'sv-sub' }, `updates “${w.lemma}”`))
+          : h('a', { class: 'sv-ans sv-soft-cta', href: wordHref, onclick: () => s.close() },
+            h('b', null, `Open “${w.lemma}” →`),
+            h('span', { class: 'sv-sub' }, 'view stages, forms and cards')),
+        h('span', { class: 'tiny muted', style: { textAlign: 'center' } }, `This sentence is already saved on “${w.lemma}”.`));
+    } else if (isKnown) {
+      fill(actionsBox,
+        h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: learnAgain },
+          h('b', null, 'Learn it after all'),
+          h('span', { class: 'sv-sub' }, 'brings it back into review, with this sentence')),
+        openWordLink);
+    } else {
+      const sub = chosen().length
+        ? `saves ${isPhrase ? 'this phrase' : 'the word'}, with this sentence, to practise`
+        : 'saved to your Inbox, to practise later';
+      fill(actionsBox,
+        h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), h('span', { class: 'sv-sub' }, sub)),
+        h('button', { type: 'button', class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · out of review')));
+    }
+  }
+
+  function draw() {
+    drawHead();
+    drawBody();
   }
 
   function togglePhrase(t) {
@@ -854,19 +1049,35 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
       else b = [...toks].reverse().find((x) => x.end < t.end).end;
     } else return;
     if (!edited) lemma.value = suggest();
+    meaningEdited = false;
+    syncMeaning();
     onChange?.({ seg: picked.seg, start: a, end: b });
     draw();
   }
-  lemma.addEventListener('input', () => { edited = true; });
+  lemma.addEventListener('input', () => {
+    edited = true;
+    lookup.href = lookupUrl(l, lemma.value.trim() || tapped());
+    if (!meaningEdited) syncMeaning();
+    drawBody();
+  });
+  meaning.addEventListener('input', () => {
+    meaningEdited = true;
+    drawBody();
+  });
 
   function newCapture(withMeaning) {
     const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: withMeaning ? meaning.value.trim() : '', url: src.url || null, now: Date.now() });
     if (capture.page == null && src.type === 'book' && src.progress) capture.page = src.progress;
     return capture;
   }
-  // A word she's already learning: one tap keeps this line with it, no new cards.
+  // A word she's already learning: one tap keeps this line with it (and any meaning edit), no new cards.
   function keepLine() {
-    const capture = newCapture(false);
+    const capture = newCapture(true);
+    const key = `word:${l.id}:${capture.lemma}`;
+    const trimmed = meaning.value.trim();
+    if (trimmed && store.get(key) && trimmed !== (store.get(key).meaning || '').trim()) {
+      store.update(key, (x) => ({ ...x, meaning: trimmed, meaningFrom: null }));
+    }
     q.saveCapture(store, capture, []);
     store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: false }));
     feel.check(store);
@@ -874,15 +1085,34 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
     s.close();
     toast(['Added this line to ', h('b', null, capture.lemma), '.']);
   }
+  function saveMeaningOnly() {
+    const curLemma = fold(lemma.value.trim() || tapped());
+    const key = `word:${l.id}:${curLemma}`;
+    const trimmed = meaning.value.trim();
+    if (store.get(key)) store.update(key, (x) => ({ ...x, meaning: trimmed, meaningFrom: null }));
+    s.close();
+    toast(['Updated ', h('b', null, curLemma), '.']);
+  }
+  function learnAgain() {
+    const curLemma = fold(lemma.value.trim() || tapped());
+    const key = `word:${l.id}:${curLemma}`;
+    if (store.get(key)) store.update(key, (x) => ({ ...x, knownAt: null, stageOverride: null }));
+    save();
+  }
   function save() {
     const capture = newCapture(true);
+    const key = `word:${l.id}:${capture.lemma}`;
+    const trimmed = meaning.value.trim();
     const ways = chosen();
     q.saveCapture(store, capture, ways, { suggested: suggest() });
+    if (trimmed && store.get(key) && trimmed !== (store.get(key).meaning || '').trim()) {
+      store.update(key, (x) => ({ ...x, meaning: trimmed, meaningFrom: null }));
+    }
     if (!ways.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
     feel.check(store);
     onSaved?.(fold(capture.lemma));
     s.close();
-    toast(['Saved ', h('b', null, capture.lemma), ', with this sentence, to practise.']);
+    toast(ways.length ? ['Saved ', h('b', null, capture.lemma), ', with this sentence, to practise.'] : ['Saved ', h('b', null, capture.lemma), ' to your Inbox.']);
   }
   function markKnown() {
     const lm = lemma.value.trim() || tapped();
@@ -893,7 +1123,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
     toast(['Counted ', h('b', null, lm), ' as known.']);
   }
 
-  const s = sheet(h('div', { class: 'stack sv' }, head, body), { label: 'Save this word', onClose });
+  const s = sheet(h('div', { class: 'stack sv' }, head, sentenceBox, meaningField, actionsBox), { label: 'Save this word', onClose });
   draw();
 }
 
@@ -927,12 +1157,13 @@ export function inboxView(app, { lang: id }) {
           class: 'btn-small solid',
           onclick: () => {
             const cap = { ...store.get(`capture:${c.id}`), unsure: false };
+            if (!(cap.lemma || cap.text || '').trim()) { lemma.focus(); return toast('Add the word first.'); }
             const made = q.saveCapture(store, { ...cap, inbox: false }, waysFor(cap));
-            toast(made.length ? ['Saved ', h('b', null, cap.lemma), ' to practise.'] : ['Filed ', h('b', null, cap.lemma), ' with your words, nothing to practise yet.']);
+            toast(made.length ? ['Saved ', h('b', null, cap.lemma || cap.text), ' to practise.'] : ['Filed ', h('b', null, cap.lemma || cap.text), ' with your words, nothing to practise yet.']);
           },
         }),
         src && smallButton('Open source', { class: 'btn-small plain', href: `#/l/${id}/source/${src.id}` }),
-        smallButton('Look up ↗', { class: 'btn-small plain', href: lookupUrl(l, c.lemma || c.text), target: '_blank', rel: 'noopener' })));
+        h('a', { class: 'btn-small plain', href: lookupUrl(l, c.lemma || c.text), target: '_blank', rel: 'noopener' }, 'Look up ', icon('external', 12))));
   };
 
   const needMeaning = items.filter((c) => !c.meaning);
@@ -951,7 +1182,8 @@ export function inboxView(app, { lang: id }) {
           : h('span', { class: 'small' }, 'Words from the browser and your phone wait in your account until you sign in here: ', h('a', { href: '#/settings' }, 'Settings → Sign in'), '.')),
       foot: items.length > 0 && roseButton(`Learn all ${items.length}`, {
         onclick: () => {
-          const all = q.inbox(store, id);
+          const all = q.inbox(store, id).filter((c) => (c.lemma || c.text || '').trim());
+          if (!all.length) return toast('Add a word to each capture first.');
           let any = 0;
           for (const c of all) any += q.saveCapture(store, { ...c, inbox: false, unsure: false }, waysFor(c)).length;
           toast(any ? `Saved ${plural(all.length, 'word')} to practise.` : `Filed ${plural(all.length, 'word')} with your words.`);
@@ -984,7 +1216,8 @@ export function claudeMeanings(app, l, caps) {
         for (const g of got) {
           const c = caps[g.index];
           app.store.update(`capture:${c.id}`, (x) => x && { ...x, meaning: g.meaning, lemma: g.lemma ? fold(g.lemma) : x.lemma, note: [x.note, g.note].filter(Boolean).join(' · ') });
-          if (g.lemma && fold(g.lemma) !== c.lemma && !/\s/.test(c.text)) app.store.put(`lemmafix:${l.id}:${fold(c.text)}`, { lang: l.id, form: fold(c.text), lemma: fold(g.lemma) });
+          const rawText = (c.text || '').trim();
+          if (g.lemma && rawText && fold(g.lemma) !== c.lemma && !/\s/.test(rawText)) app.store.put(`lemmafix:${l.id}:${fold(rawText)}`, { lang: l.id, form: fold(rawText), lemma: fold(g.lemma) });
           if (g.pos) q.ensureWord(app.store, l.id, g.lemma || c.lemma, { meaning: g.meaning, pos: g.pos });
         }
         s.close();

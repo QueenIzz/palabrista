@@ -40,11 +40,11 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'palabrista-save' && tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'save-selection' });
+  if (info.menuItemId === 'palabrista-save' && tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'save-selection' }).catch(() => {});
 });
 
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== 'save-caption') return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'save-caption' });
+  if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'save-caption' }).catch(() => {});
 });

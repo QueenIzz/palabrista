@@ -14,7 +14,11 @@ function open() {
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
       if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const conn = req.result;
+      conn.onversionchange = () => { conn.close(); shared = null; };
+      resolve(conn);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -25,7 +29,21 @@ const done = (tx) => new Promise((resolve, reject) => {
 });
 
 let shared = null;
-const db = () => (shared ||= open());
+const db = () => {
+  if (!shared) {
+    shared = open().catch((e) => {
+      shared = null;
+      throw e;
+    });
+  }
+  return shared;
+};
+
+export async function clearBlobs() {
+  const tx = (await db()).transaction('blobs', 'readwrite');
+  tx.objectStore('blobs').clear();
+  return done(tx);
+}
 
 export async function putBlob(id, blob) {
   const tx = (await db()).transaction('blobs', 'readwrite');
@@ -49,11 +67,10 @@ export async function deleteBlob(id) {
 }
 
 export function idbBackend() {
-  const ready = db();
   return {
     async load() {
-      const db = await ready;
-      const tx = db.transaction(['records', 'meta'], 'readonly');
+      const conn = await db();
+      const tx = conn.transaction(['records', 'meta'], 'readonly');
       const records = [];
       const meta = await new Promise((resolve) => {
         const req = tx.objectStore('meta').get('meta');
@@ -73,16 +90,16 @@ export function idbBackend() {
       return { records, meta };
     },
     async save(entries, meta) {
-      const db = await ready;
-      const tx = db.transaction(['records', 'meta'], 'readwrite');
+      const conn = await db();
+      const tx = conn.transaction(['records', 'meta'], 'readwrite');
       const store = tx.objectStore('records');
       for (const [k, r] of entries) r ? store.put(r, k) : store.delete(k);
       tx.objectStore('meta').put({ ...meta }, 'meta');
       return done(tx);
     },
     async saveMeta(meta) {
-      const db = await ready;
-      const tx = db.transaction('meta', 'readwrite');
+      const conn = await db();
+      const tx = conn.transaction('meta', 'readwrite');
       tx.objectStore('meta').put({ ...meta }, 'meta');
       return done(tx);
     },

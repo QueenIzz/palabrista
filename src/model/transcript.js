@@ -42,8 +42,18 @@ export function formatTime(sec) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-// Subtitle styling: <i>, <c.yellow>, karaoke timestamps <00:00:01.000>, {\an8}.
-const clean = (line) => line.replace(/<[^>]*>/g, '').replace(/\{\\[^}]*\}/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+// Subtitle styling: <i>, <c.yellow>, karaoke timestamps <00:00:01.000>, {\an8}, plus common HTML entities.
+const clean = (line) => line
+  .replace(/<[^>]*>/g, '')
+  .replace(/\{\\[^}]*\}/g, '')
+  .replace(/&nbsp;/g, ' ')
+  .replace(/&quot;/g, '"')
+  .replace(/&#39;|&apos;/g, "'")
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&amp;/g, '&')
+  .replace(/\s+/g, ' ')
+  .trim();
 
 export function detectFormat(raw) {
   const s = String(raw).replace(/^﻿/, '').trimStart();

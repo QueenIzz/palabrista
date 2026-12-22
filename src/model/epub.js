@@ -11,7 +11,7 @@ export function decodeEntities(s) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === '#') {
       const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+      return Number.isFinite(n) && n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
     }
     return NAMED[e] ?? m;
   });
@@ -22,7 +22,10 @@ const textOf = (html) => decodeEntities(html.replace(/<[^>]+>/g, '')).replace(/\
 
 function resolve(base, href) {
   const parts = base.split('/').slice(0, -1);
-  for (const p of decodeURIComponent(href.split('#')[0]).split('/')) {
+  const raw = href.split('#')[0];
+  let decoded = raw;
+  try { decoded = decodeURIComponent(raw); } catch { /* literal % in href */ }
+  for (const p of decoded.split('/')) {
     if (p === '..') parts.pop();
     else if (p && p !== '.') parts.push(p);
   }

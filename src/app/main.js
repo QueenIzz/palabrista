@@ -7,9 +7,10 @@ import { createStore } from '../data/store.js';
 import { idbBackend } from '../data/idb.js';
 import { fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
 import { loadLists } from '../data/wordlists.js';
+import { clearSubjCache } from '../model/patterns.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
-import { h, bindApp, closeSheets } from './ui.js';
+import { h, bindApp, closeSheets, closePopMenu } from './ui.js';
 import { signInView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
@@ -59,13 +60,15 @@ function match(hash) {
 
 function draw() {
   const root = document.getElementById('app');
+  cancelAnimationFrame(raf);
+  pending = false;
   current?.destroy?.();
-  const { view, params, query } = match(location.hash || '#/');
-  const langNow = params.lang || query.lang;
-  if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
   drawing = true;
   try {
     const h0 = location.hash || '#/';
+    const { view, params, query } = match(h0);
+    const langNow = params.lang || query.lang;
+    if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
     current = needsSignIn(h0) || (h0.startsWith('#/signin') && !app.cloud?.user()) ? signInView(app, query) : h0.startsWith('#/reset') && app.cloud?.user() ? signInView(app, { mode: 'reset' }) : view(app, params, query);
   } catch (e) {
     console.error(e);
@@ -78,6 +81,7 @@ function draw() {
   for (const l of langs(store)) {
     loadLists(l).then((arrived) => {
       if (!arrived) return;
+      clearSubjCache();
       store._cache = null;
       maybeSyncBundledMeanings();
       refresh();
@@ -87,7 +91,7 @@ function draw() {
 
 const typing = () => {
   const a = document.activeElement;
-  return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+  return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
 };
 
 function refresh() {
@@ -110,15 +114,21 @@ document.addEventListener('focusout', () => setTimeout(() => pending && refresh(
 new MutationObserver(() => pending && !document.querySelector('.sheet-wrap') && refresh()).observe(document.body, { childList: true });
 
 addEventListener('hashchange', () => {
+  closePopMenu();
   closeSheets();
   scrollTo(0, 0);
   draw();
 });
 
+const fileArrivalsReady = async () => {
+  await Promise.all(langs(store).map((l) => loadLists(l).catch(() => false)));
+  fileArrivals(store);
+};
+
 async function boot() {
   await store.load();
   app.cloud = createCloud(store, {
-    onSynced: () => fileArrivals(store),
+    onSynced: () => fileArrivalsReady(),
     onSyncComplete: () => {
       syncedOnce = true;
       maybeSyncBundledMeanings();
@@ -131,11 +141,14 @@ async function boot() {
   });
   draw();
   await app.cloud.init().catch((e) => console.warn('sync', e));
-  fileArrivals(store);
+  await fileArrivalsReady();
   if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }
+
+// Flush pending local writes (like active time-log ticks) before the tab closes or suspends.
+addEventListener('pagehide', () => { store.flush().catch(() => {}); });
 
 // The + on a deep page's tab bar (Settings, a word, a video…): the same Add sheet as the tabs.
 document.addEventListener('palabrista:add', (e) => {
@@ -143,10 +156,21 @@ document.addEventListener('palabrista:add', (e) => {
   if (l) import('./views/add.js').then((m) => m.addSheet(app, l));
 });
 
-// The on-screen keyboard: hide the phone tab bar so the field and the buttons under it stay visible.
+// The on-screen keyboard: track visualViewport height and keyboard inset globally so Review and
+// Diario keep inputs, buttons and hint trays above the keyboard (and hide the phone tab bar).
 if (window.visualViewport) {
-  const kb = () => document.body.classList.toggle('kb-open', innerHeight - visualViewport.height > 150);
-  visualViewport.addEventListener('resize', kb);
+  const syncViewport = () => {
+    const vv = window.visualViewport;
+    const open = (vv.scale || 1) <= 1.05 && innerHeight - vv.height > 120;
+    const kb = open ? Math.max(0, innerHeight - vv.height) : 0;
+    document.body.classList.toggle('kb-open', open);
+    document.documentElement.style.setProperty('--kb', `${Math.round(kb)}px`);
+    document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    document.documentElement.style.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
+  };
+  syncViewport();
+  visualViewport.addEventListener('resize', syncViewport);
+  visualViewport.addEventListener('scroll', syncViewport);
 }
 
 // The ? guide: the header button, the ? key, and once by itself on her first visit.

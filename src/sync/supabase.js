@@ -42,9 +42,11 @@ export function supabaseClient(url, key, storage) {
   }
 
   async function refresh() {
+    const rt = session?.refresh_token;
+    if (!rt) throw new Error('Not signed in.');
     refreshing ||= (async () => {
       try {
-        await setSession(await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token } }), 'TOKEN_REFRESHED');
+        await setSession(await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } }), 'TOKEN_REFRESHED');
       } catch (e) {
         if (e.status === 400 || e.status === 401) await setSession(null, 'SIGNED_OUT'); // refresh token revoked or expired
         throw e;
@@ -59,11 +61,13 @@ export function supabaseClient(url, key, storage) {
   async function authed(fn) {
     if (!session) throw new Error('Not signed in.');
     if (session.expires_at - 60 < Date.now() / 1000) await refresh();
+    if (!session?.access_token) throw new Error('Not signed in.');
     try {
       return await fn(session.access_token);
     } catch (e) {
       if (e.status !== 401) throw e;
       await refresh();
+      if (!session?.access_token) throw new Error('Not signed in.');
       return fn(session.access_token);
     }
   }
@@ -146,8 +150,9 @@ export function supabaseClient(url, key, storage) {
             out.push(...page);
             if (page.length < PAGE) return out;
             const last = page[page.length - 1];
-            const ts = encodeURIComponent(`"${last.server_ts}"`);
-            const key = encodeURIComponent(`"${last.key}"`);
+            const pgQuote = (s) => encodeURIComponent(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
+            const ts = pgQuote(last.server_ts);
+            const key = pgQuote(last.key);
             filter = `or=(server_ts.gt.${ts},and(server_ts.eq.${ts},key.gt.${key}))`;
           }
         },

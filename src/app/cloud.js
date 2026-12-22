@@ -4,7 +4,8 @@
 
 import { supabaseClient } from '../sync/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY, cloudConfigured } from '../sync/config.js';
-import { syncOnce, pendingCount, resetSync } from '../sync/engine.js';
+import { syncOnce, pendingCount } from '../sync/engine.js';
+import { clearBlobs } from '../data/idb.js';
 
 const SESSION_KEY = 'palabrista.session';
 
@@ -56,9 +57,12 @@ export function createCloud(store, { onSynced, onSyncComplete } = {}) {
     soon = setTimeout(run, ms);
   }
 
-  async function signedIn() {
+  async function signedIn({ forgetLocal = false } = {}) {
     const user = client.session().user;
-    if (store.meta.userId && store.meta.userId !== user.id) resetSync(store);
+    if (forgetLocal || (store.meta.userId && store.meta.userId !== user.id)) {
+      store.forget();
+      await clearBlobs().catch(() => {});
+    }
     store.meta.userId = user.id;
     await store.flush();
     set({ state: 'synced', email: user.email });
@@ -91,20 +95,26 @@ export function createCloud(store, { onSynced, onSyncComplete } = {}) {
       addEventListener('online', () => run());
     },
     syncNow: run,
-    async signIn(email, password) {
+    async signIn(email, password, opts = {}) {
       await client.signIn(email, password);
-      await signedIn();
+      await signedIn(opts);
     },
-    async signUp(email, password) {
+    async signUp(email, password, opts = {}) {
       const ready = await client.signUp(email, password, location.origin + location.pathname);
-      if (ready) await signedIn();
+      if (ready) await signedIn(opts);
       return ready;
     },
     resetPassword: (email) => client.resetPassword(email, location.origin + location.pathname),
     updatePassword: (pw) => client.updatePassword(pw),
     async signOut() {
       await run().catch(() => {});
+      await store.flush().catch(() => {});
       await client.signOut();
+      store.forget();
+      await store.flush().catch(() => {});
+      await clearBlobs().catch(() => {});
+      localStorage.removeItem('palabrista.lastLang');
+      localStorage.removeItem('palabrista.deviceOnly');
     },
   };
 }

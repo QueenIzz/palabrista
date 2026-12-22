@@ -23,7 +23,9 @@ export async function readBookFile(file, onProgress = () => {}) {
   const kind = fileKind(file);
   if (!kind) throw new Error('That file type isn’t one Palabrista reads: choose a .txt, PDF or EPUB.');
   if (kind === 'txt') {
-    return { kind, title: baseName(file.name), author: '', chapters: [{ title: '', paragraphs: splitParagraphs(await file.text()) }] };
+    const paragraphs = splitParagraphs(await file.text());
+    if (!paragraphs.length) throw new Error('No text found in this file.');
+    return { kind, title: baseName(file.name), author: '', chapters: [{ title: '', paragraphs }] };
   }
   if (kind === 'epub') {
     const book = await parseEpub(new Uint8Array(await file.arrayBuffer()));
@@ -33,17 +35,22 @@ export async function readBookFile(file, onProgress = () => {}) {
   const pdfjs = await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = WORKER;
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-  const doc = await task.promise;
   const pages = [];
-  for (let p = 1; p <= doc.numPages; p++) {
-    const page = await doc.getPage(p);
-    pages.push(pageParagraphs((await page.getTextContent()).items));
-    page.cleanup();
-    onProgress(p, doc.numPages);
+  let info = {};
+  let outline = null;
+  try {
+    const doc = await task.promise;
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      pages.push(pageParagraphs((await page.getTextContent()).items));
+      page.cleanup();
+      onProgress(p, doc.numPages);
+    }
+    info = (await doc.getMetadata().catch(() => null))?.info || {};
+    outline = await readPdfOutline(doc);
+  } finally {
+    await task.destroy().catch(() => {});
   }
-  const info = (await doc.getMetadata().catch(() => null))?.info || {};
-  const outline = await readPdfOutline(doc);
-  task.destroy();
   const chapters = pdfChapters(pages, 10, outline);
   if (!chapters.length) throw new Error('This PDF has no text in it: it may be scanned pages, which need a photo-to-text step.');
   return { kind, title: (info.Title || '').trim() || baseName(file.name), author: (info.Author || '').trim(), chapters, pages: pages.length };

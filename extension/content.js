@@ -32,13 +32,13 @@
     .x { height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #4A5F69; background: #fff; color: #4A5F69; font-size: 14px; font-weight: 700; cursor: pointer; }
     input { height: 40px; flex: 1; border: none; border-radius: 12px; background: #F5F6F4; padding: 0 12px; font-size: 14px; color: #24323A; }
   </style>`;
-  let mounted = false;
   const mount = () => {
-    if (!mounted) {
-      document.documentElement.append(host);
-      mounted = true;
-    }
+    const target = document.fullscreenElement || document.documentElement;
+    if (host.parentElement !== target) target.append(host);
   };
+  document.addEventListener('fullscreenchange', () => {
+    if (host.isConnected) mount();
+  });
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -59,7 +59,8 @@
   async function deliver(item) {
     try {
       const res = await chrome.runtime.sendMessage({ type: 'save', item });
-      toast(res?.ok ? `Saved “${item.word || item.text?.slice(item.selStart, item.selEnd) || item.line?.slice(item.selStart, item.selEnd)}” to your Palabrista inbox.` : res?.error || 'Could not save.');
+      const label = item.word || item.heard || item.text?.slice(item.selStart, item.selEnd) || item.line?.slice(item.selStart, item.selEnd) || 'item';
+      toast(res?.ok ? `Saved “${label}” to your Palabrista inbox.` : res?.error || 'Could not save.');
     } catch {
       toast('Palabrista was updated: reload this page to save again.');
     }
@@ -78,7 +79,7 @@
     if (!picked || picked.length > 300) return null;
     let node = range.commonAncestorContainer;
     if (node.nodeType !== 1) node = node.parentElement;
-    if (node.closest('input, textarea, [contenteditable="true"]')) return null;
+    if (!node || node.isContentEditable || node.closest('input, textarea, [contenteditable]')) return null;
     let block = node.closest(BLOCK) || document.body;
     // A tiny block (a <span>-like div) has no sentence: climb until there's some text around.
     while (block.parentElement && block !== document.body && collapse(block.textContent).trim().length < picked.length + 20) block = block.parentElement.closest(BLOCK) || document.body;
@@ -143,7 +144,10 @@
   function captionNow() {
     for (const sel of CAPTIONS) {
       const parts = [...document.querySelectorAll(sel)].map((n) => n.textContent.trim()).filter(Boolean);
-      if (parts.length) return collapse([...new Set(parts)].join(' ')).trim();
+      if (parts.length) {
+        const deduped = parts.filter((p, i) => i === 0 || p !== parts[i - 1]);
+        return collapse(deduped.join(' ')).trim();
+      }
     }
     // a page with a <track> on its video
     const v = document.querySelector('video');
@@ -154,7 +158,12 @@
 
   // Remember the last few lines, so a saved word keeps the line before it.
   const history = [];
+  let lastHref = location.href;
   setInterval(() => {
+    if (location.href !== lastHref) {
+      lastHref = location.href;
+      history.length = 0;
+    }
     if (!document.querySelector('video')) return;
     const line = captionNow();
     if (line && line !== history[history.length - 1]) {
@@ -172,13 +181,16 @@
   function showPicker() {
     const video = document.querySelector('video');
     const line = captionNow() || history[history.length - 1] || '';
+    const re = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
+    const matches = line ? [...line.matchAll(re)] : [];
+    const hasWords = matches.length > 0;
     const t = video ? video.currentTime : null;
     video?.pause();
     mount();
     closePicker();
     picker = el('div', 'picker');
     const head = el('div', 't');
-    head.append(el('span', null, line ? 'Pick the word or words to save' : 'No caption on screen: type what you heard'), el('span', null, t != null ? fmt(t) : ''));
+    head.append(el('span', null, hasWords ? 'Pick the word or words to save' : 'No caption on screen: type what you heard'), el('span', null, t != null ? fmt(t) : ''));
     picker.append(head);
     let a = null;
     let b = null;
@@ -186,10 +198,9 @@
     const saveBtn = el('button', 'save', 'Save to inbox');
     const typed = el('input');
     typed.placeholder = 'What you heard';
-    if (line) {
+    if (hasWords) {
       const box = el('div', 'words');
-      const re = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
-      for (const m of line.matchAll(re)) {
+      for (const m of matches) {
         const w = el('button', 'w', m[0]);
         const idx = words.length;
         words.push({ start: m.index, end: m.index + m[0].length, node: w });
@@ -213,7 +224,7 @@
     });
     saveBtn.addEventListener('click', () => {
       const before = history.filter((x) => x !== line).slice(-1)[0] || '';
-      if (line) {
+      if (hasWords) {
         const lo = words[Math.min(a, b)];
         const hi = words[Math.max(a, b)];
         deliver({ kind: 'caption', line, before, selStart: lo.start, selEnd: hi.end, t: t != null ? Math.round(t * 10) / 10 : null, url: cleanUrl(), title: pageTitle() });
@@ -227,7 +238,7 @@
     row.append(saveBtn, close);
     picker.append(row);
     root.append(picker);
-    if (!line) typed.focus();
+    if (!hasWords) typed.focus();
   }
 
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

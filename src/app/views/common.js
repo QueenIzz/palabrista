@@ -17,16 +17,16 @@ const sessionKey = (id) => `palabrista.common.${id}`;
 const wide = () => matchMedia('(min-width: 900px)').matches;
 
 export function commonView(app, { lang: id }, query) {
-  // Sorting words is study time; it logs itself.
-  const clock = activeTimer(recentlyActive, (s) => { q.logAutoTime(app.store, id, 'Study', s, { carry: timeCarry }); });
   const { store } = app;
   const l = q.lang(store, id);
   const freqList = q.frequencyList(store, id);
   const freq = freqList?.words || [];
   const unit = l.signed ? 'signs' : 'words';
   if (!freq.length) {
-    return { el: screen({ back: { href: `#/l/${id}/goals`, label: 'Goals' }, title: `Common ${unit}`, body: h('section', { class: 'card pad' }, `There’s no list of common ${unit} for ${l.name} yet.`), nav: langNav(id, 'goals') }) };
+    return { el: screen({ back: { href: `#/l/${id}/goals`, label: 'Goals' }, title: `Common ${unit}`, body: h('section', { class: 'card pad' }, `There’s no list of common ${unit} for ${l.name} yet.`), nav: langNav(id, 'goals', () => addSheet(app, l)) }) };
   }
+  // Sorting words is study time; it logs itself.
+  const clock = activeTimer(recentlyActive, (s) => { q.logAutoTime(app.store, id, 'Study', s, { carry: timeCarry }); });
   const lem = q.listLemma(store, id);
   const meanings = freqList.meanings || {};
   const phrases = freqList.phrases || [];
@@ -69,18 +69,22 @@ export function commonView(app, { lang: id }, query) {
     if (kind === 'use') { q.ensureWord(store, id, lemma); store.update(key, (x) => ({ ...x, stageFloor: 4 })); sess.use.push(lemma); }
     if (kind === 'practice') {
       const before = new Set(store.keys('card:'));
-      const wk = q.ensureWord(store, id, lemma);
+      const m = meaningOf(w, lemma);
+      const wk = q.ensureWord(store, id, lemma, m ? { meaning: m } : {});
       if (FLOOR[lv] > 1) store.update(wk, (x) => ({ ...x, stageFloor: FLOOR[lv] }));
       const [rec, prod] = signs ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
-      q.addWordCards(store, id, lemma, lv === 'seen' ? (wordOf(lemma)?.meaning || signs ? [rec, prod] : [rec]) : [prod]);
+      const hasM = !!(wordOf(lemma)?.meaning || m || signs);
+      q.addWordCards(store, id, lemma, lv === 'seen' ? (hasM ? [rec, prod] : [rec]) : (hasM ? [prod] : [rec]));
       step.cards = store.keys('card:').filter((k) => !before.has(k));
       sess.practice.push(lemma);
       sess.lv[lemma] = lv;
     }
     if (kind === 'later') {
-      q.ensureWord(store, id, lemma);
+      const m = meaningOf(w, lemma);
+      q.ensureWord(store, id, lemma, m ? { meaning: m } : {});
       const before = new Set(store.keys('card:'));
-      q.addWordCards(store, id, lemma, signs ? ['sign-recognize'] : ['recognize', 'produce']);
+      const hasM = !!(wordOf(lemma)?.meaning || m);
+      q.addWordCards(store, id, lemma, signs ? ['sign-recognize'] : (hasM ? ['recognize', 'produce'] : ['recognize']));
       q.setPriority(store, id, lemma, 'later');
       step.cards = store.keys('card:').filter((k) => !before.has(k));
       sess.later.push(lemma);
@@ -120,11 +124,13 @@ export function commonView(app, { lang: id }, query) {
     const pace = q.paceText(store, id);
     for (const lemma of sess.learn) {
       const lv = sess.lv[lemma] || 'seen';
-      const key = q.ensureWord(store, id, lemma);
+      const m = meaningOf(lemma, lemma);
+      const key = q.ensureWord(store, id, lemma, m ? { meaning: m } : {});
       if (FLOOR[lv] > 1) store.update(key, (x) => ({ ...x, stageFloor: FLOOR[lv] }));
       // Seen: both cards. Recognize or Recall: she has the meaning, so the card that asks for the word.
       const [rec, prod] = signs ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
-      q.addWordCards(store, id, lemma, lv === 'seen' ? (wordOf(lemma)?.meaning || signs ? [rec, prod] : [rec]) : [prod]);
+      const hasM = !!(wordOf(lemma)?.meaning || m || signs);
+      q.addWordCards(store, id, lemma, lv === 'seen' ? (hasM ? [rec, prod] : [rec]) : (hasM ? [prod] : [rec]));
       if (first) q.setPriority(store, id, lemma, 'first');
     }
     sess.undo = sess.undo.filter((s) => !LEARN.includes(s.kind));
@@ -267,7 +273,7 @@ export function commonView(app, { lang: id }, query) {
         return h('section', { class: 'card cw-done' }, h('span', { class: 'small muted' }, bandLabel(band)), h('h2', null, 'All sorted'),
           h('p', null, np ? [h('b', null, np), ` to practise: they start ${q.dayText(q.newCardsStart(store, id).offset)}, with your new words each day.`] : `Every ${unit.slice(0, -1)} here is sorted.`, sess.later.length ? [' ', h('b', null, sess.later.length), ' for later.'] : ''),
           h('div', { class: 'row', style: { gap: '10px', justifyContent: 'center', flexWrap: 'wrap' } },
-            nx && h('a', { class: 'btn', href: `#/l/${id}/common?b=${nx[0]}` }, `Next: ${bandLabel(nx)} →`),
+            nx && h('a', { class: 'btn-coral', href: `#/l/${id}/common?b=${nx[0]}` }, `Next: ${bandLabel(nx)} →`),
             h('a', { class: 'btn-ghost glass', href: `#/l/${id}/goals` }, 'Back to Goals')));
       })();
     const btns = cur && h('div', { class: 'cw-circles' },
@@ -296,9 +302,8 @@ export function commonView(app, { lang: id }, query) {
       utilRow,
       after,
       !big && cur && next.length > 0 && h('p', { class: 'cw-next small' }, 'Up next: ', next.slice(0, 3).map((r) => label(r.w)).join(' · '), ' · ', h('button', { class: 'btn-link small', onclick: () => { showAll = !showAll; drawPhone(); } }, showAll ? 'hide' : 'see all')),
-      !big && showAll && h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 30).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
-        h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' }),
-        r.c ? h('span', { class: 'tiny muted' }, { known: 'known', use: 'use', seen: 'practise · Seen', recognize: 'practise · Recognize', recall: 'practise · Recall', later: 'later' }[r.c]) : r.mine ? h('span', { class: 'tiny muted' }, 'already yours') : null))),
+      !big && showAll && h('section', { class: 'glass cw-plist' }, next.slice(0, 30).map((r) => h('div', { class: 'cw-prow' },
+        h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' })))),
       // Words collected on the old desktop list still need making into cards.
       !big && sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Start practising →'))));
     wireSwipe();
@@ -323,24 +328,29 @@ export function commonView(app, { lang: id }, query) {
   // that it springs back. Vertical drags still scroll.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastSort = null;
+  let flinging = false;
+  let flingTimer = null;
   function fling(dir, kind) {
+    if (flinging) return;
     const card = phoneEl.querySelector('.cw-focus');
     const w = card && rows.find((r) => !r.c && !r.mine)?.w;
     if (!card || !w) return;
+    flinging = true;
     if (!dir) feel.flip(store);
     else feel.grade(store, kind === 'known' ? 4 : 3, sess.undo.length);
-    const done = () => { lastSort = { lemma: lem(w), kind, dir }; act(w, kind); };
+    const done = () => { flinging = false; flingTimer = null; lastSort = { lemma: lem(w), kind, dir }; act(w, kind); };
     if (!dir) {
       if (still) return done();
       card.style.transition = 'transform .22s, opacity .22s';
       card.style.transform = 'translateY(16px) scale(.96)';
       card.style.opacity = '0';
-      return setTimeout(done, 200);
+      flingTimer = setTimeout(done, 200);
+      return;
     }
     card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
     card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 14}deg)`}`;
     // It keeps its colour as it flies off (no fade).
-    setTimeout(done, still ? 180 : 240);
+    flingTimer = setTimeout(done, still ? 180 : 240);
   }
   function wireSwipe() {
     const card = phoneEl.querySelector('.cw-focus');
@@ -437,6 +447,6 @@ export function commonView(app, { lang: id }, query) {
       }),
     // Sorting writes records; this screen redraws its own parts, so a sync mustn't redraw it under her.
     update: () => {},
-    destroy: () => { removeEventListener('keydown', onKey); clock.stop(); },
+    destroy: () => { clearTimeout(flingTimer); flinging = false; removeEventListener('keydown', onKey); clock.stop(); },
   };
 }

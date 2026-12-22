@@ -94,7 +94,7 @@ export function cardsView(app, { lang: id }, query) {
     fill(bar, !picked.length
       ? h('span', { class: 'small muted' }, `${plural(list.length, 'card')}${list.length !== all.length ? ` of ${all.length}` : ''}`)
       : [h('b', { class: 'small' }, `${picked.length} picked`),
-        smallButton(picked.every((c) => c.suspended) ? 'Resume' : 'Pause', { onclick: () => { const to = !picked.every((c) => c.suspended); q.patchCards(store, picked, () => ({ suspended: to })); toast(to ? 'Paused.' : 'Resumed.'); } }),
+        smallButton(picked.every((c) => c.suspended) ? 'Resume' : 'Pause', { onclick: () => { const to = !picked.every((c) => c.suspended); q.patchCards(store, picked, () => ({ suspended: to, pausedByDrill: false })); toast(to ? 'Paused.' : 'Resumed.'); } }),
         smallButton('Start over', { title: 'Back to new: they come up as new cards again', onclick: () => undoToast(`${plural(picked.length, 'card')} start over as new.`, store, () => q.resetCards(store, picked)) }),
         smallButton('Delete', { onclick: () => { undoToast(`${plural(picked.length, 'card')} deleted. Their words stay.`, store, () => picked.forEach((c) => store.remove(`card:${c.id}`))); selected.clear(); } }),
         h('button', { class: 'btn-link small', onclick: () => { selected.clear(); app.rerender(); } }, 'Clear')]);
@@ -104,10 +104,10 @@ export function cardsView(app, { lang: id }, query) {
   const open = (c) => (wide ? (history.replaceState(null, '', `#/l/${id}/cards?${params({ c: c.id })}`), app.rerender()) : editCard(app, c));
   const dueText = (c) => (c.suspended ? 'Paused' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
 
-  // Marks before the front instead of words: ⚑ forgotten 4+ times, ⏸ paused. A legend explains them.
+  // Marks before the front instead of words: ⚑ forgotten 4+ times, pause icon for paused. A legend explains them.
   const slipping = (c) => (c.fsrs.lapses || 0) >= 4;
-  const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), c.suspended && h('b', { class: 'cmark', title: 'Paused' }, '⏸')].filter(Boolean);
-  const legend = shown.some((c) => slipping(c) || c.suspended) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, '⏸'), ' paused');
+  const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), c.suspended && h('b', { class: 'cmark', title: 'Paused' }, icon('pause', 12))].filter(Boolean);
+  const legend = shown.some((c) => slipping(c) || c.suspended) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, icon('pause', 12)), ' paused');
   const frontCell = (c) => h('span', { class: 'cfront-in' }, ...marks(c), h('span', { class: 'ellipsis' }, frontText(store, c, caps, words)));
 
   const table = wide ? h('table', { class: 'ctable' },
@@ -183,7 +183,28 @@ export function cardEditor(app, c, done = () => {}) {
   const { store } = app;
   if (c.kind === 'fix') {
     const m = store.get(`mistake:${c.mistakeId}`);
-    return h('div', { class: 'stack' }, h('h2', null, 'Mistake'), m && h('p', { style: { margin: 0 } }, h('s', { class: 'muted' }, m.wrong), ' → ', h('b', null, m.right)), smallButton('Edit the mistake', { class: 'btn-small solid', onclick: () => m && mistakeSheet(app, q.lang(store, c.lang), m) }));
+    return h('div', { class: 'stack' },
+      h('h2', null, 'Mistake'),
+      m
+        ? [h('p', { style: { margin: 0 } }, h('s', { class: 'muted' }, m.wrong), ' → ', h('b', null, m.right)),
+          smallButton('Edit the mistake', { class: 'btn-small solid', style: { alignSelf: 'flex-start' }, onclick: () => { done(); mistakeSheet(app, q.lang(store, c.lang), m); } })]
+        : h('p', { class: 'small muted', style: { margin: 0 } }, 'The mistake behind this card was deleted.'),
+      h('div', { class: 'row wrap editor-actions' },
+        h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended, pausedByDrill: false })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
+        h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
+        h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete')));
+  }
+  if (c.kind === 'conj') {
+    const lemma = lemmaOf(c);
+    const w = c.wordKey ? store.get(c.wordKey) : null;
+    return h('div', { class: 'stack' },
+      h('div', { class: 'row between' }, h('h2', null, 'Conjugation'), w ? h('a', { class: 'small muted', href: `#/l/${c.lang}/word/${encodeURIComponent(lemma)}`, onclick: done }, lemma, ' →') : h('span', { class: 'small muted' }, lemma)),
+      h('div', { class: 'cpreview' }, h('span', { class: 'tiny muted' }, 'Drilled automatically'), h('b', null, `${lemma} · ${c.tense || 'conjugation'}`), w?.meaning && h('span', { class: 'small muted' }, w.meaning)),
+      h('span', { class: 'tiny muted' }, `${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}${c.fsrs.stability ? ` · holds about ${Math.round(c.fsrs.stability)} days` : ''}`),
+      h('div', { class: 'row wrap editor-actions' },
+        h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended, pausedByDrill: false })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
+        h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
+        h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The verb stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete')));
   }
   if (c.patternKey) {
     const p = patternOf(store, c) || { name: 'A pattern', examples: [] };
@@ -201,7 +222,7 @@ export function cardEditor(app, c, done = () => {}) {
   }
   const lemma = lemmaOf(c);
   const w = c.wordKey ? store.get(c.wordKey) : null;
-  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && x.sentence);
+  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && (c.kind === 'cloze' ? (x.sentence && x.span) : c.kind === 'listen' ? x.t != null : x.sentence));
   const autoFront = { recognize: lemma, produce: w?.meaning, 'sign-produce': w?.meaning || lemma.toUpperCase(), cloze: 'the sentence with a blank' }[c.kind] || '';
   const autoBack = { recognize: w?.meaning, produce: lemma, cloze: lemma, 'sign-recognize': lemma.toUpperCase(), 'sign-produce': lemma.toUpperCase(), listen: lemma }[c.kind] || '';
   const front = input({ value: c.front || '', placeholder: autoFront || 'as it is', disabled: c.kind === 'cloze' || c.kind === 'listen' || c.kind === 'sign-recognize' || c.kind === 'fix' || null });
@@ -212,10 +233,11 @@ export function cardEditor(app, c, done = () => {}) {
   let capId = c.captureId || '';
   const sentenceList = caps.length > 0 && h('div', { class: 'stack s' }, caps.map((x) => h('label', { class: 'pick-sentence' },
     h('input', { type: 'radio', name: 'sentence', checked: x.id === capId || null, onchange: () => (capId = x.id) }),
-    h('span', { class: 'small' }, '“', marked(x.sentence, x.span), '”'))),
-    c.kind !== 'cloze' && h('label', { class: 'pick-sentence' }, h('input', { type: 'radio', name: 'sentence', checked: !capId || null, onchange: () => (capId = '') }), h('span', { class: 'small muted' }, 'A different one each time')));
+    h('span', { class: 'small' }, x.sentence ? ['“', marked(x.sentence, x.span), '”'] : `Clip at ${Math.floor(x.t / 60)}:${String(Math.floor(x.t % 60)).padStart(2, '0')}`))),
+    c.kind !== 'cloze' && c.kind !== 'listen' && h('label', { class: 'pick-sentence' }, h('input', { type: 'radio', name: 'sentence', checked: !capId || null, onchange: () => (capId = '') }), h('span', { class: 'small muted' }, 'A different one each time')));
   const preview = h('div', { class: 'cpreview' }, h('span', { class: 'tiny muted' }, 'Preview, front'), h('b', null, front.value || autoFront || lemma));
   front.addEventListener('input', () => (preview.lastChild.textContent = front.value || autoFront || lemma));
+  const sentenceLabel = c.kind === 'cloze' ? 'Sentence to blank' : c.kind === 'listen' ? 'Clip to play' : 'Shown after answering';
   return h('div', { class: 'stack' },
     h('div', { class: 'row between' }, h('h2', null, KIND_NAME[c.kind] || 'Card'), w ? h('a', { class: 'small muted', href: `#/l/${c.lang}/word/${encodeURIComponent(lemma)}`, onclick: done }, lemma, ' →') : h('span', { class: 'small muted' }, lemma)),
     preview,
@@ -223,10 +245,10 @@ export function cardEditor(app, c, done = () => {}) {
     field('Back', back),
     cue && field('Cue shown under the prompt (optional)', cue),
     acceptAlso && field('Also accept as synonyms (comma-separated)', acceptAlso),
-    sentenceList && field('Shown after answering', sentenceList),
+    sentenceList && field(sentenceLabel, sentenceList),
     h('span', { class: 'tiny muted' }, `${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}${c.fsrs.stability ? ` · holds about ${Math.round(c.fsrs.stability)} days` : ''}`),
     h('div', { class: 'row wrap editor-actions' },
-      h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
+      h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended, pausedByDrill: false })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
       h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
       h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The word stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete'),
       h('span', { class: 'grow' }),
@@ -240,7 +262,7 @@ export function cardEditor(app, c, done = () => {}) {
             back: back.value.trim() || null,
             ...(cue ? { cue: cue.value.trim() || null } : {}),
             ...(acceptAlso ? { acceptAlso: alts.length ? alts : null } : {}),
-            captureId: capId || (x.kind === 'cloze' ? x.captureId : null),
+            captureId: capId || (x.kind === 'cloze' || x.kind === 'listen' ? x.captureId : null),
           });
           done();
           toast('Saved.');

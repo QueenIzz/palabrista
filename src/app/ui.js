@@ -72,6 +72,9 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17h.01"/>',
   sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  external: '<path d="M7 17L17 7M9 7h8v8"/>',
+  arrowUp: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  cloud: '<path d="M6.5 19h11a4.5 4.5 0 00.9-8.9A6 6 0 006.7 8.4 4 4 0 006.5 19z"/>',
 };
 
 export function icon(name, size = 20) {
@@ -90,25 +93,45 @@ export const brand = (href = '#/') => h('a', { class: 'brand', href, 'aria-label
 let APP = null;
 export const bindApp = (app) => (APP = app);
 
+let activePopClose = null;
+/** Close any open popMenu and remove its document listeners. */
+export function closePopMenu() {
+  activePopClose?.();
+  activePopClose = null;
+}
+
 /** A small menu under a button; closes on a pick, a click outside or Escape. */
 export function popMenu(anchor, items, { rich = false, align = 'left' } = {}) {
-  document.querySelector('.pop')?.remove();
+  closePopMenu();
   const r = anchor.getBoundingClientRect();
-  const menu = h('div', { class: `pop${rich ? ' rich' : ''}`, role: 'menu', style: { top: `${r.bottom + 8}px`, left: '0px' } },
+  const menu = h('div', { class: `pop${rich ? ' rich' : ''}`, role: 'menu', style: { top: `${r.bottom + 8}px`, left: '0px', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } },
     items.map((it) => it.heading ? h('div', { class: 'pop-h', role: 'presentation' }, it.heading) : h(it.href ? 'a' : 'button', { class: `pop-i${it.on ? ' on' : ''}`, role: 'menuitem', href: it.href, onclick: () => { close(); it.onclick?.(); } }, it.icon && icon(it.icon, 18), it.label)));
+  let closed = false;
   const away = (e) => !menu.contains(e.target) && e.target !== anchor && close();
   const key = (e) => e.key === 'Escape' && close();
   function close() {
+    if (closed) return;
+    closed = true;
     menu.remove();
     document.removeEventListener('pointerdown', away);
     document.removeEventListener('keydown', key);
+    if (activePopClose === close) activePopClose = null;
   }
-  setTimeout(() => document.addEventListener('pointerdown', away));
+  activePopClose = close;
+  setTimeout(() => !closed && document.addEventListener('pointerdown', away));
   document.addEventListener('keydown', key);
   document.body.append(menu);
   const w = menu.offsetWidth;
+  const mh = menu.offsetHeight;
   const want = align === 'right' ? r.right - w : r.left;
   menu.style.left = `${Math.max(12, Math.min(want, innerWidth - w - 12))}px`;
+  const spaceBelow = innerHeight - r.bottom - 12;
+  const spaceAbove = r.top - 12;
+  if (mh + 8 > spaceBelow && spaceAbove > spaceBelow) {
+    menu.style.top = `${Math.max(12, r.top - mh - 8)}px`;
+  } else {
+    menu.style.top = `${Math.max(12, Math.min(r.bottom + 8, innerHeight - mh - 12))}px`;
+  }
   menu.querySelector('a, button')?.focus();
   return close;
 }
@@ -270,8 +293,10 @@ export function sheet(content, { onClose, label = 'Details' } = {}) {
   }
   document.addEventListener('keydown', onKey);
   document.body.append(wrap);
+  const reuseEntry = openSheets.length === 0 && history.state?.sheet;
   openSheets.push(me);
-  history.pushState({ sheet: n }, '');
+  if (reuseEntry) history.replaceState({ sheet: n }, '');
+  else history.pushState({ sheet: n }, '');
   requestAnimationFrame(() => wrap.classList.add('open'));
   dragToClose(grip, el, close);
   const first = el.querySelector('input, textarea');

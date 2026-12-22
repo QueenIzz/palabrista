@@ -11,8 +11,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function merge3(base, local, remote, preferLocal) {
   if (same(local, remote)) return local;
   // Nothing agreed on yet and one side never set it: keep the side that did.
-  if (base === undefined && local == null) return remote;
-  if (base === undefined && remote == null) return local;
+  // Explicit `null` clears are intentional values and must not be treated as unset (`undefined`).
+  if (base === undefined && local === undefined) return remote;
+  if (base === undefined && remote === undefined) return local;
   if (base !== undefined && same(local, base)) return remote;
   if (base !== undefined && same(remote, base)) return local;
   if (isObj(local) && isObj(remote)) {

@@ -70,11 +70,13 @@ export function languages(app) {
       h('div', { class: 'row wrap' }, PRESETS.map((p) => h('button', { class: 'btn-small solid', onclick: () => addLang(app, p) }, '+ ', p.name)))),
     h('button', { class: 'btn-ghost glass', onclick: () => addLangSheet(app) }, '+ Add a language'));
 
+  const lastLang = localStorage.getItem('palabrista.lastLang');
+  const hasHeader = !!(lastLang && store.get(`lang:${lastLang}`));
   return {
     el: screen({
       kicker: ['hola', s.name ? [' ', h('b', null, s.name.toLowerCase())] : '', due ? [', ', h('b', null, due), ' to review'] : ''],
       title: 'Your languages',
-      right: h('div', { class: 'row' }, syncBadge(app), h('a', { class: 'round glass', href: '#/settings', 'aria-label': 'Settings' }, icon('gear'))),
+      right: h('div', { class: 'row' }, syncBadge(app), !hasHeader && h('a', { class: 'round glass', href: '#/settings', 'aria-label': 'Settings' }, icon('gear'))),
       body,
       foot: due > 0 && ls.length > 1 && roseButton(`Review ${ls.length === 2 ? 'both' : 'all'}, mixed · ${due} →`, { href: '#/review' }),
     }),
@@ -160,7 +162,7 @@ export function nextCanDo(store, l) {
   const order = Object.keys(SKILLS).sort((a, b) => LEVELS.indexOf(levels[a] || 'A0') - LEVELS.indexOf(levels[b] || 'A0'));
   for (const sk of order) {
     const p = skillProgress(sk, levels[sk] || null, (k) => done.has(k));
-    if (!p.next) continue;
+    if (!p.next || p.level === 'C2') continue;
     const i = CAN_DO[p.next][sk].findIndex((_, j) => !done.has(`${p.next}.${sk}.${j}`));
     if (i >= 0) return { text: CAN_DO[p.next][sk][i], sub: `Toward ${p.next} · ${SKILLS[sk].toLowerCase()}` };
   }
@@ -212,7 +214,7 @@ export function today(app, { lang: id }) {
   const newWords = due.filter((c) => c.fsrs.state === 'new').length;
   const cando = nextCanDo(store, l);
   const tickedToday = store.list('goal:').some((g) => g.lang === id && g.done && g.doneAt >= since);
-  const capsule = !l.signed && store.get(`capsule:${id}:${monthKey()}`);
+  const capsule = store.get(`capsule:${id}:${monthKey()}`);
   const monthName = new Date().toLocaleDateString('en', { month: 'long' });
 
   const plan = [
@@ -221,8 +223,8 @@ export function today(app, { lang: id }) {
     !l.signed && { title: 'Write in your diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     using[0] && sourceRow(store, l, using[0], now),
     inbox.length && { title: `Sort ${plural(inbox.length, 'capture')} in your inbox`, meta: 'Add meanings and start practising', done: false, href: `#/l/${id}/inbox` },
-    cando && { title: `Try a can-do: ${cando.text.charAt(0).toLowerCase()}${cando.text.slice(1)}`, meta: tickedToday ? 'Ticked one off today' : cando.sub, done: tickedToday, href: `#/l/${id}/goals` },
-    !l.signed && (!capsule || capsule.at >= since) && { title: `Record your ${monthName} capsule`, meta: capsule ? 'Done · hear how far you have come →' : 'One minute, once a month', done: !!capsule, href: `#/l/${id}/capsule` },
+    cando && { title: cando.sub === 'Your goal' ? cando.text : `Try a can-do: ${cando.text.charAt(0).toLowerCase()}${cando.text.slice(1)}`, meta: tickedToday ? 'Ticked one off today' : cando.sub, done: tickedToday, href: `#/l/${id}/goals` },
+    (!capsule || capsule.at >= since) && { title: `Record your ${monthName} capsule`, meta: capsule ? `Done · ${l.signed ? 'watch' : 'hear'} how far you have come →` : 'One minute, once a month', done: !!capsule, href: `#/l/${id}/capsule` },
   ].filter(Boolean);
   const counted = plan.filter((p) => !p.quiet);
   const doneN = counted.filter((p) => p.done).length;
@@ -289,7 +291,7 @@ export function today(app, { lang: id }) {
   const quickCard = h('section', { class: 'card pad stack s t-quick' },
     h('div', { class: 'row between' }, h('h2', null, 'Quick study'), h('a', { class: 'more-a', href: `#/l/${id}/study` }, 'Build your own →')),
     quick.length
-      ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref(x.f), title: x.label }, h('span', { class: 'qchip-l' }, x.label), ' · ', Math.min(x.n, x.f.hardest ? 20 : x.n))))
+      ? h('div', { class: 'row wrap', style: { gap: '8px' } }, quick.map((x) => h('a', { class: 'qchip', href: practiceHref({ ...x.f, limit: '20' }), title: x.label }, h('span', { class: 'qchip-l' }, x.label), ' · ', x.n > 20 ? `20 of ${x.n}` : x.n)))
       : h('span', { class: 'small muted' }, 'Practice sessions show up here once you save some words.'));
 
   const head = h('div', { class: 'today-head' },

@@ -347,3 +347,37 @@ test('contrast: fill_words, clear, list_words, add_words, and refile_word handle
   assert.equal(db.rows.get('word:es:trozo').value.contrast, 'Same as pedazo in everyday speech.');
   assert.equal(db.rows.get('word:es:trozo').value.notes, 'hers');
 });
+
+test('connector: stageOverride 4 is Use (not known), stageOverride 5 is known, pausing known clears known, refile moves mistakes/lemmafix and dedupes conj', async () => {
+  const db = fakeDb({
+    ...seed(),
+    'word:es:usado': { lang: 'es', lemma: 'usado', stageOverride: 4, createdAt: 10 },
+    'word:es:sabido': { lang: 'es', lemma: 'sabido', stageOverride: 5, createdAt: 11 },
+    'card:u1': { id: 'u1', lang: 'es', kind: 'recognize', wordKey: 'word:es:usado', fsrs: { state: 'review', reps: 4, lapses: 3, stability: 2, due: Date.now() - 1000, last: Date.now() - 86_400_000 } },
+    'card:s1': { id: 's1', lang: 'es', kind: 'recognize', wordKey: 'word:es:sabido', fsrs: { state: 'review', reps: 4, lapses: 3, stability: 2, due: Date.now() - 1000, last: Date.now() - 86_400_000 } },
+    'card:cj1': { id: 'cj1', lang: 'es', kind: 'conj', tense: 'pres', wordKey: 'word:es:tienes', fsrs: { reps: 5, state: 'review' } },
+    'card:cj2': { id: 'cj2', lang: 'es', kind: 'conj', tense: 'pres', wordKey: 'word:es:tener', fsrs: { reps: 1, state: 'learning' } },
+    'mistake:m9': { id: 'm9', lang: 'es', lemma: 'tienes', wrong: 'tienes razón', right: 'tengo razón', createdAt: 3 },
+    'lemmafix:es:tenes': { lang: 'es', form: 'tenes', lemma: 'tienes' },
+  });
+
+  // stageOverride 4 is NOT known; stageOverride 5 IS known
+  const known = await callTool(db, 'list_words', { lang: 'es', status: 'known' });
+  assert.deepEqual(known.words.map((w) => w.lemma), ['sabido']);
+  const weak = await callTool(db, 'get_weak_words', { lang: 'es' });
+  assert.ok(weak.words.some((w) => w.lemma === 'usado'));
+  assert.ok(!weak.words.some((w) => w.lemma === 'sabido'));
+
+  // set_status('paused') on a known word clears known status so it becomes paused
+  const p = await callTool(db, 'set_status', { lang: 'es', status: 'paused', lemmas: ['sabido'] });
+  assert.deepEqual([p.words[0].before, p.words[0].after], ['known', 'paused']);
+  assert.equal(db.rows.get('word:es:sabido').value.stageOverride, null);
+
+  // refile_word updates mistakes, lemmafixes, and dedupes conj cards by tense
+  const ref = await callTool(db, 'refile_word', { lang: 'es', from: 'tienes', to: 'tener' });
+  assert.equal(ref.mistakes_moved, 1);
+  assert.equal(db.rows.get('mistake:m9').value.lemma, 'tener');
+  assert.equal(db.rows.get('lemmafix:es:tenes').value.lemma, 'tener');
+  assert.equal(db.rows.get('card:cj1').value.wordKey, 'word:es:tener');
+  assert.ok(db.rows.get('card:cj2').deleted);
+});

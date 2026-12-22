@@ -70,3 +70,117 @@ export function neighbors(text, index) {
   if (i < 0) return { before: '', after: '' };
   return { before: all[i - 1]?.text || '', after: all[i + 1]?.text || '' };
 }
+
+const PRONOUNS = new Set(['me', 'te', 'se', 'nos']);
+const CLITIC_END = /(?:me|te|se|nos)$/;
+const VERB_INF = /(?:ar|er|ir|ír)$/;
+const PRON_INF = /(?:ar|er|ir|ír)se$/;
+const SENT_BREAK = /[.!?\n]/;
+
+function phraseWordMatches(pw, toks, ti, lem) {
+  if (ti >= toks.length) return 0;
+  const f = fold(toks[ti].text);
+  if (pw.length >= 5 && PRON_INF.test(pw)) {
+    const base = pw.slice(0, -2);
+    if (f === pw) return 1;
+    if (CLITIC_END.test(f)) {
+      const stripped = f.replace(CLITIC_END, '');
+      if (stripped.length >= 2 && lem(stripped) === base) return 1;
+    }
+    if (PRONOUNS.has(f) && ti + 1 < toks.length && lem(toks[ti + 1].text) === base) return 2;
+    return 0;
+  }
+  if (f === pw) return 1;
+  if (pw !== 'por' && pw.length >= 2 && VERB_INF.test(pw) && lem(toks[ti].text) === pw) return 1;
+  return 0;
+}
+
+/**
+ * Find saved multi-word phrases inside `text`, including conjugated & pronominal verb forms
+ * (e.g. "echar de menos" → "echo de menos", "darse cuenta" → "me di cuenta").
+ * Returns non-overlapping longest-first matches: [{ phrase, start, end, startIdx, endIdx }].
+ */
+export function findPhrases(text, phrases, lem = fold) {
+  const list = [...(phrases || [])].filter((p) => p && /\s/.test(p));
+  if (!list.length || !text) return [];
+  const toks = tokenize(text);
+  if (toks.length < 2) return [];
+  const parsed = list.map((phrase) => ({ phrase, words: tokenize(phrase).map((t) => fold(t.text)) })).filter((x) => x.words.length >= 2);
+  const hits = [];
+  for (const { phrase, words } of parsed) {
+    for (let i = 0; i < toks.length; i++) {
+      let ti = i;
+      let ok = true;
+      for (let wi = 0; wi < words.length; wi++) {
+        const step = phraseWordMatches(words[wi], toks, ti, lem);
+        if (!step) { ok = false; break; }
+        if (wi > 0 && SENT_BREAK.test(text.slice(toks[ti - 1].end, toks[ti].start))) { ok = false; break; }
+        if (step === 2 && SENT_BREAK.test(text.slice(toks[ti].end, toks[ti + 1].start))) { ok = false; break; }
+        ti += step;
+      }
+      if (ok && ti > i) {
+        hits.push({ phrase, start: toks[i].start, end: toks[ti - 1].end, startIdx: i, endIdx: ti - 1 });
+      }
+    }
+  }
+  hits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const out = [];
+  let lastEnd = -1;
+  for (const h of hits) {
+    if (h.startIdx > lastEnd) {
+      out.push(h);
+      lastEnd = h.endIdx;
+    }
+  }
+  return out;
+}
+
+/**
+ * If a word's gloss mentions a Spanish idiom ("de repente: suddenly", "agreement; de acuerdo: OK")
+ * that actually appears around `[start, end]` in `sentence`, return `{ phrase, meaning, start, end }`.
+ */
+export function suggestIdiom(sentence, start, end, gloss, lem = fold) {
+  if (!sentence || !gloss) return null;
+  const parts = String(gloss).split(';');
+  for (const part of parts) {
+    const colon = part.indexOf(':');
+    if (colon <= 0) continue;
+    const cand = part.slice(0, colon).replace(/^[¿¡\s]+|[?!\s]+$/g, '').trim();
+    const meaning = part.slice(colon + 1).trim();
+    if (!meaning || !/\s/.test(cand)) continue;
+    const matches = findPhrases(sentence, [fold(cand)], lem);
+    const hit = matches.find((m) => m.start <= start && m.end >= end && (m.start < start || m.end > end));
+    if (hit) return { phrase: fold(cand), meaning, start: hit.start, end: hit.end };
+  }
+  return null;
+}
+
+/**
+ * Remove target-language leaks from a Recall ("Say it in Español") prompt, e.g.
+ * "to make fun of (burlarse de)" → "to make fun of", "de repente: suddenly" → "suddenly".
+ * Bare English cognates ("idea", "hospital") are untouched.
+ */
+export function sanitizeProducePrompt(prompt, answer) {
+  const text = String(prompt || '').trim();
+  const ans = loose(answer || '');
+  if (!text || !ans) return text;
+  const targets = new Set([ans]);
+  if (ans.length >= 5 && /(?:ar|er|ir)se$/.test(ans)) targets.add(ans.slice(0, -2));
+  const mentionsTarget = (chunk) => {
+    const words = loose(chunk).split(' ').filter(Boolean);
+    return words.some((w) => targets.has(w) || (w.length >= 5 && /(?:ar|er|ir)se$/.test(w) && targets.has(w.slice(0, -2))));
+  };
+  // 1. Strip parentheticals containing the target word: "to make fun of (burlarse de)" → "to make fun of"
+  let out = text.replace(/\s*\(([^)]+)\)/g, (full, inner) => (mentionsTarget(inner) ? '' : full));
+  // 2. Strip "<spanish phrase>: " prefixes in semicolon clauses when the prefix mentions the target
+  out = out.split(';').map((part) => {
+    const trimmed = part.trim();
+    const colon = trimmed.indexOf(':');
+    if (colon > 0 && mentionsTarget(trimmed.slice(0, colon))) {
+      return trimmed.slice(colon + 1).trim();
+    }
+    return trimmed;
+  }).filter(Boolean).join('; ');
+  out = out.replace(/\s{2,}/g, ' ').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
+  return out || text;
+}

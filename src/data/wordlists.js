@@ -8,7 +8,7 @@ const loading = new Map();
 /** Which bundled folder a language uses, or null. */
 export function folderFor(l) {
   if (!l) return null;
-  if (l.code === 'es') return 'es';
+  if (/^es\b/i.test(l.code || '')) return 'es';
   if (l.signed && (l.code === 'ase' || l.id === 'asl' || /^asl$/i.test(l.name))) return 'asl';
   return null;
 }
@@ -21,8 +21,12 @@ export function loadLists(l, fetcher = globalThis.fetch) {
     const base = new URL(`../../data/${folder}/`, import.meta.url);
     const get = (name) => fetcher(new URL(name, base)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     loading.set(folder, Promise.all([get('frequency.json'), folder === 'es' ? get('forms.json') : null]).then(([frequency, forms]) => {
-      lists.set(folder, { frequency, forms });
-      return !!(frequency || forms);
+      loading.delete(folder);
+      if (frequency || forms) {
+        lists.set(folder, { frequency, forms });
+        return true;
+      }
+      return false;
     }));
   }
   return loading.get(folder);

@@ -15,7 +15,7 @@
 //   "INF"        an infinitive (clitics allowed: hacerlo); "GER" a gerund (esperando)
 //   "SUBJ"       a subjunctive form: present (tengas) or past (tuviera, tuviese)
 
-import { tokenize, loose } from './text.js';
+import { tokenize, loose, fold } from './text.js';
 import { conjugate, isVerb } from './conjugate.js';
 
 export const PATTERN_KINDS = ['pattern-recognize', 'pattern-produce'];
@@ -24,20 +24,25 @@ export const PATTERN_Q = PATTERN_KINDS.join(',');
 export const patternKey = (lang, id) => `pattern:${lang}:${id}`;
 
 const CLITIC = /(?:me|te|se|lo|la|le|nos|los|las|les)+$/;
-const stripClitics = (w) => { const s = w.replace(CLITIC, ''); return s.length >= 3 ? s : w; };
 const SHORT = new Set(['ir', 'ser', 'ver', 'dar', 'oír', 'oir', 'reír', 'reir']);
+const stripClitics = (w) => { const s = w.replace(CLITIC, ''); return (s.length >= 3 || SHORT.has(s)) ? s : w; };
 const verbish = (w) => isVerb(w) || SHORT.has(w);
 const isInf = (w) => verbish(w) || verbish(stripClitics(w));
 const isGer = (w) => /(ando|iendo|yendo)$/.test(stripClitics(w));
 
-/** The subjunctive forms of a verb (present and both past forms), loose spelling. Cached. */
+/** The subjunctive forms of a verb (present + past, or past only), loose spelling. Cached. */
 const subjCache = new Map();
-function subjForms(verb, isForm) {
-  if (subjCache.has(verb)) return subjCache.get(verb);
+const pastSubjCache = new Map();
+/** Drop cached subjunctive tables (e.g. once forms.json arrives). */
+export function clearSubjCache() { subjCache.clear(); pastSubjCache.clear(); }
+
+function subjForms(verb, isForm, pastOnly = false) {
+  const cache = pastOnly ? pastSubjCache : subjCache;
+  if (cache.has(verb)) return cache.get(verb);
   const t = conjugate(verb, isForm);
   const out = new Set();
   if (t) {
-    for (const f of t.subj || []) out.add(loose(f));
+    if (!pastOnly) for (const f of t.subj || []) out.add(loose(f));
     // Past subjunctive: from the preterite ellos form (tuvieron → tuviera, tuviese).
     const ellos = t.pret?.[4];
     if (ellos && /ron$/.test(ellos)) {
@@ -45,7 +50,7 @@ function subjForms(verb, isForm) {
       for (const e of ['ra', 'ras', 'ramos', 'ran', 'se', 'ses', 'semos', 'sen']) out.add(loose(base + e));
     }
   }
-  subjCache.set(verb, out);
+  cache.set(verb, out);
   return out;
 }
 
@@ -55,13 +60,53 @@ function fits(step, word, lem, isForm) {
   if (step === '*') return true;
   if (step === 'INF') return isInf(w);
   if (step === 'GER') return isGer(w);
-  if (step === 'SUBJ') {
+  if (step === 'SUBJ' || step === 'PSUBJ') {
+    const pastOnly = step === 'PSUBJ';
     const base = lem(word);
     // fuera, fuese: ser and ir share them (and "fuera" is also "outside", so the lemmatizer may say so).
     const verbs = base === 'ser' || base === 'ir' || /^fue[rs]/.test(w) ? ['ser', 'ir'] : [base];
-    return verbs.some((v) => verbish(v) && subjForms(v, (f) => isForm(f, v)).has(w));
+    // "des" (tú pres. subj. of dar) may not be in forms.json; "dé" must have its accent so "de" never matches.
+    if (!pastOnly && (w === 'des' || fold(word) === 'dé') && !verbs.includes('dar')) verbs.push('dar');
+    return verbs.some((v) => verbish(v) && subjForms(v, (f) => isForm(f, v), pastOnly).has(w));
   }
-  return step.split('|').some((alt) => (alt.startsWith('@') ? loose(lem(word)) === loose(alt.slice(1)) : loose(alt) === w));
+  return step.split('|').some((alt) => {
+    if (alt.startsWith('@')) return loose(lem(word)) === loose(alt.slice(1));
+    if (alt === 'si' && fold(word) === 'sí') return false;
+    return loose(alt) === w;
+  });
+}
+
+const SENT_BREAK = /[.!?\n]/;
+
+/** Find every non-overlapping match of a pattern in text, never crossing sentence boundaries. */
+export function findAllPatterns(match, text, lem = (w) => w, isForm = () => false) {
+  if (!Array.isArray(match) || !match.length || match[0] === '~' || match[0] === '+') return [];
+  const src = text || '';
+  const toks = tokenize(src);
+  const hasBreak = (fromIdx, toIdx) => fromIdx >= 0 && SENT_BREAK.test(src.slice(toks[fromIdx].end, toks[toIdx].start));
+  const go = (si, ti, prevTi) => {
+    if (si === match.length) return ti;
+    const step = match[si];
+    if (step === '~' || step === '+') {
+      for (let skip = step === '+' ? 1 : 0; skip <= 3 && ti + skip <= toks.length; skip++) {
+        if (skip > 0 && hasBreak(prevTi, ti + skip - 1)) break;
+        const r = go(si + 1, ti + skip, skip > 0 ? ti + skip - 1 : prevTi);
+        if (r != null) return r;
+      }
+      return null;
+    }
+    if (ti >= toks.length || hasBreak(prevTi, ti) || !fits(step, toks[ti].text, lem, isForm)) return null;
+    return go(si + 1, ti + 1, ti);
+  };
+  const hits = [];
+  for (let i = 0; i < toks.length; i++) {
+    const end = go(0, i, -1);
+    if (end != null && end > i) {
+      hits.push({ start: toks[i].start, end: toks[end - 1].end });
+      i = end - 1;
+    }
+  }
+  return hits;
 }
 
 /**
@@ -69,35 +114,18 @@ function fits(step, word, lem, isForm) {
  * `lem`: word → base word; `isForm(form, lemma)`: optional, confirms verb forms.
  */
 export function findPattern(match, text, lem = (w) => w, isForm = () => false) {
-  if (!Array.isArray(match) || !match.length) return null;
-  const toks = tokenize(text || '');
-  const go = (si, ti) => {
-    if (si === match.length) return ti;
-    const step = match[si];
-    if (step === '~' || step === '+') {
-      for (let skip = step === '+' ? 1 : 0; skip <= 3 && ti + skip <= toks.length; skip++) {
-        const r = go(si + 1, ti + skip);
-        if (r != null) return r;
-      }
-      return null;
-    }
-    if (ti >= toks.length || !fits(step, toks[ti].text, lem, isForm)) return null;
-    return go(si + 1, ti + 1);
-  };
-  for (let i = 0; i < toks.length; i++) {
-    if (match[0] === '~' || match[0] === '+') break;
-    const end = go(0, i);
-    if (end != null && end > i) return { start: toks[i].start, end: toks[end - 1].end };
-  }
-  return null;
+  return findAllPatterns(match, text, lem, isForm)[0] || null;
 }
 
 /** Whether a diario entry shows the pattern used: found in what she wrote, not copied from its prompt. */
 export function usedIn(pattern, entry, lem, isForm) {
-  const hit = findPattern(pattern.match, entry?.text || '', lem, isForm);
-  if (!hit) return false;
-  const said = loose(entry.text.slice(hit.start, hit.end));
-  return !(entry.prompt && loose(entry.prompt).includes(said));
+  const hits = findAllPatterns(pattern.match, entry?.text || '', lem, isForm);
+  if (!hits.length) return false;
+  const prompt = entry?.prompt ? loose(entry.prompt) : '';
+  return hits.some((hit) => {
+    const said = loose(entry.text.slice(hit.start, hit.end));
+    return !(prompt && prompt.includes(said));
+  });
 }
 
 /** Which example a pattern card shows this time: a different one each review (the two cards offset). */
@@ -167,9 +195,9 @@ export const STARTERS = {
       examples: [ex('Salió sin que nadie lo viera.', 'He left without anyone seeing him.'), ex('Lo hice sin que me lo pidieras.', 'I did it without you asking me.'), ex('Entra sin que te oigan.', 'Go in without them hearing you.')] },
     { starter: 'por-mucho-que', name: 'por mucho que + subjunctive', meaning: 'however much / no matter how much', hint: 'por mucho (or más) que + subjunctive.', match: ['por', 'mucho|mucha|muchos|muchas|más', 'que', '~', 'SUBJ'],
       examples: [ex('Por mucho que lo intente, no me sale.', 'However hard I try, I can’t do it.'), ex('Por mucho que llueva, saldremos.', 'No matter how much it rains, we’ll go out.'), ex('Por más que insistas, no voy a ir.', 'No matter how much you insist, I’m not going.')] },
-    { starter: 'si-pasado', name: 'si + past subjunctive, conditional', meaning: 'if I were / had…, I would…', hint: 'si tuviera…, viajaría…', match: ['si', '~', 'SUBJ'],
+    { starter: 'si-pasado', name: 'si + past subjunctive, conditional', meaning: 'if I were / had…, I would…', hint: 'si tuviera…, viajaría…', match: ['si', '~', 'PSUBJ'],
       examples: [ex('Si tuviera tiempo, viajaría más.', 'If I had time, I’d travel more.'), ex('Si fuera tú, no lo haría.', 'If I were you, I wouldn’t do it.'), ex('Si pudiera, me mudaría a la playa.', 'If I could, I’d move to the beach.')] },
-    { starter: 'como-si', name: 'como si + past subjunctive', meaning: 'as if', hint: 'como si always takes the past subjunctive.', match: ['como', 'si', '~', 'SUBJ'],
+    { starter: 'como-si', name: 'como si + past subjunctive', meaning: 'as if', hint: 'como si always takes the past subjunctive.', match: ['como', 'si', '~', 'PSUBJ'],
       examples: [ex('Habla como si fuera el jefe.', 'He talks as if he were the boss.'), ex('Me miró como si no me conociera.', 'She looked at me as if she didn’t know me.'), ex('Actúa como si nada hubiera pasado.', 'He acts as if nothing had happened.')] },
   ],
 };
@@ -182,27 +210,54 @@ const SLOT = {
   something: '+', someone: '+', time: '+', algo: '+', alguien: '+', tiempo: '+', x: '+',
 };
 const GLUE = new Set(['+', 'and', 'or', 'then', '/']);
+const NOISE = new Set(['conditional', 'condicional', 'indicative', 'indicativo']);
 
 /**
  * The match steps from a pattern written the way she'd write it: "tan … como" → tan, a gap, como;
  * "acabar de + infinitive" → any form of acabar, de, an infinitive; "lo + adjective + que".
- * … (or ...) is a gap of a few words; grammar words are slots; a Spanish verb matches any of its
- * forms. Words in brackets are left out. Returns null when nothing usable is left.
+ * … (or ...) is a gap of a few words; grammar words (or [algo] slots) become slots; a Spanish verb
+ * matches any of its forms. Parenthetical notes are left out. Returns null when nothing usable is left.
  */
 export function matchFromName(name) {
-  const raw = String(name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\.\.\.|…/g, ' … ').replace(/[,;:!?¡¿.]/g, ' ').split(/\s+/).filter(Boolean);
+  const cleaned = String(name || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]/g, (_, inner) => {
+      const ws = inner.trim().toLocaleLowerCase('es').split(/\s+/).filter(Boolean);
+      return ws.length && ws.every((x) => SLOT[x] || x === 'past' || x === 'imperfect') ? ` ${ws.join(' ')} ` : ' ';
+    })
+    .replace(/\.\.\.|…/g, ' … ')
+    .replace(/[,;:!?¡¿.]/g, ' ');
+  const raw = cleaned.split(/\s+/).filter(Boolean);
   const steps = [];
-  for (const w0 of raw) {
-    const w = w0.toLocaleLowerCase('es');
-    if (GLUE.has(w)) continue;
-    const step = w === '…' ? '+' : SLOT[w] ?? (/[|@]/.test(w) ? w : isVerb(w) ? `@${w}` : w);
+  for (let idx = 0; idx < raw.length; idx++) {
+    const w = raw[idx].toLocaleLowerCase('es');
+    if (GLUE.has(w) || NOISE.has(w)) continue;
+    let step;
+    const next = raw[idx + 1]?.toLocaleLowerCase('es');
+    if ((w === 'past' || w === 'imperfect') && SLOT[next] === 'SUBJ') {
+      step = 'PSUBJ';
+      idx++;
+    } else if (w === '…') {
+      step = '+';
+    } else if (SLOT[w]) {
+      step = SLOT[w];
+    } else if (/[|@]/.test(w)) {
+      step = w;
+    } else if (verbish(w) && w.endsWith('se')) {
+      steps.push('me|te|se|nos');
+      step = `@${w.slice(0, -2)}`;
+    } else if (verbish(w)) {
+      step = `@${w}`;
+    } else {
+      step = w;
+    }
     if ((step === '+' || step === '~') && (!steps.length || ['+', '~'].includes(steps.at(-1)))) continue;
     // A subjunctive often comes a word or two later (ojalá que llueva, para que me lo digas).
-    if (step === 'SUBJ' && steps.length && !['+', '~'].includes(steps.at(-1))) steps.push('~');
+    if ((step === 'SUBJ' || step === 'PSUBJ') && steps.length && !['+', '~'].includes(steps.at(-1))) steps.push('~');
     steps.push(step);
   }
   while (['+', '~'].includes(steps.at(-1))) steps.pop();
-  return steps.length && steps.some((x) => !['*', '+', '~', 'INF', 'SUBJ', 'GER'].includes(x)) ? steps : null;
+  return steps.length && steps.some((x) => !['*', '+', '~', 'INF', 'SUBJ', 'PSUBJ', 'GER'].includes(x)) ? steps : null;
 }
 
 /** The starters for a language (by its code), or []. */

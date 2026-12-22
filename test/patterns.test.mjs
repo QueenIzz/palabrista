@@ -142,3 +142,32 @@ test('her own pattern: the way she writes it becomes the rule that finds it', as
     assert.ok(findPattern(matchFromName(name), text, lem, isForm), `${name}: ${text}`);
   }
 });
+
+test('pattern edge cases: [algo] slot, PSUBJ, si vs sí, sentence boundary, clitics, des, and repeated match in diario', async () => {
+  const { matchFromName, clearSubjCache } = await import('../src/model/patterns.js');
+  assert.deepEqual(matchFromName('poner [algo] en marcha'), ['@poner', '+', 'en', 'marcha']);
+  assert.deepEqual(matchFromName('como si + past subjunctive'), ['como', 'si', '~', 'PSUBJ']);
+  assert.deepEqual(matchFromName('ponerse + adjective'), ['me|te|se|nos', '@poner', '*']);
+  assert.deepEqual(matchFromName('si + past subjunctive, conditional'), ['si', '~', 'PSUBJ']);
+
+  const siPasado = STARTERS.es.find((s) => s.starter === 'si-pasado');
+  const comoSi = STARTERS.es.find((s) => s.starter === 'como-si');
+  // Present subjunctive must NOT match PSUBJ
+  assert.equal(findPattern(siPasado.match, 'Si tengas tiempo, ven.', lem, isForm), null);
+  assert.equal(findPattern(comoSi.match, 'Habla como si sea verdad.', lem, isForm), null);
+  // Sentence boundary and sí (accented) must NOT match si-pasado
+  assert.equal(findPattern(siPasado.match, 'Me dijo que sí. Que tuvieras suerte.', lem, isForm), null);
+  assert.equal(findPattern(siPasado.match, 'Dijo que sí tuviera cuidado.', lem, isForm), null);
+  // Short reflexive infinitive irme matches INF
+  const acabar = STARTERS.es.find((s) => s.starter === 'acabar-de');
+  assert.ok(findPattern(acabar.match, 'Acabo de irme a casa.', lem, isForm));
+  // des (dar) matches SUBJ even though forms.json maps des -> de
+  const ojala = STARTERS.es.find((s) => s.starter === 'ojala');
+  assert.ok(findPattern(ojala.match, 'Ojalá me des una oportunidad.', lem, isForm));
+  // clearSubjCache resets cached forms cleanly
+  clearSubjCache();
+  assert.ok(findPattern(ojala.match, 'Ojalá duermas bien.', lem, isForm));
+  // usedIn still counts when the prompt echoed the pattern once and the entry used it a second time differently
+  const lo = STARTERS.es.find((s) => s.starter === 'lo-adj-que');
+  assert.equal(usedIn(lo, { prompt: 'Cuenta lo fácil que fue.', text: 'Lo fácil que fue me gustó, y no sabes lo feliz que estuve.' }, lem, isForm), true);
+});

@@ -49,10 +49,10 @@ export function activeTimer(active = recentlyActive, save = null) {
  */
 const SRC_KEY = 'palabrista.sourceTimer';
 export function sourceTimer() { try { return JSON.parse(localStorage.getItem(SRC_KEY)) || null; } catch { return null; } }
-export function startSourceTimer(t) { localStorage.setItem(SRC_KEY, JSON.stringify({ ...t, startedAt: Date.now() })); }
+export function startSourceTimer(t) { try { localStorage.setItem(SRC_KEY, JSON.stringify({ ...t, startedAt: Date.now() })); } catch {} }
 /** Stops it and returns { ...timer, seconds } (seconds capped at 6 hours, in case it was forgotten). */
 export function stopSourceTimer() {
   const t = sourceTimer();
-  localStorage.removeItem(SRC_KEY);
+  try { localStorage.removeItem(SRC_KEY); } catch {}
   return t && { ...t, seconds: Math.min(6 * 3600, Math.max(0, (Date.now() - t.startedAt) / 1000)) };
 }
