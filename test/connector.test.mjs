@@ -303,3 +303,47 @@ test('get_weak_words lists the patterns she keeps missing', async () => {
   assert.equal(r.patterns[0].name, 'ojalá + subjunctive');
   assert.equal(r.patterns[0].cards[0].lapses, 3);
 });
+
+test('contrast: fill_words, clear, list_words, add_words, and refile_word handle contrast cleanly', async () => {
+  const db = fakeDb({
+    ...seed(),
+    'word:es:trozo': { lang: 'es', lemma: 'trozo', meaning: 'piece', notes: 'hers', createdAt: 6 },
+    'word:es:pedazo': { lang: 'es', lemma: 'pedazo', meaning: 'piece', createdAt: 7 },
+    'word:es:trozos': { lang: 'es', lemma: 'trozos', meaning: 'pieces', contrast: 'Same as pedazo in everyday speech.', createdAt: 2 },
+  });
+
+  // 1. fill_words sets contrast and list_words returns it (omitted when absent)
+  const fill = await callTool(db, 'fill_words', {
+    lang: 'es',
+    words: [{ lemma: 'pedazo', contrast: 'Interchangeable with trozo in everyday speech.' }],
+  });
+  assert.deepEqual(fill.filled[0].changes, [{ field: 'contrast', before: null, after: 'Interchangeable with trozo in everyday speech.' }]);
+  const listed = await callTool(db, 'list_words', { lang: 'es', lemmas: ['pedazo', 'trozo'] });
+  const pedazo = listed.words.find((w) => w.lemma === 'pedazo');
+  const trozo = listed.words.find((w) => w.lemma === 'trozo');
+  assert.equal(pedazo.contrast, 'Interchangeable with trozo in everyday speech.');
+  assert.equal('contrast' in trozo, false);
+
+  // 2. clear: ['contrast'] supports dry_run and clears only contrast, preserving her fields
+  const dry = await callTool(db, 'fill_words', { lang: 'es', dry_run: true, words: [{ lemma: 'pedazo', clear: ['contrast'] }] });
+  assert.deepEqual(dry.filled[0].changes, [{ field: 'contrast', before: 'Interchangeable with trozo in everyday speech.', after: null }]);
+  assert.equal(db.rows.get('word:es:pedazo').value.contrast, 'Interchangeable with trozo in everyday speech.');
+  await callTool(db, 'fill_words', { lang: 'es', words: [{ lemma: 'pedazo', clear: ['contrast'] }] });
+  assert.equal(db.rows.get('word:es:pedazo').value.contrast, '');
+  assert.equal(db.rows.get('word:es:pedazo').value.meaning, 'piece');
+
+  // 3. add_words accepts contrast and marks filledAt
+  const added = await callTool(db, 'add_words', {
+    lang: 'es',
+    words: [{ lemma: 'pedir', meaning: 'to ask for', contrast: 'pedir = ask for; preguntar = ask a question.' }],
+  });
+  assert.equal(added.added[0].lemma, 'pedir');
+  const pedir = db.rows.get('word:es:pedir').value;
+  assert.equal(pedir.contrast, 'pedir = ask for; preguntar = ask a question.');
+  assert.ok(pedir.filledAt);
+
+  // 4. refile_word carries contrast over when the target word lacks one
+  await callTool(db, 'refile_word', { lang: 'es', from: 'trozos', to: 'trozo' });
+  assert.equal(db.rows.get('word:es:trozo').value.contrast, 'Same as pedazo in everyday speech.');
+  assert.equal(db.rows.get('word:es:trozo').value.notes, 'hers');
+});

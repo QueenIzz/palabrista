@@ -18,6 +18,7 @@
 // only filled when empty):
 //   examples: [{ text, en, form }]   `form` is the word as it is written in `text` (highlighted)
 //   grammar:  short notes (gender, irregular forms, set phrases)
+//   contrast: optional one-line note vs a near-synonym or confusable in her bank
 //   image:    { url, thumb, credit, page }  nouns only; shown instead of English on Recall cards
 //   region:   'spain' | 'latam' | 'any' (also on each example)
 //   filledAt: when Claude last filled it
@@ -69,7 +70,7 @@ Filling words (fill_words), the main job:
 - image: only for concrete, picturable nouns (perro, cuchara, playa), never for verbs, adjectives or abstract nouns. Use find_images, pick a clear photo of the thing itself, and pass its url, thumb, credit and page. If nothing clear comes up, leave it out.
 - region: "spain" or "latam" when a word or an example is said mostly in one place (grifo / llave, tarta / pay); leave it out when it is said everywhere. She lives in Texas and visits Madrid, so mention the other region's word in grammar when there is one.
 - Fill meaning or pos only when they are empty (her own are never replaced).
-- To undo your own work, pass clear: ["examples", "grammar", "image", "region"] (any of them). Her meaning, notes and kind of word are hers and can't be cleared.
+- To undo your own work, pass clear: ["examples", "grammar", "contrast", "image", "region"] (any of them). Her meaning, notes and kind of word are hers and can't be cleared.
 - Sign languages (ASL): skip examples and images; grammar notes only if truly useful.
 
 Adding words and cards, when she asks to learn something new or "put it in the app":
@@ -748,7 +749,7 @@ async function addWords(db, args) {
     const saved = await update(db, `word:${lang}:${lemma}`, (w) => {
       if (w) { existed = w; return undefined; }
       const next = applyFill({ lang, lemma, pos: '', meaning: '', notes: '', createdAt: now, addedVia: 'connector' }, item, fill);
-      return next.examples?.length || next.grammar || next.image ? { ...next, filledAt: now } : next;
+      return next.examples?.length || next.grammar || next.contrast || next.image ? { ...next, filledAt: now } : next;
     }, dry);
     if (existed) { skipped.push({ lemma, why: 'already there: fill_words adds to it, add_cards gives it cards, set_status changes its status' }); continue; }
     const { made } = await makeCards(db, lang, lemma, specs, have, now, dry);
