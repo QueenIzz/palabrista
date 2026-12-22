@@ -20,7 +20,7 @@ export function createStore({ backend, now = () => Date.now(), deviceId } = {}) 
     for (const k of keys) pending.add(k);
     if (!backend) return;
     clearTimeout(timer);
-    timer = setTimeout(flush, 150);
+    timer = setTimeout(() => flush().catch((e) => console.warn('store flush', e)), 150);
   }
 
   async function flush() {
@@ -28,8 +28,13 @@ export function createStore({ backend, now = () => Date.now(), deviceId } = {}) 
     if (!backend) return pending.clear();
     const keys = [...pending];
     pending.clear();
-    if (!keys.length) return backend.saveMeta(meta);
-    await backend.save(keys.map((key) => [key, recs.get(key) || null]), meta);
+    try {
+      if (!keys.length) return await backend.saveMeta(meta);
+      await backend.save(keys.map((key) => [key, recs.get(key) || null]), meta);
+    } catch (e) {
+      for (const k of keys) pending.add(k);
+      throw e;
+    }
   }
 
   let rev = 0; // bumps on every change, so views can cache what they compute from the records

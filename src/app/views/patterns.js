@@ -5,7 +5,7 @@ import { h, fill, smallButton, roseButton, toast, plural, STAGE, sheet, field, i
 import * as q from '../../data/queries.js';
 import { startersFor, matchFromName, PATTERN_Q } from '../../model/patterns.js';
 
-export function patternsSection(app, l) {
+export function patternsSection(app, l, { startersOnly = false } = {}) {
   const { store } = app;
   const box = h('section', { class: 'card pad stack', id: 'patterns' });
   let more = false;
@@ -13,19 +13,32 @@ export function patternsSection(app, l) {
     const mine = q.patterns(store, l.id);
     const have = new Set(mine.map((p) => p.starter).filter(Boolean));
     const left = startersFor(l).filter((s) => !have.has(s.starter));
+    if (startersOnly && !left.length) {
+      box.hidden = true;
+      return fill(box);
+    }
+    box.hidden = false;
     const stageTag = (p) => { const s = STAGE[p.stage] || STAGE[1]; return h('span', { class: 'tag', style: { background: s.bg, border: `1px solid ${s.bd}`, padding: '3px 9px', fontSize: '12px' } }, s.name); };
-    const row = (p) => h('div', { class: 'row between', style: { gap: '10px', padding: '8px 0', borderTop: '1px solid var(--line, #EEF0EE)' } },
+    const row = (p, saved) => h('div', { class: 'row between', style: { gap: '10px', padding: '8px 0', borderTop: '1px solid var(--line, #EEF0EE)' } },
       h('div', { class: 'stack', style: { gap: '2px', minWidth: 0 } }, h('b', null, p.name), p.meaning && h('span', { class: 'small muted' }, p.meaning)),
-      p.cards?.length ? stageTag(p) : smallButton('+ Add', { class: 'btn-small', onclick: () => { q.addPattern(store, l.id, p); toast(`Added ${p.name}: two cards, in your next reviews.`); draw(); } }));
+      saved ? stageTag(p) : smallButton('+ Add', { class: 'btn-small', onclick: () => { q.addPattern(store, l.id, p); toast(`Added ${p.name}: two cards, in your next reviews.`); draw(); } }));
     const shown = more ? left : left.slice(0, 4);
+    if (startersOnly) {
+      return fill(box,
+        h('div', { class: 'row between' }, h('h2', null, 'Common patterns to add'), h('span', { class: 'tiny muted' }, `${left.length} left`)),
+        h('div', null, shown.map((p) => row(p, false))),
+        h('div', { class: 'row wrap', style: { gap: '10px' } },
+          left.length > shown.length && h('button', { class: 'btn-link small', onclick: () => { more = true; draw(); } }, `Show all ${left.length}`),
+          left.length > 1 && smallButton(`Add all ${plural(left.length, 'pattern')}`, { class: 'btn-small plain', onclick: () => { for (const s of left) q.addPattern(store, l.id, s); toast(`${plural(left.length, 'pattern')} added. New cards start at your daily pace.`); draw(); } })));
+    }
     fill(box,
       h('div', { class: 'row between' }, h('h2', null, mine.length ? `Patterns · ${mine.length}` : 'Patterns'), mine.length > 0 && h('a', { class: 'small', style: { fontWeight: 700 }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: PATTERN_Q })}` }, 'Practice patterns →')),
       smallButton('+ Add your own', { class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: () => patternSheet(app, l, null, { onSaved: draw }) }),
       h('p', { class: 'small muted', style: { margin: 0 } }, 'Structures, not single words. Each gets two cards and climbs Seen → Recognize → Recall → Use; it reaches Use when you write it in your diario.'),
-      mine.length > 0 && h('div', null, mine.map(row)),
+      mine.length > 0 && h('div', null, mine.map((p) => row(p, true))),
       left.length > 0 && h('div', { class: 'stack s' },
         h('b', { class: 'small' }, mine.length ? 'More common patterns' : 'Common patterns to start with'),
-        h('div', null, shown.map(row)),
+        h('div', null, shown.map((p) => row(p, false))),
         left.length > shown.length && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { more = true; draw(); } }, `Show all ${left.length}`),
         left.length > 1 && smallButton(`Add all ${plural(left.length, 'pattern')}`, { class: 'btn-small plain', style: { alignSelf: 'flex-start' }, onclick: () => { for (const s of left) q.addPattern(store, l.id, s); toast(`${plural(left.length, 'pattern')} added. New cards start at your daily pace.`); draw(); } })));
   };

@@ -1,7 +1,7 @@
 // Saving without a transcript: quick capture (TV, class), an ASL sign from a video, and the
 // capture link (#/capture?lang=…&text=…&word=…&url=…) for bookmarklets and other apps.
 
-import { h, screen, roseButton, smallButton, field, input, textarea, toast, toggles, icon } from '../ui.js';
+import { h, fill, screen, roseButton, smallButton, field, input, textarea, toast, toggles, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { quickCapture, captureFromClip } from '../../model/capture.js';
@@ -33,31 +33,60 @@ const timer = (() => {
   return { startedAt: null, base: 0, pausedAt: null };
 })();
 const keepTimer = () => { try { localStorage.setItem(QT_KEY, JSON.stringify(timer)); } catch {} };
-const elapsed = () => timer.base + (timer.startedAt ? (Date.now() - timer.startedAt) / 1000 : 0);
+const resetIfStale = () => {
+  const ref = timer.startedAt || timer.pausedAt || 0;
+  if (ref && Date.now() - ref >= STALE) {
+    timer.startedAt = null;
+    timer.base = 0;
+    timer.pausedAt = null;
+    keepTimer();
+  }
+};
+const elapsed = () => {
+  resetIfStale();
+  return timer.base + (timer.startedAt ? (Date.now() - timer.startedAt) / 1000 : 0);
+};
 
 export function quickView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
+  resetIfStale();
   const src = sourcePicker(store, id, query.source || '', (s) => !s.youtubeId || !store.has(`transcript:${s.id}`));
   const heard = textarea({ placeholder: 'What you heard, roughly: “llegué de madrugada, como siempre”', style: { minHeight: '80px', fontSize: '17px' }, value: query.text || '' });
   const word = input({ placeholder: 'The word to learn from it (optional)', value: query.word || '' });
   const at = input({ placeholder: 'm:ss', inputmode: 'numeric', style: { width: '110px', flex: 'none', fontVariantNumeric: 'tabular-nums' } });
   const clock = h('span', { class: 'big-num', style: { fontVariantNumeric: 'tabular-nums' } }, formatTime(elapsed()));
   const startBtn = smallButton(timer.startedAt ? 'Pause' : elapsed() ? 'Resume' : 'Start the timer', { class: 'btn-small solid' });
+  const resetBtn = smallButton('Reset', { class: 'btn-small plain', hidden: !(timer.startedAt || elapsed()) || null });
+  const syncTimerBtns = () => {
+    const e = elapsed();
+    clock.textContent = formatTime(e);
+    startBtn.textContent = timer.startedAt ? 'Pause' : e ? 'Resume' : 'Start the timer';
+    resetBtn.hidden = !(timer.startedAt || e);
+  };
   const unsure = { unsure: false };
-  let tick = setInterval(() => (clock.textContent = formatTime(elapsed())), 500);
+  const unsureBox = h('div');
+  const drawUnsure = () => fill(unsureBox, toggles([['unsure', 'Not sure of the spelling']], unsure));
+  drawUnsure();
+  let tick = setInterval(syncTimerBtns, 500);
   startBtn.onclick = () => {
     if (timer.startedAt) {
       timer.base = elapsed();
       timer.startedAt = null;
       timer.pausedAt = Date.now();
-      startBtn.textContent = 'Resume';
     } else {
       // A running timer counts from base, so its 6 hours start when it was last (re)started.
       timer.startedAt = Date.now();
-      startBtn.textContent = 'Pause';
     }
     keepTimer();
+    syncTimerBtns();
+  };
+  resetBtn.onclick = () => {
+    timer.startedAt = null;
+    timer.base = 0;
+    timer.pausedAt = null;
+    keepTimer();
+    syncTimerBtns();
   };
 
   const save = () => {
@@ -70,6 +99,7 @@ export function quickView(app, { lang: id }, query) {
     if (c.sourceId) store.update(`source:${c.sourceId}`, (s) => s && { ...s, touchedAt: Date.now() });
     heard.value = word.value = at.value = '';
     unsure.unsure = false;
+    drawUnsure();
     toast(['In your inbox', t != null ? ` at ${formatTime(t)}` : '', '. Sort it when the episode ends.']);
     heard.focus();
   };
@@ -79,16 +109,17 @@ export function quickView(app, { lang: id }, query) {
       back: { href: query.source ? `#/l/${id}/source/${query.source}` : `#/l/${id}`, label: 'Back' }, tag: l.name, title: 'Quick capture',
       body: [
         h('section', { class: 'card pad stack' },
-          h('div', { class: 'row between' }, h('div', { class: 'stack s' }, h('span', { class: 'small muted' }, 'Episode timer'), clock), startBtn),
+          h('div', { class: 'row between' }, h('div', { class: 'stack s' }, h('span', { class: 'small muted' }, 'Episode timer'), clock), h('div', { class: 'row', style: { gap: '8px' } }, resetBtn, startBtn)),
           h('span', { class: 'tiny muted' }, 'Start it with the episode, and every capture gets its moment. Or type the time yourself.')),
         h('section', { class: 'card pad stack' },
           field('From', src),
           heard, word,
-          h('div', { class: 'row wrap' }, at, toggles([['unsure', 'Not sure of the spelling']], unsure)),
+          h('div', { class: 'row wrap' }, at, unsureBox),
           h('span', { class: 'tiny muted' }, 'Fast and rough is fine: it waits in your inbox, and you fix it later.')),
       ],
       foot: [smallButton('Inbox', { href: `#/l/${id}/inbox`, class: 'btn-ghost glass', style: { flex: 'none', height: '54px' } }), roseButton('Save to inbox', { onclick: save })],
     }),
+    update: () => {},
     destroy: () => clearInterval(tick),
   };
 }
@@ -99,9 +130,10 @@ export function signView(app, { lang: id }, query) {
   const { store } = app;
   const l = q.lang(store, id);
   const pre = query.source ? store.get(`source:${query.source}`) : null;
+  let activeSourceId = pre?.id || null;
   const link = input({ placeholder: 'YouTube or Instagram link', value: pre?.url || '', inputmode: 'url' });
   const fromLib = q.sources(store, id).filter((s) => s.url);
-  const libPick = fromLib.length > 0 && h('select', { class: 'inp', onchange: (e) => { const s = store.get(`source:${e.target.value}`); if (s) { link.value = s.url; mount(); } } },
+  const libPick = fromLib.length > 0 && h('select', { class: 'inp', onchange: (e) => { const s = store.get(`source:${e.target.value}`); activeSourceId = s?.id || null; if (s) { link.value = s.url; mount(); } } },
     h('option', { value: '' }, 'Or pick from your Library'), fromLib.map((s) => h('option', { value: s.id, selected: s.id === pre?.id }, s.title)));
   const gloss = input({ placeholder: 'FINISH, HAVE-TO…', style: { textTransform: 'uppercase', fontWeight: 800, fontSize: '20px' } });
   const meaning = input({ placeholder: 'Meaning' });
@@ -127,28 +159,40 @@ export function signView(app, { lang: id }, query) {
       playerBox.hidden = true;
     }
   };
-  link.addEventListener('input', mount);
+  link.addEventListener('input', () => {
+    const curSrc = activeSourceId ? store.get(`source:${activeSourceId}`) : null;
+    if (!curSrc || curSrc.url !== link.value.trim()) activeSourceId = null;
+    mount();
+  });
   const mark = (box) => {
     if (!player) return box.focus();
-    box.value = formatTime(player.time()) + '.' + String(Math.round((player.time() % 1) * 10));
+    const nowT = Math.max(0, player.time());
+    const whole = Math.floor(nowT);
+    const tenths = Math.min(9, Math.floor((nowT - whole) * 10));
+    box.value = `${formatTime(whole)}.${tenths}`;
   };
   const rec = recorderWidget({ kind: 'video', onSaved: (bid) => (recording = bid) });
 
   const save = () => {
     if (!gloss.value.trim()) return gloss.focus();
     const m = link.value.trim() ? parseMediaUrl(link.value) : null;
-    let sourceId = pre?.id || null;
-    if (m && !pre) {
-      sourceId = sourceIdForUrl(m);
+    let sourceId = activeSourceId;
+    if (m && !sourceId) {
+      let sid = sourceIdForUrl(m);
+      const ex = store.get(`source:${sid}`);
+      if (ex && ex.lang !== id) sid = newId();
+      sourceId = sid;
       if (!store.has(`source:${sourceId}`)) store.put(`source:${sourceId}`, { id: sourceId, lang: id, type: typeForLink(m), title: m.url, url: m.url, youtubeId: m.kind === 'youtube' ? m.id : null, status: 'using', createdAt: Date.now() });
     }
     const start = tin.value.trim() ? parseTime(tin.value) : m?.t ?? null;
     const end = tout.value.trim() ? parseTime(tout.value) : start != null ? start + 3 : null;
-    const c = captureFromClip({ id: newId(), lang: id, sourceId, start, end, gloss: gloss.value.trim(), meaning: meaning.value.trim(), note: note.value.trim(), url: m?.url || pre?.url || null, recording, now: Date.now() });
+    const curSrc = sourceId ? store.get(`source:${sourceId}`) : null;
+    const c = captureFromClip({ id: newId(), lang: id, sourceId, start, end, gloss: gloss.value.trim(), meaning: meaning.value.trim(), note: note.value.trim(), url: m?.url || curSrc?.url || null, recording, now: Date.now() });
     const made = q.saveCapture(store, c, ['sign-recognize', 'sign-produce']);
     toast(['Saved ', h('b', null, c.text), made.length ? ' to practise.' : ' with your signs.']);
     gloss.value = meaning.value = note.value = tin.value = tout.value = '';
     recording = null;
+    rec.clear?.();
     gloss.focus();
   };
 
@@ -161,7 +205,7 @@ export function signView(app, { lang: id }, query) {
           h('div', { class: 'row wrap' },
             smallButton('Mark in', { onclick: () => mark(tin) }), tin,
             smallButton('Mark out', { onclick: () => mark(tout) }), tout,
-            smallButton('▶ Check the clip', { class: 'btn-small plain', onclick: () => player && tin.value && player.playClip(parseTime(tin.value), tout.value ? parseTime(tout.value) : parseTime(tin.value) + 3) })),
+            h('button', { type: 'button', class: 'btn-small plain', onclick: () => player && tin.value && player.playClip(parseTime(tin.value), tout.value ? parseTime(tout.value) : parseTime(tin.value) + 3) }, icon('play', 12), ' Check the clip')),
           h('span', { class: 'tiny muted' }, 'Play to the sign, tap Mark in at its start and Mark out at its end. For Instagram, type the time you see.')),
         h('section', { class: 'card pad stack' }, field('Gloss', gloss), field('Meaning', meaning), field('Notes', note),
           h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'You, signing it (stays on this device)'), rec),
@@ -169,6 +213,7 @@ export function signView(app, { lang: id }, query) {
       ],
       foot: roseButton('Save the sign', { onclick: save }),
     }),
+    update: () => {},
     destroy: () => {
       player?.destroy();
       rec.destroy();

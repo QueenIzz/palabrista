@@ -22,12 +22,13 @@ export function pickVoice(voices, code) {
 function waitForVoices(synth, timeoutMs = 1000) {
   return new Promise((resolve) => {
     let settled = false;
+    let wrapped = null;
     const finish = () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       if (typeof synth.removeEventListener === 'function') synth.removeEventListener('voiceschanged', onChange);
-      else if (synth.onvoiceschanged === onChange) synth.onvoiceschanged = prev;
+      else if (synth.onvoiceschanged === wrapped) synth.onvoiceschanged = prev;
       resolve(synth.getVoices?.() || []);
     };
     const onChange = () => {
@@ -36,7 +37,10 @@ function waitForVoices(synth, timeoutMs = 1000) {
     const prev = synth.onvoiceschanged;
     const timer = setTimeout(finish, timeoutMs);
     if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', onChange);
-    else synth.onvoiceschanged = () => { prev?.(); onChange(); };
+    else {
+      wrapped = () => { prev?.(); onChange(); };
+      synth.onvoiceschanged = wrapped;
+    }
     if ((synth.getVoices?.() || []).length) finish();
   });
 }

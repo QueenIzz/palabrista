@@ -7,7 +7,7 @@
 import { h, fill, screen, smallButton, sheet, icon, toast, plural, popMenu, STAGE, undoToast } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
-import { tokenize } from '../../model/text.js';
+import { tokenize, findPhrases } from '../../model/text.js';
 import { formatTime, paragraphs } from '../../model/transcript.js';
 import { captureSheet, TYPES } from './library.js';
 
@@ -63,18 +63,25 @@ export function readerView(app, l, src) {
   const lem = () => q.lemmatizer(store, id);
   const stageMap = () => q.stageMap(store, id);
 
-  /** Lemmas in the current chapter: learning (stage 1–3) in order met, and new (stage 0). */
+  /** Lemmas and saved phrases in the current chapter: learning (stage 1–3) in order met, and new (stage 0). */
   function wordsHere() {
     const [a, b] = range(ch);
     const L = lem();
     const stages = stageMap();
+    const learningPhrases = [...stages.entries()].filter(([k, st]) => /\s/.test(k) && st >= 1 && st <= 3).map(([k]) => k);
     const learning = new Map();
     const fresh = new Map();
     const named = q.namesIn(store, id, segs());
     for (let i = a; i < b; i++) {
       const text = segs()[i].text;
+      const pHits = learningPhrases.length ? findPhrases(text, learningPhrases, L) : [];
+      const covered = new Set();
+      for (const m of pHits) {
+        for (let k = m.startIdx; k <= m.endIdx; k++) covered.add(k);
+        if (!learning.has(m.phrase)) learning.set(m.phrase, { lemma: m.phrase, st: stages.get(m.phrase) ?? 1, at: i });
+      }
       for (const [k, t] of tokenize(text).entries()) {
-        if (named(t.text, text, t.start)) continue;
+        if (covered.has(k) || named(t.text, text, t.start)) continue;
         const lemma = L(t.text);
         const st = stages.get(lemma) ?? 0;
         if (st >= 1 && st <= 3 && !learning.has(lemma)) learning.set(lemma, { lemma, st, at: i });
@@ -95,11 +102,12 @@ export function readerView(app, l, src) {
 
   /* ── the text ── */
 
-  function tokens(i) {
+  function tokens(i, ctx) {
     const seg = segs()[i];
-    const stages = stageMap();
-    const L = lem();
-    const named = q.namesIn(store, id, segs());
+    const { stages, L, named, learningPhrases } = ctx;
+    const pHits = learningPhrases.length ? findPhrases(seg.text, learningPhrases, L) : [];
+    const hitAt = new Map(pHits.map((m) => [m.startIdx, m]));
+    const toks = tokenize(seg.text);
     const out = [];
     let at = 0;
     // Punctuation right after a word stays with it, so "lluvia." never breaks before the dot.
@@ -109,7 +117,18 @@ export function readerView(app, l, src) {
       out.push(h('span', { class: 'rw' }, out.pop(), stick));
       if (text.length > stick.length) out.push(text.slice(stick.length));
     };
-    for (const [k, t] of tokenize(seg.text).entries()) {
+    for (let k = 0; k < toks.length; k++) {
+      const pm = hitAt.get(k);
+      if (pm) {
+        if (pm.start > at) glue(seg.text.slice(at, pm.start));
+        const st = stages.get(pm.phrase) ?? 1;
+        const on = picked && picked.seg === i && !(pm.end <= picked.start || pm.start >= picked.end);
+        out.push(h('button', { class: `tok phrase-tok s${st} star${on ? ' picked' : ''}`, onclick: () => pick(i, pm.start, pm.end) }, seg.text.slice(pm.start, pm.end)));
+        at = pm.end;
+        k = pm.endIdx;
+        continue;
+      }
+      const t = toks[k];
       if (t.start > at) glue(seg.text.slice(at, t.start));
       const name = named(t.text, seg.text, t.start);
       const st0 = stages.get(L(t.text)) ?? 0;
@@ -129,9 +148,17 @@ export function readerView(app, l, src) {
     h('span', null, h('span', { class: 'tok s2' }, 'recognize')),
     h('span', null, h('span', { class: 'tok star' }, 'learning')));
 
+  let lastPageSig = '';
+  const pageSig = () => JSON.stringify([ch, picked, tr()?.addedAt || 0, segs().length, [...stageMap().entries()]]);
+
   function drawPage() {
     const chs = chapters();
     const [a, b] = range(ch);
+    const stages = stageMap();
+    const L = lem();
+    const named = q.namesIn(store, id, segs());
+    const learningPhrases = [...stages.entries()].filter(([k, st]) => /\s/.test(k) && st >= 1 && st <= 3).map(([k]) => k);
+    const ctx = { stages, L, named, learningPhrases };
     const type = (TYPES[src.type] || TYPES.other).label.split(' /')[0].toUpperCase();
     const eyebrow = chs ? `${type} · CHAPTER ${ch + 1}` : src.url ? `${type} · FROM A LINK` : type;
     const article = h('article', { class: 'rtext' });
@@ -139,8 +166,9 @@ export function readerView(app, l, src) {
       if (leftOff > 0 && para.includes(leftOff) && leftOff >= a && leftOff < b) {
         article.append(h('div', { class: 'rleft-off', id: 'left-off' }, h('span', null, 'where you left off')));
       }
-      article.append(h('p', { 'data-p': para[0] }, para.map(tokens)));
+      article.append(h('p', { 'data-p': para[0] }, para.map((idx) => tokens(idx, ctx))));
     }
+    lastPageSig = pageSig();
     const foot = chs
       ? [h('span', null, h('b', null, totalWordsIn(a, b).toLocaleString()), ' palabras · Chapter ', ch + 1, ' of ', chs.length),
         h('span', { class: 'grow' }),
@@ -172,7 +200,7 @@ export function readerView(app, l, src) {
         h('div', { class: 'rprog' }, h('i', { style: { width: `${percent()}%` } })),
         h('div', { class: 'small muted' }, 'About ', h('b', null, `${minutesLeft()} min`), ' left · ', totalWords().toLocaleString(), ' palabras',
           h('br'), 'Added ', new Date(src.createdAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-          src.url && [' · ', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, hostOf(src.url), ' ↗')]));
+          src.url && [' · ', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, hostOf(src.url), ' ', icon('external', 12))]));
     }
     return h('section', { class: 'card rdcard stack s' },
       h('div', { class: 'row between' }, h('h3', null, 'Contents'), h('span', { class: 'tiny muted rpctv' }, `${percent()}% read`)),
@@ -199,17 +227,22 @@ export function readerView(app, l, src) {
 
   const timerBox = h('div', { class: 'row wrap', style: { gap: '8px' } });
   let timerTick = null;
-  function drawTimer() {
-    clearInterval(timerTick);
+  function fillTimerEl(box) {
     const t = sourceTimer();
     const mine = t?.sid === sid;
     const clockEl = h('b', { class: 'src-clock' });
     const show = () => { clockEl.textContent = formatTime((Date.now() - t.startedAt) / 1000); };
-    if (mine) { show(); timerTick = setInterval(show, 1000); }
+    if (mine) show();
     const logBtn = smallButton('Log time', { class: 'btn-small plain', href: `#/l/${id}/time?new=1&source=${sid}` });
-    fill(timerBox, mine
+    fill(box, mine
       ? [h('span', { class: 'small' }, 'Reading · ', clockEl), smallButton('Stop and log', { class: 'btn-small solid', onclick: stopTimer }), logBtn]
-      : [smallButton('▶ Start timer', { class: 'btn-small rstart', onclick: startTimer }), logBtn]);
+      : [h('button', { type: 'button', class: 'btn-small rstart', onclick: startTimer }, icon('play', 12), ' Start timer'), logBtn]);
+    return mine ? show : null;
+  }
+  function drawTimer() {
+    clearInterval(timerTick);
+    const show = fillTimerEl(timerBox);
+    if (show) timerTick = setInterval(show, 1000);
     drawBar();
   }
   function startTimer() {
@@ -228,12 +261,17 @@ export function readerView(app, l, src) {
     drawTimer();
   }
 
-  function timeCard() {
+  function timeCard(freshTimer = false) {
     const { minutes, sittings } = timeHere();
+    let tEl = timerBox;
+    if (freshTimer) {
+      tEl = h('div', { class: 'row wrap', style: { gap: '8px' } });
+      fillTimerEl(tEl);
+    }
     return h('section', { class: 'card rdcard stack s' },
       h('h3', null, 'Your time'),
       h('div', { class: 'small muted' }, minutes ? [h('b', null, hm(minutes)), ` with this document · ${plural(sittings, 'sitting')}`] : 'Nothing logged here yet. Reading time logs itself while you’re active.'),
-      timerBox);
+      tEl);
   }
 
   function wordsCards() {
@@ -264,7 +302,7 @@ export function readerView(app, l, src) {
     const chs = chapters();
     fill(phoneTop,
       h('div', { class: 'row', style: { gap: '8px' } },
-        h('span', { class: 'small muted grow' }, h('b', { style: { color: 'var(--ink)' } }, (TYPES[src.type] || TYPES.other).label.split(' /')[0]), ` · ${percent()}% read`,
+        h('span', { class: 'small muted grow' }, h('b', { style: { color: 'var(--ink)' } }, (TYPES[src.type] || TYPES.other).label.split(' /')[0]), ' · ', h('span', { class: 'rpctv' }, `${percent()}% read`),
           timeHere().minutes ? ` · ${hm(timeHere().minutes)}` : ''),
         h('button', { class: 'rchip', 'aria-label': 'Text size', onclick: (e) => sizeMenu(e.currentTarget) }, 'Aa'),
         h('button', { class: 'rchip', onclick: () => setFocus(true) }, '⤢ Focus')),
@@ -277,7 +315,7 @@ export function readerView(app, l, src) {
   }
 
   function phoneSheet() {
-    const s = sheet(h('div', { class: 'stack' }, wordsCards(), savedCard(), timeCard()), { label: 'This document' });
+    const s = sheet(h('div', { class: 'stack' }, wordsCards(), savedCard(), timeCard(true)), { label: 'This document' });
     s.el?.addEventListener?.('click', (e) => { if (e.target.closest('.rlw, .rnw, .rsv')) s.close(); });
   }
 
@@ -289,25 +327,32 @@ export function readerView(app, l, src) {
     save();
     drawPage();
     drawSides();
+    hair.style.width = `${percent()}%`;
     scrollTo({ top: 0 });
+    lightUp();
   }
 
   function segIndexOf(sentence) {
-    if (!sentence) return pos;
+    if (!sentence) return -1;
     const i = segs().findIndex((s) => s.text === sentence);
-    return i >= 0 ? i : Math.max(0, segs().findIndex((s) => sentence.includes(s.text) || s.text.includes(sentence)));
+    if (i >= 0) return i;
+    return segs().findIndex((s) => sentence.includes(s.text) || s.text.includes(sentence));
   }
 
   function jumpTo(i) {
     if (i < 0) return;
     const c = chapterOf(i);
+    pos = i;
+    save();
     if (c !== ch) { ch = c; drawPage(); drawSides(); }
+    hair.style.width = `${percent()}%`;
     const el = page.querySelector(`[data-i="${i}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('flash');
     void el.offsetWidth;
     el.classList.add('flash');
+    lightUp();
   }
 
   function pick(seg, start, end) {
@@ -315,7 +360,7 @@ export function readerView(app, l, src) {
     drawPage();
     captureSheet(app, l, src, segs(), picked, {
       onChange: (p) => { picked = p; drawPage(); },
-      onClose: () => { picked = null; drawPage(); drawSides(); },
+      onClose: () => { picked = null; drawPage(); drawSides(); lightUp(); },
     });
   }
 
@@ -348,7 +393,7 @@ export function readerView(app, l, src) {
     const t = sourceTimer();
     const mine = t?.sid === sid;
     fill(bar,
-      mine ? smallButton('■ Stop and log', { class: 'btn-small', onclick: stopTimer }) : smallButton('▶ Timer', { class: 'btn-small', onclick: startTimer }),
+      mine ? smallButton('■ Stop and log', { class: 'btn-small', onclick: stopTimer }) : h('button', { type: 'button', class: 'btn-small', onclick: startTimer }, icon('play', 12), ' Timer'),
       smallButton('Log time', { class: 'btn-small', href: `#/l/${id}/time?new=1&source=${sid}` }),
       h('button', { class: 'btn-small', 'aria-label': 'Text size', onclick: (e) => sizeMenu(e.currentTarget) }, 'Aa'),
       h('button', { class: 'btn-small', onclick: () => setFocus(false) }, '⤡ Leave'));
@@ -364,7 +409,7 @@ export function readerView(app, l, src) {
     for (const s of spans) {
       if (s.getBoundingClientRect().bottom > top) { pos = Number(s.dataset.i); break; }
     }
-    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) pos = range(ch)[1] - 1;
+    if (document.documentElement.scrollHeight > innerHeight + 40 && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) pos = range(ch)[1] - 1;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       save();
@@ -432,7 +477,7 @@ export function readerView(app, l, src) {
   addEventListener('keydown', onKey);
   // Open where she left off.
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (leftOff > 0) document.getElementById('left-off')?.scrollIntoView({ block: 'start' });
+    if (leftOff > 0) document.getElementById('left-off')?.scrollIntoView({ block: 'center' });
     lightUp();
   }));
 
@@ -440,10 +485,12 @@ export function readerView(app, l, src) {
     el,
     update() {
       if (!store.has(`source:${sid}`) || !segs().length) return app.rerender();
-      drawPage();
-      drawSides();
+      if (pageSig() !== lastPageSig) {
+        drawPage();
+        drawSides();
+        lightUp();
+      }
       drawTimer();
-      lightUp();
     },
     destroy() {
       save();

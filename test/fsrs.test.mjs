@@ -66,3 +66,19 @@ test('labels', () => {
   assert.equal(whenLabel(T0 + 6 * DAY, T0), '6 days');
   assert.equal(whenLabel(T0 + 14 * DAY, T0), '2 wks');
 });
+
+test('same-day lapse drops stability instead of keeping half, and relearning separates Again vs Hard', () => {
+  const mature = { state: 'review', due: T0 + 60 * DAY, stability: 60, difficulty: 5, reps: 10, lapses: 0, last: T0 };
+  const lapsed = review(mature, 1, T0 + 2 * 3_600_000);
+  assert.equal(lapsed.state, 'relearning');
+  assert.equal(lapsed.lapses, 1);
+  assert.ok(lapsed.stability < 15, `expected low post-lapse stability, got ${lapsed.stability}`);
+
+  const re = schedule(lapsed, lapsed.due);
+  assert.equal(re[1].due - lapsed.due, 5 * 60_000);
+  assert.equal(re[2].due - lapsed.due, 10 * 60_000);
+
+  // Zero stability never produces NaN
+  const zero = review({ state: 'review', due: T0, stability: 0, difficulty: 5, reps: 1, lapses: 0, last: T0 - 2 * DAY }, 3, T0);
+  assert.ok(Number.isFinite(zero.stability) && zero.stability > 0);
+});

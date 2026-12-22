@@ -28,6 +28,10 @@ function randomToken() {
 const SECTIONS = [['you', 'You'], ['languages', 'Languages'], ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
 const stepRow = (n, text, action) => h('div', { class: 'set-step' }, h('span', { class: 'help-n s' }, n), h('span', { class: 'grow' }, text), action);
 
+// Keep newly minted one-time secrets visible across background sync rerenders while the user copies them.
+let recentToken = null; // { userId, token }
+let recentLink = null; // { userId, url }
+
 export function settingsView(app, params, query) {
   const { store, cloud } = app;
   const s = q.settings(store);
@@ -55,7 +59,7 @@ export function settingsView(app, params, query) {
   } else if (query.reset && user) {
     const npw = input({ type: 'password', autocomplete: 'new-password', placeholder: 'new password (8+ characters)' });
     account = h('div', { class: 'stack' }, h('b', null, 'Choose a new password'), npw, msg,
-      roseButton('Save password', { onclick: attempt(async () => { await cloud.updatePassword(npw.value); app.go('#/settings'); return 'Saved.'; }) }));
+      roseButton('Save password', { onclick: attempt(async () => { if (npw.value.length < 8) return 'Use at least 8 characters.'; await cloud.updatePassword(npw.value); app.go('#/settings'); return 'Saved.'; }) }));
   } else if (user) {
     const st = cloud.status;
     account = h('div', { class: 'stack' },
@@ -65,20 +69,27 @@ export function settingsView(app, params, query) {
         'The cloud table is not there yet: paste supabase/schema.sql into Supabase → SQL Editor and run it once.'),
       h('div', { class: 'row wrap' },
         smallButton('Sync now', { onclick: () => cloud.syncNow().then(() => app.rerender()) }),
-        smallButton('Sign out', { onclick: () => cloud.signOut().then(() => app.rerender()) })));
+        smallButton('Sign out', { onclick: () => { recentToken = null; recentLink = null; cloud.signOut().then(() => app.rerender()); } })));
   } else {
     account = h('form', { class: 'stack', onsubmit: (e) => e.preventDefault() },
       h('p', { class: 'small muted', style: { margin: 0 } }, 'Sign in to keep your phone and laptop in step. Same account as Executive Function.'),
       email, pw, msg,
       h('div', { class: 'row wrap' },
-        smallButton('Sign in', { class: 'btn-small solid', type: 'submit', onclick: attempt(async () => { await cloud.signIn(email.value.trim(), pw.value); app.rerender(); }) }),
-        smallButton('Create account', { type: 'button', onclick: attempt(async () => ((await cloud.signUp(email.value.trim(), pw.value)) ? (app.rerender(), '') : 'Check your email to confirm, then sign in.')) }),
+        smallButton('Sign in', { class: 'btn-small solid', type: 'submit', onclick: attempt(async () => { await cloud.signIn(email.value.trim(), pw.value); localStorage.removeItem('palabrista.deviceOnly'); app.rerender(); }) }),
+        smallButton('Create account', { type: 'button', onclick: attempt(async () => { if (pw.value.length < 8) return 'Use at least 8 characters.'; const ok = await cloud.signUp(email.value.trim(), pw.value); if (ok) { localStorage.removeItem('palabrista.deviceOnly'); app.rerender(); return ''; } return 'Check your email to confirm, then sign in.'; }) }),
         h('button', { type: 'button', class: 'btn-link small', onclick: attempt(async () => { await cloud.resetPassword(email.value.trim()); return 'Sent a reset link, if that account exists.'; }) }, 'Forgot password')));
   }
 
   // capture token
   const tokenOut = h('div', { class: 'stack s' });
-  const how = (title, ...body) => h('div', { class: 'how' }, h('b', null, title), ...body);
+  const renderToken = (token) => tokenOut.replaceChildren(
+    h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Paste it into the extension and the Shortcut.'),
+    h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, token),
+    h('div', { class: 'row wrap' },
+      smallButton('Copy token', { onclick: async () => toast((await copyText(token)) ? 'Copied.' : 'Copy it by hand.') }),
+      smallButton('Copy Shortcut settings', { onclick: async () => toast((await copyText(shortcutSettings(token, q.langs(store)))) ? 'Copied: paste it when the Shortcut asks.' : 'Copy failed.') }),
+      h('button', { type: 'button', class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => { recentToken = null; tokenOut.replaceChildren(); } }, 'Hide')));
+  if (user && recentToken?.userId === user.id) renderToken(recentToken.token);
   const makeToken = async () => {
     const token = randomToken();
     try {
@@ -87,12 +98,8 @@ export function settingsView(app, params, query) {
       tokenOut.replaceChildren(h('p', { class: 'small' }, `Couldn't save it: ${e.message}`));
       return;
     }
-    tokenOut.replaceChildren(
-      h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Paste it into the extension and the Shortcut.'),
-      h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, token),
-      h('div', { class: 'row wrap' },
-        smallButton('Copy token', { onclick: async () => toast((await copyText(token)) ? 'Copied.' : 'Copy it by hand.') }),
-        smallButton('Copy Shortcut settings', { onclick: async () => toast((await copyText(shortcutSettings(token, q.langs(store)))) ? 'Copied: paste it when the Shortcut asks.' : 'Copy failed.') })));
+    recentToken = { userId: user.id, token };
+    renderToken(token);
   };
   const tokenCard = h('section', { class: 'card pad stack set-card', id: 'set-capture' },
     h('div', null, h('h2', null, 'Save words from anywhere'), h('p', { class: 'small muted', style: { margin: '4px 0 0' } }, 'Words you save outside the app land in your inbox, with their sentence and a link back.')),
@@ -101,7 +108,7 @@ export function settingsView(app, params, query) {
       stepRow('1', 'Download Palabrista and unzip it: the extension is the “extension” folder', h('a', { class: 'btn-small', href: 'https://github.com/QueenIzz/palabrista/archive/refs/heads/main.zip' }, 'Download ↓')),
       stepRow('2', ['Open ', h('code', { class: 'kbd-code' }, 'chrome://extensions'), ', turn on Developer mode, click Load unpacked, pick the folder'], null),
       stepRow('3', 'Paste your capture token into the extension once (step below)', null)),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'Then highlight any word to save it, or press ', h('b', { style: { color: 'var(--ink)' } }, 'Alt Shift P'), ' on a video to pick a word from the caption line. ', h('a', { href: 'https://github.com/QueenIzz/palabrista/blob/main/extension/README.md', target: '_blank', rel: 'noopener' }, 'More help ↗')),
+    h('p', { class: 'small muted', style: { margin: 0 } }, 'Then highlight any word to save it, or press ', h('b', { style: { color: 'var(--ink)' } }, 'Alt Shift P'), ' on a video to pick a word from the caption line. ', h('a', { href: 'https://github.com/QueenIzz/palabrista/blob/main/extension/README.md', target: '_blank', rel: 'noopener' }, 'More help ', icon('external', 12))),
     h('h3', null, 'iPhone Share sheet'),
     h('div', { class: 'set-steps' },
       stepRow('1', 'Get the Palabrista Shortcut', h('a', { class: 'btn-small', href: 'https://github.com/QueenIzz/palabrista/blob/main/docs/IOS-SHORTCUT.md', target: '_blank', rel: 'noopener' }, 'Open the guide →')),
@@ -113,6 +120,13 @@ export function settingsView(app, params, query) {
 
   // Claude connector: a private link for the Claude app (supabase/functions/palabrista-mcp)
   const linkOut = h('div', { class: 'stack s' });
+  const renderLink = (url) => linkOut.replaceChildren(
+    h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Anyone with this link can change your words, so keep it private.'),
+    h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, url),
+    h('div', { class: 'row wrap' },
+      smallButton('Copy link', { onclick: async () => toast((await copyText(url)) ? 'Copied.' : 'Copy it by hand.') }),
+      h('button', { type: 'button', class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => { recentLink = null; linkOut.replaceChildren(); } }, 'Hide')));
+  if (user && recentLink?.userId === user.id) renderLink(recentLink.url);
   const KEYS = 'palabrista_connector_keys';
   const claudeCard = h('section', { class: 'card pad stack set-card', id: 'set-ai' },
     h('h2', null, 'AI assistant connector'),
@@ -132,10 +146,8 @@ export function settingsView(app, params, query) {
             return;
           }
           const url = `${SUPABASE_URL}/functions/v1/palabrista-mcp/${key}`;
-          linkOut.replaceChildren(
-            h('p', { class: 'small', style: { margin: 0 } }, 'Copy it now: it is shown only once. Anyone with this link can change your words, so keep it private.'),
-            h('code', { class: 'ctx', style: { wordBreak: 'break-all', fontSize: '13px' } }, url),
-            smallButton('Copy link', { onclick: async () => toast((await copyText(url)) ? 'Copied.' : 'Copy it by hand.') }));
+          recentLink = { userId: user.id, url };
+          renderLink(url);
         },
       }),
       smallButton('Turn off', {
@@ -143,6 +155,7 @@ export function settingsView(app, params, query) {
         onclick: async () => {
           try {
             await cloud.client.deleteOwn(KEYS, 'user_id', user.id);
+            recentLink = null;
             linkOut.replaceChildren(h('p', { class: 'small', style: { margin: 0 } }, 'Off. The old link no longer works.'));
           } catch (e) {
             linkOut.replaceChildren(h('p', { class: 'small', style: { margin: 0 } }, `Couldn't turn it off: ${e.message}`));
@@ -207,7 +220,10 @@ export function settingsView(app, params, query) {
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
       (() => {
         const cur = { ...DEFAULT_PRACTICE, ...(s.practice || {}) };
-        const toggleMode = (k, on) => save({ practice: { ...cur, [k]: on } });
+        const toggleMode = (k, on) => {
+          const latest = { ...DEFAULT_PRACTICE, ...(store.get('settings')?.practice || {}) };
+          save({ practice: { ...latest, [k]: on } });
+        };
         const modes = [
           ['cloze', 'Fill-in', 'The sentence with the word blanked out, when saved from a text'],
           ['recognize', 'Word → meaning', 'See the word, say what it means'],
@@ -227,7 +243,14 @@ export function settingsView(app, params, query) {
         h('span', { class: 'row', style: { gap: '6px' } },
           smallButton('Edit', { onclick: () => addLangSheet(app, l) }),
           h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: () => {
-            undoToast(`${l.name} removed. Its words and cards stay saved.`, store, () => store.remove(`lang:${l.id}`));
+            undoToast(`${l.name} removed. Its words and cards stay saved.`, store, () => {
+              store.remove(`lang:${l.id}`);
+              if (localStorage.getItem('palabrista.lastLang') === l.id) {
+                const nextLang = q.langs(store).find((x) => x.id !== l.id);
+                if (nextLang) localStorage.setItem('palabrista.lastLang', nextLang.id);
+                else localStorage.removeItem('palabrista.lastLang');
+              }
+            });
           } }, 'Remove')))),
       h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
     capture: tokenCard,
@@ -235,12 +258,11 @@ export function settingsView(app, params, query) {
     backup,
     help: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Help'),
       h('div', { class: 'row wrap' }, smallButton('How Palabrista works', { onclick: () => openHelp(0) }), smallButton('Shortcuts and tips', { onclick: () => openHelp('tips') })),
-      h('p', { class: 'small muted', style: { margin: 0 } }, 'Something not working, or an idea? Tell Claude in your next session: everything is tracked in ISSUES.md.'),
       h('p', { class: 'tiny muted', style: { margin: 0 } }, `Device ${store.meta.deviceId}`)),
   };
   const wide = matchMedia('(min-width: 900px)').matches;
   const chosen = cards[query.s] ? query.s : wide ? 'you' : null;
-  const badge = (sid) => (sid === 'languages' ? h('span', { class: 'muted' }, q.langs(store).length) : sid === 'account' && synced ? h('span', { class: 'sync-ok', title: 'Synced' }, '☁✓') : null);
+  const badge = (sid) => (sid === 'languages' ? h('span', { class: 'muted' }, q.langs(store).length) : sid === 'account' && synced ? h('span', { class: 'sync-ok', title: 'Synced' }, icon('cloud', 14), '✓') : null);
   const nav = h('nav', { class: 'set-nav card', 'aria-label': 'Settings sections' }, SECTIONS.map(([sid, label]) => h('a', { class: `set-link${chosen === sid ? ' on' : ''}`, href: `#/settings?s=${sid}` }, h('span', { class: 'grow' }, label), badge(sid), !wide && h('span', { class: 'muted' }, '›'))));
   if (!wide && chosen) {
     return { el: screen({ back: { href: '#/settings', label: 'Settings' }, title: SECTIONS.find(([k]) => k === chosen)[1], body: h('div', { class: 'set-detail' }, cards[chosen]) }) };
@@ -267,10 +289,12 @@ function shortcutSettings(token, langs) {
 function downloadBackup(store) {
   const records = Object.fromEntries([...store._records].filter(([, r]) => !r.deleted).map(([k, r]) => [k, { value: r.value, mtime: r.mtime }]));
   const blob = new Blob([JSON.stringify({ app: 'palabrista', version: 1, at: new Date().toISOString(), records })], { type: 'application/json' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: `palabrista-${new Date().toISOString().slice(0, 10)}.json` });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: `palabrista-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function restoreBackup(store, file) {

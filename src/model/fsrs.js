@@ -73,26 +73,29 @@ export function schedule(card, now) {
     }
   } else if (card.state === 'learning' || card.state === 'relearning' || days < 1) {
     // Same-day steps (and a review card looked at again the same day).
-    const step = card.state === 'relearning' ? 10 : null;
+    const s0 = Math.max(0.1, card.stability || 0.1);
+    const r0 = forgetting(days, s0);
     for (const g of [1, 2, 3, 4]) {
-      const s = Math.max(0.1, shortS(card.stability, g));
+      const s = Math.max(0.1, shortS(s0, g));
       const d = nextD(card.difficulty, g);
       if (g <= 2 && card.state !== 'review') {
-        out[g] = { ...base, lapses: card.lapses, state: card.state, stability: s, difficulty: d, due: now + (step || (g === 1 ? 1 : 6)) * MIN };
+        const mins = card.state === 'relearning' ? (g === 1 ? 5 : 10) : (g === 1 ? 1 : 6);
+        out[g] = { ...base, lapses: card.lapses, state: card.state, stability: s, difficulty: d, due: now + mins * MIN };
       } else if (g === 1) {
-        out[g] = { ...base, lapses: card.lapses + 1, state: 'relearning', stability: s, difficulty: d, due: now + 10 * MIN };
+        out[g] = { ...base, lapses: card.lapses + 1, state: 'relearning', stability: Math.max(0.1, forgetS(card.difficulty, s0, r0)), difficulty: d, due: now + 10 * MIN };
       } else {
         out[g] = { ...base, lapses: card.lapses, state: 'review', stability: s, difficulty: d, due: now + intervalDays(s) * DAY };
       }
     }
   } else {
-    const r = forgetting(days, card.stability);
+    const s0 = Math.max(0.1, card.stability || 0.1);
+    const r = forgetting(days, s0);
     for (const g of [1, 2, 3, 4]) {
       const d = nextD(card.difficulty, g);
       if (g === 1) {
-        out[g] = { ...base, lapses: card.lapses + 1, state: 'relearning', stability: forgetS(card.difficulty, card.stability, r), difficulty: d, due: now + 10 * MIN };
+        out[g] = { ...base, lapses: card.lapses + 1, state: 'relearning', stability: Math.max(0.1, forgetS(card.difficulty, s0, r)), difficulty: d, due: now + 10 * MIN };
       } else {
-        const s = recallS(card.difficulty, card.stability, r, g);
+        const s = Math.max(0.1, recallS(card.difficulty, s0, r, g));
         out[g] = { ...base, lapses: card.lapses, state: 'review', stability: s, difficulty: d, due: now + intervalDays(s) * DAY };
       }
     }

@@ -2,8 +2,8 @@
 // or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
 
-import { h, fitText, deepNav, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
-import { answerMatches, fold } from '../../model/text.js';
+import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
+import { answerMatches, fold, sanitizeProducePrompt } from '../../model/text.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
 import { exampleFor, clozeParts } from '../../model/capture.js';
@@ -62,33 +62,52 @@ export function reviewView(app, params, query) {
   let clipBox = null; // one per card, kept across redraws so the clip doesn't reload on reveal
   let clipPlayed = false;
   let clipPending = false;
+  let isLocalClip = false;
   let speechErr = '';
   let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
   let hint = false;
   let typed = null; // { text, right } once she checks a typed answer
-  const results = []; // this session: { lemma, lang, grade, leech }
+  let draft = ''; // live typed input preserved across hint/error redraws
+  let cardToken = 0;
+  let destroyed = false;
+  const practiceAttempts = new Map(); // rotate conjugation persons across Practice repeats
+  const results = []; // this session: { lemma, label, pattern, mistake, lang, grade, leech }
   // Typed answers are on unless she turns them off in Settings.
   const typing = () => q.settings(store).typeAnswers !== false;
   const LEECH = 4; // forgotten this many times: it needs a new angle, not more of the same
   const root = h('div');
-  // Where the session ends: back where it started (Study or Today). A review of every language
+  // Where the session ends: back where it started (Study, Words, or Today). A review of every language
   // ends on the last language's Today, never on the language list.
   const from = query.from || (query.practice ? 'study' : 'today');
   const homeLang = langId || localStorage.getItem('palabrista.lastLang');
-  const back = homeLang && q.lang(store, homeLang) ? (from === 'study' ? `#/l/${homeLang}/study` : `#/l/${homeLang}`) : '#/';
-  const backLabel = back === '#/' ? 'Home' : from === 'study' ? 'Study' : 'Today';
+  const back = homeLang && q.lang(store, homeLang)
+    ? (from === 'study' ? `#/l/${homeLang}/study` : from === 'words' ? `#/l/${homeLang}/words` : `#/l/${homeLang}`)
+    : '#/';
+  const backLabel = back === '#/' ? 'Home' : from === 'study' ? 'Study' : from === 'words' ? 'Words' : 'Today';
 
-  const next = () => {
+  const stopSpeech = () => {
+    if (typeof speechSynthesis !== 'undefined') try { speechSynthesis.cancel(); } catch {}
+  };
+
+  const resetCardState = () => {
+    cardToken++;
+    stopSpeech();
     player?.destroy();
     player = null;
     shown = false;
     context = false;
     hint = false;
     typed = null;
+    draft = '';
     clipPlayed = false;
     clipPending = false;
+    isLocalClip = false;
     speechErr = '';
     clipBox = h('div', { class: 'clip' });
+  };
+
+  const next = () => {
+    resetCardState();
     card = queueNow()[0] || null;
     draw();
   };
@@ -113,9 +132,12 @@ export function reviewView(app, params, query) {
     const opts = schedule(card.fsrs, now);
 
     const face = h('section', { class: 'rcard' });
+    const tok = cardToken;
+    const conjOffset = practice ? (practiceAttempts.get(card.id) || 0) : 0;
+    const personIdx = card.kind === 'conj' ? conjPerson(card, conjOffset) : 0;
     const say = (text, lang, label) => speakButton(text, lang, label, {
-      onStart: () => { if (speechErr) { speechErr = ''; draw(); } },
-      onError: (msg) => { speechErr = msg; draw(); },
+      onStart: () => { if (!destroyed && tok === cardToken && speechErr) { speechErr = ''; draw(); } },
+      onError: (msg) => { if (!destroyed && tok === cardToken) { speechErr = msg; draw(); } },
     });
     const mountClip = (playNow = false) => {
       if (player) {
@@ -123,15 +145,18 @@ export function reviewView(app, params, query) {
         return;
       }
       if (cap?.recording && (card.kind === 'sign-produce' || !src?.youtubeId)) {
+        isLocalClip = true;
         if (playNow) clipPending = true;
         if (clipBox.dataset.loading) return;
         clipBox.dataset.loading = '1';
         getBlob(cap.recording).then((b) => {
+          if (destroyed || tok !== cardToken) return;
           if (!b) return clipBox.replaceChildren(h('div', { class: 'pad small', style: { color: '#fff' } }, 'Your recording is on another device.'));
-          player = videoPlayer(clipBox, URL.createObjectURL(b), { onError: () => { speechErr = 'Tap the video or Play again to start the sound.'; draw(); } });
+          player = videoPlayer(clipBox, URL.createObjectURL(b), { onError: () => { if (!destroyed && tok === cardToken) { speechErr = 'Tap the video or Play again to start the sound.'; draw(); } } });
           if (clipPending) { clipPending = false; player.play(); }
         });
       } else if (src?.youtubeId && cap?.t != null) {
+        isLocalClip = false;
         const from = Math.max(0, cap.t - 0.3);
         const end = (cap.end ?? cap.t + 5) + 0.3;
         player = youtubePlayer(clipBox, src.youtubeId, { start: cap.t, autoplay: playNow });
@@ -140,17 +165,17 @@ export function reviewView(app, params, query) {
     };
     const playCurrentClip = () => {
       if (!player) return mountClip(true);
-      if (cap?.t != null && src?.youtubeId) player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3);
-      else player.playClip?.(0, 99);
+      if (!isLocalClip && cap?.t != null && src?.youtubeId) player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3);
+      else player.playClip?.(0, 9999);
     };
     const playTap = () => {
       speechErr = '';
       clipPlayed = true;
       playCurrentClip();
       const btn = root.querySelector('.clip-play');
-      if (btn) btn.textContent = '▶ Play again';
+      if (btn) fill(btn, icon('play', 14), ' Play again');
     };
-    const playBtn = () => h('button', { type: 'button', class: 'btn-soft strong clip-play', style: { alignSelf: 'flex-start' }, onclick: playTap }, clipPlayed ? '▶ Play again' : '▶ Play');
+    const playBtn = () => h('button', { type: 'button', class: 'btn-soft strong clip-play', style: { alignSelf: 'flex-start' }, onclick: playTap }, icon('play', 14), clipPlayed ? ' Play again' : ' Play');
     const exampleBox = (c) => c?.sentence && h('div', { class: 'ctx' },
       shown && c.before && h('span', { class: 'tiny muted' }, c.before),
       h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'), shown && say(c.sentence, cl, 'Hear the sentence')),
@@ -164,14 +189,16 @@ export function reviewView(app, params, query) {
       front.push(h('span', { class: 'small muted' }, 'What does it mean?'), h('div', { class: 'with-speak' }, fitText(h('h1', { class: 'prompt big fit' }, card.front || word.lemma), { lang: cl.code }), say(card.front || word.lemma, cl)));
       if (cap?.sentence && !shown) front.push(context ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
+      const cleanMeaning = sanitizeProducePrompt(meaning, card.back || word.lemma);
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
-        shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
+        shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), cleanMeaning || '—'));
     } else if (card.kind === 'produce') {
-      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, card.front || meaning || '(no meaning yet: add one on the word page)'));
+      const promptText = sanitizeProducePrompt(card.front || meaning, card.back || word.lemma);
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, promptText || '(no meaning yet: add one on the word page)'));
     } else if (card.kind === 'cloze') {
       const parts = cap && clozeParts(cap);
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
-        parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : fitText(h('h1', { class: 'prompt fit' }, word.lemma), { lang: cl.code }),
+        parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : '\u00A0'), parts.after) : h('h1', { class: 'prompt' }, meaning || '(fill-in sentence missing)'),
         meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
       // No autoplay with sound (phones block it): prepare the player quietly and start from her tap.
@@ -184,7 +211,7 @@ export function reviewView(app, params, query) {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'conj') {
       front.push(h('span', { class: 'small muted' }, TENSES[card.tense], ' · ', TENSE_ES[card.tense]),
-        fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[conjPerson(card)]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
+        fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[personIdx]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'pattern-recognize') {
       // The pattern isn't named or marked until the answer: spotting it is part of the card.
       front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, shown ? pmarked : pex.text), say(pex.text, cl)));
@@ -199,9 +226,10 @@ export function reviewView(app, params, query) {
     if (shown) {
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
-        const form = t?.[card.tense]?.[conjPerson(card)] || '?';
+        const row = t?.[card.tense];
+        const form = row?.[personIdx] || '?';
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), say(form, cl)),
-          t && h('p', { class: 'small muted', style: { margin: 0 } }, t[card.tense].map((f, i) => (i === conjPerson(card) ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
+          row && h('p', { class: 'small muted', style: { margin: 0 } }, row.map((f, i) => (i === personIdx ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
       } else if (card.kind === 'pattern-recognize') answer.push(h('div', { class: 'answer', style: { fontSize: '26px' } }, pex.en || '—'),
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''), pat.hint && h('p', { class: 'small muted', style: { margin: 0 } }, pat.hint));
       else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), say(pex.text, cl)),
@@ -227,19 +255,37 @@ export function reviewView(app, params, query) {
 
     const track = card.kind === 'fix' || card.kind === 'conj' ? null : stageTrack(stage);
     const leech = (card.fsrs.lapses || 0) >= LEECH;
-    const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), pat ? 'Try writing it into your next diario entry: using it is what makes it stick.' : ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']);
+    const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), pat
+      ? 'Try writing it into your next diario entry: using it is what makes it stick.'
+      : word.lemma
+        ? ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']
+        : 'Try editing the explanation or using the fix in your next diario entry.');
 
     // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
     const canType = typing() && ['produce', 'cloze', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
     const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
-    const rights = pat ? [pex.text, ...(pex.alts || [])] : card.kind === 'conj' ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[conjPerson(card)]] : card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma, card.back] : [card.back, word.lemma, ...caps.map((c) => c.text)];
+    const rights = pat
+      ? [pex.text, ...(pex.alts || [])]
+      : card.kind === 'conj'
+        ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[personIdx]]
+        : card.kind === 'fix'
+          ? [mistake.right]
+          : card.kind === 'cloze'
+            ? [parts?.answer, card.back]
+            : [card.back, word.lemma, ...caps.map((c) => c.text)];
     let field = null;
     if (canType) {
-      field = h('input', { class: 'inp typed', value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
-        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } } });
+      field = h('input', {
+        class: 'inp typed', value: shown ? (typed?.text || '') : draft,
+        placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)',
+        autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
+        oninput: (e) => { draft = e.target.value; },
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } },
+      });
     }
     function check() {
       if (!field) return;
+      draft = field.value;
       typed = { text: field.value, right: answerMatches(field.value, rights) };
       // A pattern card: her own sentence counts if it uses the pattern (there's more than one right way).
       if (pat && !typed.right && pat.match && q.patternSpan(store, card.lang, pat, field.value)) typed.close = true;
@@ -248,9 +294,12 @@ export function reviewView(app, params, query) {
     }
 
     const grade = (g) => {
-      undo = { card, reviewAt: Date.now() };
-      results.push({ lemma: pat ? pat.name : word.lemma, pattern: !!pat, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
+      const prevStartOn = card.wordKey ? (store.get(card.wordKey)?.startOn ?? null) : null;
+      undo = { card, reviewAt: Date.now(), prevStartOn };
+      const label = pat ? pat.name : (word.lemma || (mistake?.wrong ? mistake.wrong.slice(0, 28) : 'Mistake'));
+      results.push({ lemma: pat ? pat.name : word.lemma, label, pattern: !!pat, mistake: card.kind === 'fix' && !word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       if (practice) {
+        if (card.kind === 'conj') practiceAttempts.set(card.id, (practiceAttempts.get(card.id) || 0) + 1);
         practice.shift();
         if (g === 1) practice.push(card); // missed ones come round again before the end
       } else q.recordReview(store, card, g, undo.reviewAt);
@@ -260,7 +309,10 @@ export function reviewView(app, params, query) {
     const labels = [['Again', 'again'], ['Hard', ''], ['Good', ''], ['Easy', '']];
     // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
     const suggested = typed ? (typed.right || typed.close ? 3 : 1) : 3;
-    const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)), h('i', { class: 'gkey' }, String(i + 1)))));
+    const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) },
+      h('b', null, name),
+      h('span', null, practice ? (i === 0 ? 'come back' : 'done') : whenLabel(opts[i + 1].due, now)),
+      h('i', { class: 'gkey' }, String(i + 1)))));
     const verdict = typed && h('div', { class: `verdict${typed.right || typed.close ? ' right' : ''}` }, typed.close ? [h('b', null, 'You used the pattern'), ' · compare with the sentence below'] : typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
     const panel = h('section', { class: 'rpanel' },
       shown
@@ -271,8 +323,8 @@ export function reviewView(app, params, query) {
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
     const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
     face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new words were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
-    if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
-    if (shown) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
+    if (field && !shown && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => field.focus({ preventScroll: false }));
+    if (shown && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
 
     const remaining = queueNow().length;
     const all = Math.max(total0, done + remaining);
@@ -291,25 +343,21 @@ export function reviewView(app, params, query) {
 
   function undoLast() {
     if (!undo) return;
-    const { card: prev, reviewAt } = undo;
+    const { card: prev, reviewAt, prevStartOn } = undo;
     if (practice) {
+      if (prev.kind === 'conj') practiceAttempts.set(prev.id, Math.max(0, (practiceAttempts.get(prev.id) || 1) - 1));
       const i = practice.lastIndexOf(prev);
-      if (i > 0 && results.at(-1)?.grade === 1) practice.splice(i, 1);
+      if (i >= 0 && results.at(-1)?.grade === 1) practice.splice(i, 1);
       practice.unshift(prev);
     } else {
       store.put(`card:${prev.id}`, prev);
       store.remove(`review:${prev.id}:${reviewAt}`);
+      if (prev.wordKey && prevStartOn != null) store.update(prev.wordKey, (w) => w && { ...w, startOn: prevStartOn });
     }
     results.pop();
     done = Math.max(0, done - 1);
     undo = null;
-    player?.destroy();
-    player = null;
-    clipPlayed = false;
-    clipPending = false;
-    speechErr = '';
-    clipBox = h('div', { class: 'clip' });
-    shown = false;
+    resetCardState();
     card = prev;
     draw();
     toast('Undone.');
@@ -317,10 +365,14 @@ export function reviewView(app, params, query) {
 
   /** What to look at again from this session: the ones she missed, and any that keep slipping. */
   function summary() {
-    const missed = [...new Map(results.filter((r) => r.grade === 1).map((r) => [r.lang + r.lemma, r])).values()];
-    const leeches = [...new Map(results.filter((r) => r.leech).map((r) => [r.lang + r.lemma, r])).values()];
+    const key = (r) => `${r.lang}:${r.pattern ? 'p' : r.mistake ? 'm' : 'w'}:${r.label}`;
+    const missed = [...new Map(results.filter((r) => r.grade === 1).map((r) => [key(r), r])).values()];
+    const leeches = [...new Map(results.filter((r) => r.leech).map((r) => [key(r), r])).values()];
     if (!missed.length && !leeches.length) return done ? h('p', { class: 'muted', style: { margin: 0 } }, 'Nothing missed. Lovely.') : null;
-    const link = (r) => h('a', { class: 'pill', style: { fontSize: '14px', padding: '4px 10px' }, href: r.pattern ? `#/l/${r.lang}/study` : `#/l/${r.lang}/word/${encodeURIComponent(r.lemma)}` }, r.lemma);
+    const link = (r) => h('a', {
+      class: 'pill', style: { fontSize: '14px', padding: '4px 10px' },
+      href: r.pattern ? `#/l/${r.lang}/words?stage=patterns` : r.mistake || !r.lemma ? `#/l/${r.lang}/words?stage=mistakes` : `#/l/${r.lang}/word/${encodeURIComponent(r.lemma)}`,
+    }, r.label);
     return h('div', { class: 'stack s' },
       missed.length > 0 && [h('span', { class: 'small muted' }, 'Look at these again'), h('div', { class: 'row wrap', style: { gap: '6px' } }, missed.map(link))],
       leeches.length > 0 && [h('span', { class: 'small muted' }, 'Keep slipping: give them a picture, a mnemonic or your own sentence'), h('div', { class: 'row wrap', style: { gap: '6px' } }, leeches.map(link))]);
@@ -328,7 +380,8 @@ export function reviewView(app, params, query) {
 
   function doneScreen() {
     const later = q.laterToday(store, langId);
-    const soonest = q.cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
+    const known = q.knownKeys(store, langId);
+    const soonest = q.cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     return screen({
       back: { href: back, label: backLabel }, tag: l?.name,
@@ -338,14 +391,14 @@ export function reviewView(app, params, query) {
         h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'Nothing is waiting right now.'),
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { resetCardState(); card = soonest; draw(); } })),
       foot: roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }
 
   const onKey = (e) => {
-    if (!card || e.target.closest('input, textarea')) return;
-    if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed')) {
+    if (!card || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
+    if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed') && !e.target.closest('button, a, summary, select')) {
       e.preventDefault();
       shown = true;
       draw();
@@ -354,7 +407,8 @@ export function reviewView(app, params, query) {
     } else if (shown && ['1', '2', '3', '4'].includes(e.key)) {
       root.querySelectorAll('.grade')[Number(e.key) - 1]?.click();
     } else if ((e.key === 'z' || e.key === 'Z') && undo) {
-      undoLast();    } else if (e.key === 'h' || e.key === 'H') {
+      undoLast();
+    } else if (e.key === 'h' || e.key === 'H') {
       root.querySelector('.rprompt .with-speak button, .rpanel .with-speak button')?.click(); // hear it
     }
   };
@@ -363,23 +417,35 @@ export function reviewView(app, params, query) {
   // Saved as it goes; it waits until a card is answered, so it knows the language.
   const clock = activeTimer(recentlyActive, (s) => { const lang = langId || results.at(-1)?.lang; if (!results.length || !lang) return false; q.logAutoTime(store, lang, 'Review', s, { carry: timeCarry }); });
   const logClock = () => clock.stop();
-  // Phones: when the keyboard slides up, leave room under the card and keep the answer field in
-  // view, so the field and the grades are never hidden behind it.
+  // Phones: when the keyboard slides up, keep the focused answer field scrolled into view
+  // (main.js owns the global --kb CSS variable so Review and Diario stay in sync).
   const vv = window.visualViewport;
   const onViewport = () => {
-    const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
-    document.documentElement.style.setProperty('--kb', `${Math.round(kb)}px`);
+    const kb = vv ? Math.max(0, innerHeight - vv.height) : 0;
     if (kb > 80) root.querySelector('.typed:focus')?.scrollIntoView({ block: 'center' });
   };
   vv?.addEventListener('resize', onViewport);
   next();
   return {
     el: root,
-    update: () => {}, // the card on screen stays put while syncing; the next one is picked fresh
+    update: () => {
+      if (!card) return;
+      if (card.kind === 'fix') {
+        if (!store.get(`card:${card.id}`) || !store.get(`mistake:${card.mistakeId}`)) {
+          if (practice && practice[0]?.id === card.id) practice.shift();
+          next();
+          return;
+        }
+        if (shown) draw();
+      } else if (card.kind === 'conj' && shown) {
+        draw();
+      }
+    },
     destroy: () => {
+      destroyed = true;
+      stopSpeech();
       logClock();
       vv?.removeEventListener('resize', onViewport);
-      document.documentElement.style.removeProperty('--kb');
       document.removeEventListener('keydown', onKey);
       player?.destroy();
     },

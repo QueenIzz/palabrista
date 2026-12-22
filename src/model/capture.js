@@ -52,16 +52,17 @@ export function captureFromText({ id, lang, sourceId = null, text, selStart, sel
 }
 
 /** Heard something with no transcript (TV, class): rough text, sorted later from the inbox. */
-export function quickCapture({ id, lang, sourceId = null, heard, word = '', lemma = word, t = null, unsure = false, now }) {
-  const at = word ? heard.toLocaleLowerCase('es').indexOf(word.toLocaleLowerCase('es')) : -1;
+export function quickCapture({ id, lang, sourceId = null, heard, word = '', lemma = word, url = null, t = null, unsure = false, now }) {
+  const sentence = String(heard || '').trim();
+  const at = word ? sentence.toLocaleLowerCase('es').indexOf(word.toLocaleLowerCase('es')) : -1;
   return {
     id, lang, sourceId, segIndex: null,
-    text: at >= 0 ? heard.slice(at, at + word.length) : word,
+    text: at >= 0 ? sentence.slice(at, at + word.length) : word,
     lemma: fold(lemma || word),
-    sentence: heard.trim(),
+    sentence,
     span: at >= 0 ? [at, at + word.length] : null,
     before: '', after: '',
-    t, end: null, page: null, url: null,
+    t, end: null, page: null, url,
     meaning: '', note: '', inbox: true, unsure, createdAt: now,
   };
 }

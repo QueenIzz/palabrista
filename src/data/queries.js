@@ -89,8 +89,10 @@ export const inbox = (store, langId) => captures(store, langId).filter((c) => c.
 export function usedLemmas(store, langId) {
   return cached(store, `used:${langId}`, () => {
     const lem = lemmatizer(store, langId);
+    const prefix = `word:${langId}:`;
+    const phrases = store.keys(prefix).map((k) => k.slice(prefix.length)).filter((w) => /\s/.test(w));
     const out = new Set();
-    for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem)) out.add(l);
+    for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem, phrases)) out.add(l);
     return out;
   });
 }
@@ -179,9 +181,13 @@ export function newStartedToday(store, langId, now) {
  * Today's review queue for one language (or all when `langId` is null): due cards first, the most
  * overdue first, then new cards up to the daily limit, in the order they were made.
  */
+export function knownKeys(store, langId) {
+  return new Set(store.list('word:').filter((w) => (w.knownAt || w.stageOverride === 5) && (!langId || w.lang === langId)).map((w) => wordKey(w.lang, w.lemma)));
+}
+
 export function dueQueue(store, langId, now = Date.now()) {
   // Words she marked as already known stay out of review (their cards wait, untouched).
-  const known = new Set(store.list('word:').filter((w) => w.knownAt && (!langId || w.lang === langId)).map((w) => wordKey(w.lang, w.lemma)));
+  const known = knownKeys(store, langId);
   const all = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
   const due = all.filter((c) => c.fsrs.state !== 'new' && c.fsrs.due <= now).sort((a, b) => a.fsrs.due - b.fsrs.due);
   const ids = langId ? [langId] : langs(store).map((l) => l.id);
@@ -225,7 +231,8 @@ export function reviewStatus(store, langId, now = Date.now()) {
   const fresh = due.filter((c) => !(c.fsrs.last && c.fsrs.last >= from));
   const again = due.length - fresh.length;
   const reviewedToday = store.list('review:').some((r) => (!langId || r.lang === langId) && r.at >= from);
-  const upcoming = cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > now);
+  const known = knownKeys(store, langId);
+  const upcoming = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > now);
   const next = upcoming.length ? Math.min(...upcoming.map((c) => c.fsrs.due)) : null;
   const nextCount = next == null ? 0 : upcoming.filter((c) => c.fsrs.due < startOfDay(next) + DAY).length;
   return { due, fresh, again, reviewedToday, done: reviewedToday && !fresh.length, next, nextCount, later: laterToday(store, langId, now) };
@@ -242,8 +249,10 @@ export function whenText(at, now = Date.now()) {
 }
 
 /** Cards that come back later today (learning steps), for "3 more in 10 min". */
-export const laterToday = (store, langId, now = Date.now()) =>
-  cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
+export const laterToday = (store, langId, now = Date.now()) => {
+  const known = knownKeys(store, langId);
+  return cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
+};
 
 /** Make sure a word record exists (and fill its meaning if it had none). Returns its key. */
 export function ensureWord(store, langId, lemma, { meaning = '', pos = '', now = Date.now() } = {}) {
@@ -323,7 +332,7 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
     if (m.cardIds?.length) return practiceCards(store, langId, { ids: m.cardIds, limit: f.limit || m.cardIds.length }, now);
     return practiceCards(store, langId, { ...(m.f || {}), ...(f.limit ? { limit: f.limit } : {}) }, now);
   }
-  const known = new Set(words(store, langId).filter((w) => w.stage === 5).map((w) => w.key));
+  const known = knownKeys(store, langId);
   if (f.ids) {
     const idList = Array.isArray(f.ids) ? f.ids : String(f.ids).split(',').filter(Boolean);
     const idSet = new Set(idList);
@@ -342,10 +351,16 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
   const pstage = new Map(patterns(store, langId).map((p) => [p.key, p.stage]));
   let list = cards(store, langId).filter((c) => {
     if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
-    if (f.patterns === '0' && c.patternKey && !kinds) return false;
-    if (kinds && !kinds.has(c.kind)) return false;
-    if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
-    if (fromSrc && !fromSrc.has(c.wordKey)) return false;
+    if (c.patternKey) {
+      if (f.patterns === '0') return false;
+      if (f.word || fromSrc) return false;
+      // When "Test patterns too" is ON (patterns === '1'), include patterns alongside selected Card types.
+      if (kinds && f.patterns !== '1' && !kinds.has(c.kind)) return false;
+    } else {
+      if (kinds && !kinds.has(c.kind)) return false;
+      if (f.word && c.wordKey !== wordKey(langId, f.word)) return false;
+      if (fromSrc && !fromSrc.has(c.wordKey)) return false;
+    }
     const lemma = c.wordKey?.split(':').slice(2).join(':');
     if (stages && !stages.has(String((c.patternKey ? pstage.get(c.patternKey) : stage.get(lemma)) ?? 1))) return false;
     if (since && (wordsBy.get(c.wordKey)?.createdAt || 0) < since) return false;
@@ -507,7 +522,11 @@ export function wordStart(store, langId, lemma, now = Date.now()) {
   const mine = cards(store, langId).filter((c) => c.wordKey === key && !c.suspended);
   if (!mine.length || mine.some((c) => c.fsrs.state !== 'new')) return null;
   const w = store.get(key) || {};
-  if (w.knownAt) return null;
+  if (w.knownAt || w.stageOverride === 5) return null;
+  if (w.priority === 'later' && (w.laterUntil || 0) > now) {
+    const restDays = Math.max(1, Math.ceil((w.laterUntil - startOfDay(now)) / DAY));
+    return { n: mine.length, ahead: 0, offset: restDays, today: false, first: false, later: true };
+  }
   const from = startOfDay(now);
   const perDay = Math.max(1, settings(store).newPerDay);
   const words = new Map(store.list('word:').filter((x) => x.lang === langId).map((x) => [wordKey(x.lang, x.lemma), x]));
@@ -546,10 +565,11 @@ export function dayText(offset, now = Date.now()) {
 /** Cards coming due on each of the next `days` days (today counts everything overdue too). */
 export function dueByDay(store, langId, now = Date.now(), days = 7) {
   const from = startOfDay(now);
+  const known = knownKeys(store, langId);
   const out = Array.from({ length: days }, (_, i) => ({ at: from + i * DAY, n: 0 }));
   out[0].n = dueQueue(store, langId, now).length;
   for (const c of cards(store, langId)) {
-    if (c.suspended || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
+    if (c.suspended || (c.wordKey && known.has(c.wordKey)) || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
     const i = Math.floor((c.fsrs.due - from) / DAY);
     if (i >= 0 && i < days) out[i].n++;
   }

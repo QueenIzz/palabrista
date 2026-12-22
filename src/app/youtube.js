@@ -31,33 +31,42 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, autoplay =
   host.append(box);
   let player = null;
   let ready = false;
+  let destroyed = false;
   let stopAt = null;
+  let clipSeeked = false;
+  let clipStartedAt = 0;
   let timer = null;
   const queue = [];
-  const whenReady = (fn) => (ready ? fn() : queue.push(fn));
+  const whenReady = (fn) => (!destroyed && (ready ? fn() : queue.push(fn)));
 
   loadApi().then((YT) => {
+    if (destroyed) return;
     player = new YT.Player(box, {
       videoId,
       playerVars: { start: Math.floor(start || 0), end: end ? Math.ceil(end) : undefined, autoplay: autoplay ? 1 : undefined, rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 0 },
       events: {
         onReady: () => {
+          if (destroyed) { try { player?.destroy(); } catch {} return; }
           ready = true;
           queue.splice(0).forEach((f) => f());
         },
-        onError: (e) => onError?.(e.data),
+        onError: (e) => !destroyed && onError?.(e.data),
       },
     });
     timer = setInterval(() => {
-      if (!ready || typeof player.getCurrentTime !== 'function') return;
+      if (destroyed || !ready || typeof player.getCurrentTime !== 'function') return;
       const t = player.getCurrentTime();
-      if (stopAt != null && t >= stopAt) {
-        player.pauseVideo();
-        stopAt = null;
+      if (stopAt != null) {
+        if (!clipSeeked && (t < stopAt || Date.now() - clipStartedAt > 1500)) clipSeeked = true;
+        if (clipSeeked && t >= stopAt) {
+          player.pauseVideo();
+          stopAt = null;
+        }
       }
       onTime?.(t);
     }, 250);
   }).catch((e) => {
+    if (destroyed) return;
     box.className = 'player-off';
     box.textContent = e.message;
     onError?.(e.message);
@@ -70,18 +79,22 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, autoplay =
       if (play) player.playVideo();
     }),
     playClip: (from, to) => whenReady(() => {
-      player.seekTo(from, true);
       stopAt = to;
+      clipSeeked = false;
+      clipStartedAt = Date.now();
+      player.seekTo(from, true);
       player.playVideo();
     }),
     play: () => whenReady(() => player.playVideo()),
     pause: () => whenReady(() => player.pauseVideo()),
     toggle: () => whenReady(() => (player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo())),
-    time: () => (ready ? player.getCurrentTime() : 0),
-    duration: () => (ready && typeof player.getDuration === 'function' ? player.getDuration() : 0),
-    playing: () => ready && typeof player.getPlayerState === 'function' && player.getPlayerState() === 1,
+    time: () => (ready && !destroyed ? player.getCurrentTime() : 0),
+    duration: () => (ready && !destroyed && typeof player.getDuration === 'function' ? player.getDuration() : 0),
+    playing: () => ready && !destroyed && typeof player.getPlayerState === 'function' && player.getPlayerState() === 1,
     setRate: (r) => whenReady(() => player.setPlaybackRate(r)),
     destroy() {
+      destroyed = true;
+      queue.length = 0;
       clearInterval(timer);
       try {
         player?.destroy();
@@ -124,9 +137,13 @@ export function videoPlayer(host, src, { onTime, onError, muted = false } = {}) 
     },
     play: safePlay,
     pause: () => v.pause(),
-    toggle: () => (v.paused ? v.play() : v.pause()),
+    toggle: () => (v.paused ? safePlay() : v.pause()),
     time: () => v.currentTime,
     setRate: (r) => (v.playbackRate = r),
-    destroy: () => v.remove(),
+    destroy: () => {
+      v.pause();
+      if (typeof src === 'string' && src.startsWith('blob:')) URL.revokeObjectURL(src);
+      v.remove();
+    },
   };
 }

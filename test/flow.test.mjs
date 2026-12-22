@@ -431,4 +431,34 @@ test('practiceCards supports custom card-ID groups (mix/ids) and excluding patte
   assert.ok(withPats.some((c) => c.patternKey));
   assert.ok(withoutPats.every((c) => !c.patternKey));
   assert.equal(withPats.length - withoutPats.length, 2);
+
+  // patterns: '1' with kind filter includes patterns alongside selected word kinds, but src filter skips patterns
+  const withKindAndPats = q.practiceCards(store, 'es', { kind: 'recognize', patterns: '1', limit: 99 }, T0 + 13);
+  assert.ok(withKindAndPats.some((c) => c.kind === 'recognize'));
+  assert.ok(withKindAndPats.some((c) => c.patternKey));
+  store.put('capture:s1c', { id: 's1c', lang: 'es', lemma: 'uno', text: 'uno', sourceId: 's1', createdAt: T0 });
+  const withSrcAndPats = q.practiceCards(store, 'es', { src: 's1', patterns: '1', limit: 99 }, T0 + 14);
+  assert.ok(withSrcAndPats.every((c) => !c.patternKey));
+});
+
+test('extractJson handles object with nested array, C2 is reachable, Later wordStart reports rest days, and stageOverride 5 is known', async () => {
+  const pl = parsePlacement('Here is your result: {"levels":{"reading":"B2"},"next":["Read novels"]} Hope that helps!');
+  assert.equal(pl.levels.reading, 'B2');
+  assert.deepEqual(pl.next, ['Read novels']);
+
+  const { skillProgress, CAN_DO } = await import('../src/model/cefr.js');
+  const allC2 = new Set(CAN_DO.C2.reading.map((_, i) => `C2.reading.${i}`));
+  assert.equal(skillProgress('reading', 'C1', (k) => allC2.has(k)).level, 'C2');
+
+  const store = setup();
+  q.addWordCards(store, 'es', 'despues', ['recognize'], T0);
+  q.setPriority(store, 'es', 'despues', 'later', T0);
+  const ws = q.wordStart(store, 'es', 'despues', T0 + 1000);
+  assert.equal(ws.later, true);
+  assert.ok(ws.offset >= 59, `expected ~60 days offset, got ${ws.offset}`);
+
+  q.addWordCards(store, 'es', 'sabido', ['recognize'], T0);
+  store.update('word:es:sabido', (w) => ({ ...w, stageOverride: 5 }));
+  assert.equal(q.dueQueue(store, 'es', T0 + 1000).some((c) => c.wordKey === 'word:es:sabido'), false);
+  assert.equal(q.dueByDay(store, 'es', T0 + 1000)[0].n, 0);
 });

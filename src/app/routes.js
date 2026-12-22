@@ -49,7 +49,10 @@ export const routes = [
   // Mistakes live inside Words › Mistakes (plus a sheet to add one).
   ['/l/:lang/mistakes', (app, params, query) => {
     history.replaceState(null, '', `#/l/${params.lang}/words?stage=mistakes`);
-    if (query.new) setTimeout(() => import('./views/mistakes.js').then((m) => m.mistakeSheet(app, app.store.get(`lang:${params.lang}`))), 0);
+    if (query.new) setTimeout(() => import('./views/mistakes.js').then((m) => {
+      const l = app.store.get(`lang:${params.lang}`);
+      if (l && location.hash.startsWith(`#/l/${params.lang}/words`)) m.mistakeSheet(app, l);
+    }), 0);
     return wordsView(app, params, { stage: 'mistakes' });
   }],
   ['/l/:lang/time', timeView],

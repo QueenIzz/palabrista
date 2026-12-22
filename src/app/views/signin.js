@@ -56,6 +56,8 @@ export function signInView(app, query = {}) {
   const root = h('div', { class: 'si-card card' });
   const email = input({ type: 'email', autocomplete: 'username', placeholder: 'you@example.com', 'aria-label': 'Email' });
   const pw = input({ type: 'password', autocomplete: 'current-password', placeholder: '••••••••', 'aria-label': 'Password' });
+  const npw = input({ type: 'password', autocomplete: 'new-password', placeholder: '••••••••', 'aria-label': 'New password' });
+  const showNpw = h('input', { type: 'checkbox', class: 'tick', onchange: (e) => (npw.type = e.target.checked ? 'text' : 'password') });
   const localWords = () => q.langs(store).reduce((a, l) => a.concat(q.words(store, l.id)), []);
 
   const label = (t, el, hint) => h('label', { class: 'si-field' }, h('b', null, t), el, hint);
@@ -93,8 +95,8 @@ export function signInView(app, query = {}) {
   const signIn = () => run(async () => {
     // Tried it on this device first? Ask what happens to those words before they meet the account.
     if (deviceOnly() && !decided && localWords().length) { mode = 'local'; return; }
-    if (decided === 'out') store.forget();
-    await cloud.signIn(email.value.trim(), pw.value);
+    // Never wipe local words until signIn succeeds!
+    await cloud.signIn(email.value.trim(), pw.value, { forgetLocal: decided === 'out' });
     finish();
   });
 
@@ -147,22 +149,23 @@ export function signInView(app, query = {}) {
     if (mode === 'local') {
       const ws = localWords();
       return fill(root, h('div', { class: 'stack si-form' },
+        h('button', { type: 'button', class: 'btn-link small si-back', onclick: () => setMode('in') }, '‹ Back to sign in'),
         h('span', { class: 'si-badge rose', html: MARK }),
         h('h1', null, `${ws.length} ${ws.length === 1 ? 'word' : 'words'} on this device`), h('p', { class: 'si-sub' }, 'You saved these before signing in.'),
         h('div', { class: 'chips' }, ws.slice(0, 4).map((w) => h('span', { class: 'chip-p', style: { fontWeight: 800 } }, w.lemma)), ws.length > 4 && h('span', { class: 'chip-p' }, `+ ${ws.length - 4} more`)),
         primary('Add them to my account', () => { decided = 'add'; mode = 'in'; signIn(); }),
-        h('button', { type: 'button', class: 'si-ghost', onclick: () => { if (confirm('Leave these words out? They are removed from this device; nothing in your account changes.')) { decided = 'out'; mode = 'in'; signIn(); } } }, 'Leave them out'),
+        h('button', { type: 'button', class: 'si-ghost', onclick: () => { if (confirm('Leave these words out? They are removed from this device after you sign in; nothing in your account changes.')) { decided = 'out'; mode = 'in'; signIn(); } } }, 'Leave them out'),
         h('p', { class: 'tiny muted', style: { margin: 0 } }, 'Nothing is lost either way: words already in your account stay.')));
     }
     if (mode === 'reset') {
-      const npw = input({ type: 'password', autocomplete: 'new-password', placeholder: '••••••••', 'aria-label': 'New password' });
       return fill(root, h('form', { class: 'stack si-form', onsubmit: (e) => { e.preventDefault(); run(async () => { if (npw.value.length < 8) throw new Error('8 or more characters, please.'); await cloud.updatePassword(npw.value); toast('Saved. You are signed in.'); finish(); }); } },
         h('h1', null, 'Una contraseña nueva'), h('p', { class: 'si-sub' }, 'Choose a new password', cloud.user()?.email ? [' for ', cloud.user().email] : '', '.'),
         label('New password', npw, h('span', { class: 'tiny muted' }, '8 or more characters')),
-        h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', onchange: (e) => (npw.type = e.target.checked ? 'text' : 'password') }), h('span', { class: 'small' }, 'Show password')),
-        err, primary('Save and sign in')));
+        h('label', { class: 'row', style: { gap: '10px' } }, showNpw, h('span', { class: 'small' }, 'Show password')),
+        err, primary('Save and sign in', null, { disabled: off })));
     }
-    return null;
+    mode = 'in';
+    return draw();
   }
   draw();
   const redraw = () => root.isConnected && draw();

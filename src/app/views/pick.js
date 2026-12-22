@@ -1,7 +1,7 @@
 // Pick & Save Custom Cards: hand-pick individual cards from a language to save as a custom
 // study group (stored as mix:<id> with cardIds: [...]), or edit an existing custom group.
 
-import { h, fill, screen, langNav, smallButton, input, toast, plural, STAGE, langEn } from '../ui.js';
+import { h, fill, screen, langNav, smallButton, input, toast, plural, STAGE, langEn, sheet, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
@@ -28,11 +28,11 @@ function cardInfo(store, c, caps, words, pats, stages) {
     answer = w?.meaning || 'conjugation';
   } else if (c.kind === 'cloze') {
     const cap = caps.get(c.captureId);
-    front = cap?.sentence && cap.span ? `${cap.sentence.slice(0, cap.span[0])}____${cap.sentence.slice(cap.span[1])}` : lemma;
-    answer = w?.meaning || lemma;
+    front = c.front || (cap?.sentence && cap.span ? `${cap.sentence.slice(0, cap.span[0])}____${cap.sentence.slice(cap.span[1])}` : lemma);
+    answer = c.back || w?.meaning || lemma;
   } else if (c.kind === 'produce' || c.kind === 'sign-produce') {
-    front = w?.meaning || lemma;
-    answer = lemma;
+    front = c.front || w?.meaning || lemma;
+    answer = c.back || lemma;
   }
   const stage = p ? p.stage : (stages.get(lemma) ?? 1);
   return { front, answer, lemma, stage, kindLabel: c.patternKey ? 'Pattern' : (KIND_NAME[c.kind] || c.kind) };
@@ -44,19 +44,27 @@ export function pickCardsView(app, { lang: id }, query) {
   if (!l) return { el: screen({ back: { href: '#/languages', label: 'Languages' }, body: h('p', null, 'Language not found.') }) };
 
   const existing = query.mix ? store.get(`mix:${query.mix}`) : null;
-  const known = new Set(q.words(store, id).filter((w) => w.stage === 5).map((w) => w.key));
+  const known = q.knownKeys(store, id);
   const all = q.cards(store, id).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
-  const caps = new Map(q.captures(store, id).map((c) => [c.id, c]));
+  const allCaps = q.captures(store, id);
+  const caps = new Map(allCaps.map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));
   const pats = new Map(q.patterns(store, id).map((p) => [p.key, p]));
   const stages = q.stageMap(store, id);
-  const sources = q.sources(store, id).filter((s) => q.captures(store, id).some((c) => c.sourceId === s.id));
+  const srcById = new Map(q.sources(store, id).map((s) => [s.id, s]));
+  const sources = q.sources(store, id).filter((s) => allCaps.some((c) => c.sourceId === s.id));
   const bySource = new Map();
-  for (const c of q.captures(store, id)) {
+  const wordSources = new Map();
+  for (const c of allCaps) {
     if (!c.sourceId) continue;
     const wk = `word:${id}:${c.lemma}`;
     if (!bySource.has(c.sourceId)) bySource.set(c.sourceId, new Set());
     bySource.get(c.sourceId).add(wk);
+    const title = srcById.get(c.sourceId)?.title;
+    if (title) {
+      if (!wordSources.has(wk)) wordSources.set(wk, new Set());
+      wordSources.get(wk).add(title);
+    }
   }
 
   const infoMap = new Map(all.map((c) => [c.id, cardInfo(store, c, caps, words, pats, stages)]));
@@ -72,7 +80,7 @@ export function pickCardsView(app, { lang: id }, query) {
     for (const c of pre) selected.add(c.id);
   }
 
-  const st = { q: '', filter: 'all', limit: 60 };
+  const st = { q: '', filter: 'all', limit: 60, moreSources: false };
   const nameInput = input({ value: existing?.name || '', placeholder: 'e.g. Valeria tricky verbs & patterns' });
   const searchInput = input({ class: 'inp search', type: 'search', placeholder: 'Search word, meaning, or source…' });
   const wide = () => matchMedia('(min-width: 900px)').matches;
@@ -81,6 +89,7 @@ export function pickCardsView(app, { lang: id }, query) {
   const filtersBox = h('div', { class: 'chips' });
   const selectVisBtn = h('button', { type: 'button', class: 'btn-small' });
   const sideBox = h('section', { class: 'card pad stack pick-side' });
+  const mobileBar = h('div', { class: 'pick-bar glass' });
 
   const filtered = () => {
     const qf = fold(st.q.trim());
@@ -95,14 +104,15 @@ export function pickCardsView(app, { lang: id }, query) {
         if (!bySource.get(sid)?.has(c.wordKey)) return false;
       }
       if (qf) {
-        const hay = [info.front, info.answer, info.lemma, info.kindLabel].map(fold);
+        const srcTitles = c.wordKey ? [...(wordSources.get(c.wordKey) || [])] : [];
+        const hay = [info.front, info.answer, info.lemma, info.kindLabel, ...srcTitles].map(fold);
         if (!hay.some((x) => x.includes(qf))) return false;
       }
       return true;
     });
   };
 
-  function saveGroup(andStart) {
+  function saveGroup(andStart, onDone) {
     if (!selected.size) return toast('Pick at least one card first.');
     const nm = nameInput.value.trim() || `Custom group (${selected.size})`;
     const mid = existing ? existing.id : newId();
@@ -114,6 +124,7 @@ export function pickCardsView(app, { lang: id }, query) {
       createdAt: existing?.createdAt || Date.now(),
       updatedAt: Date.now(),
     });
+    onDone?.();
     if (andStart) {
       app.go(`#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'study', mix: mid })}`);
     } else {
@@ -122,11 +133,47 @@ export function pickCardsView(app, { lang: id }, query) {
     }
   }
 
+  function openMobileSaveSheet() {
+    const body = h('div', { class: 'stack' });
+    let s;
+    const drawSheet = () => {
+      const ids = [...selected];
+      const shownChips = ids.slice(0, 6);
+      const extra = ids.length - shownChips.length;
+      fill(body,
+        h('div', { class: 'sheet-head' },
+          h('h2', null, existing ? 'Edit custom group' : 'Save custom group'),
+          h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+        h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Group name'), nameInput),
+        h('div', { class: 'stack s' },
+          h('div', { class: 'row between' },
+            h('span', { class: 'field-l' }, `${plural(ids.length, 'card')} picked`),
+            ids.length > 0 && h('button', { type: 'button', class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => { selected.clear(); draw(); drawSheet(); } }, 'Clear all')),
+          ids.length
+            ? h('div', { class: 'pick-chips' },
+              shownChips.map((cid) => {
+                const label = (infoMap.get(cid)?.front || cid).slice(0, 26);
+                return h('span', { class: 'pick-chip' }, label, h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: () => { selected.delete(cid); draw(); drawSheet(); } }, '×'));
+              }),
+              extra > 0 && h('span', { class: 'pick-chip more' }, `+${extra} more`))
+            : h('span', { class: 'small muted' }, 'No cards picked yet.')),
+        h('button', { type: 'button', class: 'btn-coral full', disabled: !ids.length || null, onclick: () => saveGroup(false, () => s.close()) }, existing ? 'Save changes & return to Study' : 'Save group & return to Study'),
+        h('button', { type: 'button', class: 'btn-sky full', disabled: !ids.length || null, onclick: () => saveGroup(true, () => s.close()) }, `Save & start ${ids.length} ${ids.length === 1 ? 'card' : 'cards'} →`));
+    };
+    drawSheet();
+    s = sheet(body, { label: 'Save custom group' });
+  }
+
   function drawSide() {
     const ids = [...selected];
-    const maxChips = wide() ? 8 : 3;
-    const shownChips = ids.slice(0, maxChips);
+    const shownChips = ids.slice(0, 8);
     const extra = ids.length - shownChips.length;
+    fill(mobileBar,
+      h('span', { class: 'small' }, h('b', null, plural(ids.length, 'card')), ' picked'),
+      h('div', { class: 'row', style: { gap: '8px' } },
+        ids.length > 0 && h('button', { type: 'button', class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => { selected.clear(); draw(); } }, 'Clear'),
+        h('button', { type: 'button', class: 'btn-coral', style: { height: '38px', padding: '0 16px', fontSize: '14px' }, disabled: !ids.length || null, onclick: openMobileSaveSheet }, existing ? 'Save changes →' : 'Save group →')));
+    if (!wide()) return;
     fill(sideBox,
       h('div', { class: 'row between' },
         h('h2', null, existing ? 'Edit custom group' : 'Custom group'),
@@ -159,18 +206,24 @@ export function pickCardsView(app, { lang: id }, query) {
       draw();
     };
 
+    const visSources = st.moreSources ? sources : sources.slice(0, 2);
     const filterOpts = [
       ['all', `All · ${all.length}`],
       ['selected', `Selected · ${selected.size}`],
-      ...sources.slice(0, 2).map((s) => [`src:${s.id}`, s.title]),
+      ...visSources.map((s) => [`src:${s.id}`, s.title]),
       ['hardest', 'Hardest'],
       ...(!l.signed && all.some((c) => c.kind === 'conj') ? [['conj', 'Conjugation']] : []),
       ...(all.some((c) => c.patternKey) ? [['patterns', 'Patterns']] : []),
     ];
-    fill(filtersBox, filterOpts.map(([k, label]) => h('button', {
-      type: 'button', class: `chip-s${st.filter === k ? ' on' : ''}`,
-      onclick: () => { st.filter = k; st.limit = 60; draw(); },
-    }, label)));
+    fill(filtersBox,
+      filterOpts.map(([k, label]) => h('button', {
+        type: 'button', class: `chip-s${st.filter === k ? ' on' : ''}`,
+        onclick: () => { st.filter = k; st.limit = 60; draw(); },
+      }, label)),
+      sources.length > 2 && !st.moreSources && h('button', {
+        type: 'button', class: 'chip-s',
+        onclick: () => { st.moreSources = true; draw(); },
+      }, `+ ${sources.length - 2} more…`));
 
     const toggleCard = (cid) => { selected.has(cid) ? selected.delete(cid) : selected.add(cid); draw(); };
     const stagePill = (s) => h('span', { class: `stage-pill s${s}` }, STAGE[s]?.name || 'Seen');
@@ -232,8 +285,10 @@ export function pickCardsView(app, { lang: id }, query) {
             !wide() && h('p', { class: 'small muted', style: { margin: '4px 0 0' } }, `${plural(all.length, 'card')} in ${langEn(l)} · saved groups appear in Extra practice`)),
           wide() && h('span', { class: 'small muted' }, `${plural(all.length, 'card')} in ${langEn(l)}`)),
         h('div', { class: 'pick-grid' }, mainPane, sideBox),
+        mobileBar,
       ],
       nav: langNav(id, 'study', () => addSheet(app, l)),
     }),
+    update: () => {},
   };
 }

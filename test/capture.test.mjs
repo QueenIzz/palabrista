@@ -52,6 +52,9 @@ test('quick capture lands in the inbox; a word not found in the line still saves
   const b = quickCapture({ id: 'q2', lang: 'es', heard: 'algo rápido', word: 'despacio', now: NOW });
   assert.equal(b.span, null);
   assert.equal(clozeParts(b), null);
+  const c = quickCapture({ id: 'q3', lang: 'es', heard: '   de repente llovió', word: 'repente', url: 'https://example.org/a', now: NOW });
+  assert.equal(c.url, 'https://example.org/a');
+  assert.equal(c.sentence.slice(...c.span), 'repente');
 });
 
 test('cards: no duplicate word cards, no cloze without a sentence, no listening without a time', () => {
@@ -106,6 +109,18 @@ test('a word copied from the diario prompt is not counted as used', () => {
   assert.ok(!used.has('hoy'), 'hoy is in the prompt');
   assert.ok(used.has('playa'));
   assert.ok(usedInEntry({ text: 'hoy' }, lem).has('hoy'), 'no prompt: everything counts');
+});
+
+test('saved phrases count as used in the diario (including conjugated forms), unless copied from prompt', () => {
+  const lem = (w) => ({ echo: 'echar', di: 'dar' }[w.toLowerCase()] || w.toLowerCase());
+  const phrases = ['de repente', 'echar de menos', 'darse cuenta'];
+  const used = usedInEntry({
+    prompt: 'Cuenta algo que pasó de repente.',
+    text: 'De repente me di cuenta de que echo de menos el mar.',
+  }, lem, phrases);
+  assert.ok(!used.has('de repente'), 'phrase in prompt is ignored');
+  assert.ok(used.has('darse cuenta'), 'pronominal phrase counts');
+  assert.ok(used.has('echar de menos'), 'conjugated phrase counts');
 });
 
 test('defaultPracticeKinds picks automatic practice modes from stage, context and Settings prefs', () => {

@@ -67,7 +67,7 @@ Filling words (fill_words), the main job:
 - grammar: one or two short lines, only what helps: gender and article for nouns (el/la), irregular or stem-changing forms for verbs, a common set phrase. No grammar lecture.
 - image: only for concrete, picturable nouns (perro, cuchara, playa), never for verbs, adjectives or abstract nouns. Use find_images, pick a clear photo of the thing itself, and pass its url, thumb, credit and page. If nothing clear comes up, leave it out.
 - region: "spain" or "latam" when a word or an example is said mostly in one place (grifo / llave, tarta / pay); leave it out when it is said everywhere. She lives in Texas and visits Madrid, so mention the other region's word in grammar when there is one.
-- Fill meaning or pos only when they are empty (her own are never replaced).
+- Fill meaning or pos only when they are empty (her own are never replaced). Never put the Spanish word itself inside meaning (e.g. write "to make fun of", not "to make fun of (burlarse de)"); put reflexive/preposition usage in grammar instead.
 - To undo your own work, pass clear: ["examples", "grammar", "image", "region"] (any of them). Her meaning, notes and kind of word are hers and can't be cleared.
 - Sign languages (ASL): skip examples and images; grammar notes only if truly useful.
 
@@ -449,7 +449,7 @@ async function wordData(db, lang) {
   return { words, cardsBy, capsBy };
 }
 
-const isKnown = (w) => w.stageOverride === 4 || !!w.knownAt;
+const isKnown = (w) => w.stageOverride === 5 || (!!w.knownAt && !w.usedAt);
 const dateOf = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : '');
 
 /** known (she knew it already), learning (cards in review), paused (every card paused) or no_cards. */
@@ -832,7 +832,10 @@ async function setStatus(db, args) {
       }
     } else if (status === 'paused') {
       if (!cards.length) did.push('no cards to pause');
-      else await setCards(true);
+      else {
+        if (isKnown(w)) w = await update(db, r.key, (x) => x && { ...x, knownAt: null, stageOverride: x.stageOverride === 5 ? null : x.stageOverride }, dry);
+        await setCards(true);
+      }
     }
     const after = statusOf(w, cards);
     out.push({ lemma, before, after, ...(did.length ? { did: did.join('; ') } : {}) });
@@ -872,13 +875,20 @@ async function refileWord(db, args) {
     return any ? next : undefined;
   });
 
-  // 2. cards: move, and merge a word card that the right word already has
+  // 2. cards: move, and merge any duplicate word or conjugation card that the right word already has
   const cards = (await db.list('card:')).filter((r) => r.value && r.value.lang === lang);
-  const there = new Map(cards.filter((r) => r.value.wordKey === toKey && WORD_KINDS.has(r.value.kind)).map((r) => [r.value.kind, r]));
+  const cardSig = (c) => (c.kind === 'conj' ? `conj|${c.tense}` : WORD_KINDS.has(c.kind) ? c.kind : null);
+  const there = new Map();
+  for (const r of cards) {
+    if (r.value.wordKey !== toKey) continue;
+    const sig = cardSig(r.value);
+    if (sig) there.set(sig, r);
+  }
   let moved = 0;
   let merged = 0;
   for (const r of cards.filter((x) => x.value.wordKey === fromKey)) {
-    const dup = WORD_KINDS.has(r.value.kind) ? there.get(r.value.kind) : null;
+    const sig = cardSig(r.value);
+    const dup = sig ? there.get(sig) : null;
     if (dup) {
       const keepMine = (r.value.fsrs?.reps || 0) > (dup.value.fsrs?.reps || 0);
       await remove(db, keepMine ? dup.key : r.key);
@@ -886,15 +896,26 @@ async function refileWord(db, args) {
       if (!keepMine) continue;
     }
     await update(db, r.key, (c) => (c ? { ...c, wordKey: toKey } : undefined));
+    if (sig) there.set(sig, { ...r, value: { ...r.value, wordKey: toKey } });
     moved++;
   }
 
-  // 3. saved sentences
+  // 3. saved sentences, mistakes, and existing lemma fixes pointing to `from`
   let sentences = 0;
   for (const r of await db.list('capture:')) {
     if (r.value?.lang !== lang || r.value.lemma !== from) continue;
     await update(db, r.key, (c) => (c ? { ...c, lemma: to } : undefined));
     sentences++;
+  }
+  let mistakes = 0;
+  for (const r of await db.list('mistake:')) {
+    if (r.value?.lang !== lang || r.value.lemma !== from) continue;
+    await update(db, r.key, (m) => (m ? { ...m, lemma: to } : undefined));
+    mistakes++;
+  }
+  for (const r of await db.list(`lemmafix:${lang}:`)) {
+    if (r.value?.lemma !== from) continue;
+    await update(db, r.key, (f) => (f ? { ...f, lemma: to } : undefined));
   }
 
   // 4. remember the form, so the next capture of it files under the right word
@@ -902,7 +923,7 @@ async function refileWord(db, args) {
 
   // 5. the wrong word goes
   await remove(db, fromKey);
-  return { refiled: `${from} → ${to}`, cards_moved: moved, duplicate_cards_merged: merged, sentences_moved: sentences, reason: str(args.reason, 300) || undefined };
+  return { refiled: `${from} → ${to}`, cards_moved: moved, duplicate_cards_merged: merged, sentences_moved: sentences, ...(mistakes ? { mistakes_moved: mistakes } : {}), reason: str(args.reason, 300) || undefined };
 }
 
 /* ── pictures ─────────────────────────────────────────────────────────────────────────────── */

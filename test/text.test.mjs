@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tokenize, fold, sentences, sentenceAround, neighbors } from '../src/model/text.js';
+import { tokenize, fold, sentences, sentenceAround, neighbors, findPhrases, suggestIdiom, sanitizeProducePrompt } from '../src/model/text.js';
 import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs, isPlaceNote, placeStart, placeNote } from '../src/model/transcript.js';
 import { makeLemmatizer, wordKey, guessSpanish } from '../src/model/lemma.js';
 
@@ -44,6 +44,8 @@ test('VTT from YouTube drops the repeated rolling line', () => {
   const vtt = 'WEBVTT\nKind: captions\nLanguage: es\n\n00:00:01.000 --> 00:00:03.000 align:start position:0%\nen mi familia la<00:00:01.500><c> Navidad</c>\n\n00:00:03.000 --> 00:00:05.000 align:start position:0%\nen mi familia la Navidad\nempieza en diciembre\n';
   assert.equal(detectFormat(vtt), 'vtt');
   assert.deepEqual(parseTranscript(vtt).segments.map((s) => s.text), ['en mi familia la Navidad', 'empieza en diciembre']);
+  const ent = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n&quot;No s&#39;est&apos;a&quot; &amp; &lt;2&gt;&nbsp;aquí\n';
+  assert.equal(parseTranscript(ent).segments[0].text, '"No s\'est\'a" & <2> aquí');
 });
 
 test("YouTube's Show transcript panel, both copy shapes", () => {
@@ -137,4 +139,55 @@ test('a video place: written as "m:ss of m:ss", read back, and her own notes lef
   assert.equal(isPlaceNote(''), true);
   assert.equal(isPlaceNote('18:40 / 42:00'), true);
   assert.equal(isPlaceNote('S1 E3, 18:40'), false);
+});
+
+test('findPhrases matches fixed phrases, conjugated verbs, and pronominal phrases without crossing sentences', () => {
+  const lem = makeLemmatizer({ echo: 'echar', di: 'dar', dio: 'dar', burles: 'burlarse' });
+  const lemBase = (w) => ({ echo: 'echar', di: 'dar', dio: 'dar', burles: 'burlar' }[fold(w)] || lem(w));
+  const phrases = ['de repente', 'echar de menos', 'darse cuenta', 'burlarse de', 'a punto de', 'a punto'];
+
+  const s1 = 'Mateo se levantó de repente. Echo de menos a mi familia.';
+  const h1 = findPhrases(s1, phrases, lemBase);
+  assert.deepEqual(h1.map((m) => [m.phrase, s1.slice(m.start, m.end)]), [
+    ['de repente', 'de repente'],
+    ['echar de menos', 'Echo de menos'],
+  ]);
+
+  const s2 = 'Me di cuenta ayer y no te burles de él.';
+  const h2 = findPhrases(s2, phrases, lemBase);
+  assert.deepEqual(h2.map((m) => [m.phrase, s2.slice(m.start, m.end)]), [
+    ['darse cuenta', 'Me di cuenta'],
+    ['burlarse de', 'te burles de'],
+  ]);
+
+  // Longest phrase wins over shorter overlapping phrase
+  const s3 = 'Estaba a punto de salir.';
+  assert.deepEqual(findPhrases(s3, phrases, lemBase).map((m) => m.phrase), ['a punto de']);
+
+  // Never matches across sentence boundaries
+  assert.deepEqual(findPhrases('Habló de. Repente llegó.', phrases, lemBase), []);
+});
+
+test('suggestIdiom detects known phrase around the tapped word from gloss', () => {
+  const s = 'Mateo se levantó de repente.';
+  const at = s.indexOf('repente');
+  const hit = suggestIdiom(s, at, at + 7, 'de repente: suddenly');
+  assert.deepEqual(hit, { phrase: 'de repente', meaning: 'suddenly', start: s.indexOf('de repente'), end: s.indexOf('de repente') + 10 });
+
+  const s2 = 'Estoy de acuerdo contigo.';
+  const a2 = s2.indexOf('acuerdo');
+  const hit2 = suggestIdiom(s2, a2, a2 + 7, 'agreement; de acuerdo: OK, agreed');
+  assert.equal(hit2.phrase, 'de acuerdo');
+  assert.equal(hit2.meaning, 'OK, agreed');
+
+  assert.equal(suggestIdiom('Un acuerdo justo.', 3, 10, 'agreement; de acuerdo: OK, agreed'), null);
+});
+
+test('sanitizeProducePrompt strips leaked Spanish target without harming English cognates', () => {
+  assert.equal(sanitizeProducePrompt('to make fun of (burlarse de)', 'burlarse'), 'to make fun of');
+  assert.equal(sanitizeProducePrompt('de repente: suddenly', 'repente'), 'suddenly');
+  assert.equal(sanitizeProducePrompt('to finish; acabar de: to have just', 'acabar'), 'to finish; to have just');
+  assert.equal(sanitizeProducePrompt('to bring closer; acercarse: to approach', 'acercar'), 'to bring closer; to approach');
+  assert.equal(sanitizeProducePrompt('idea', 'idea'), 'idea');
+  assert.equal(sanitizeProducePrompt('to miss (someone)', 'extrañar'), 'to miss (someone)');
 });

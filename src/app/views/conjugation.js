@@ -9,16 +9,22 @@ import { conjugate, isVerb, findForm, PERSONS, TENSES, TENSE_ES } from '../../mo
 import { newSchedule } from '../../model/fsrs.js';
 import { fold } from '../../model/text.js';
 
+const REFL = ['me', 'te', 'se', 'nos', 'se'];
+
 /** The verb's table, or null when the word isn't a Spanish verb. */
 export function verbTable(l, lemma, pos = '') {
   if (l.signed || !/^es/.test(l.code || 'es') || !isVerb(lemma)) return null;
   const forms = builtInForms(l);
-  const base = lemma.replace(/se$/, '');
+  const reflexive = lemma.endsWith('se');
+  const base = reflexive ? lemma.slice(0, -2) : lemma;
   const t = conjugate(base, (f) => forms[f] === base);
   if (!t) return null;
   // Not every word ending in -ar is a verb (lugar, mujer): trust her "verb", else the form table.
   if (!/verb|verbo/i.test(pos) && !t.pres.some((f) => forms[f] === base)) return null;
-  return t;
+  if (!reflexive) return t;
+  const out = { ...t };
+  for (const k of Object.keys(TENSES)) out[k] = t[k].map((f, i) => `${REFL[i]} ${f}`);
+  return out;
 }
 
 export const drilled = (store, langId) => store.get(`conjdrill:${langId}`)?.tenses || [];
@@ -41,8 +47,8 @@ export function ensureConjCards(store, l, now = Date.now()) {
   return made;
 }
 
-/** Which person a Conjugation card asks this time: a different one each review. */
-export const conjPerson = (card) => ((card.fsrs.reps || 0) * 2 + card.id.length) % 5;
+/** Which person a Conjugation card asks this time: a different one each review (or practice run). */
+export const conjPerson = (card, offset = 0) => ((card.fsrs.reps || 0) * 2 + card.id.length + offset) % 5;
 
 /** Tense toggles: which tenses to drill. Turning one on makes its cards for her verbs. */
 export function tenseToggles(app, l) {
@@ -54,12 +60,17 @@ export function tenseToggles(app, l) {
       on.has(k) ? on.delete(k) : on.add(k);
       store.put(`conjdrill:${l.id}`, { lang: l.id, tenses: [...on] });
       if (!on.has(k)) {
-        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k), () => ({ suspended: true }));
+        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && !c.suspended), () => ({ suspended: true, pausedByDrill: true }));
         toast(`${name} paused. Its cards keep their progress.`);
       } else {
-        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && c.suspended), () => ({ suspended: false }));
+        const toResume = q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && c.suspended && c.pausedByDrill !== false);
+        q.patchCards(store, toResume, () => ({ suspended: false, pausedByDrill: false }));
         const n = ensureConjCards(store, l);
-        toast(n ? `${n} ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made for your verbs.` : `Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
+        const resumed = toResume.length;
+        if (n && resumed) toast(`${resumed} resumed and ${n} new ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made.`);
+        else if (n) toast(`${n} ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made for your verbs.`);
+        else if (resumed) toast(`${name} resumed (${resumed} ${resumed === 1 ? 'card' : 'cards'}).`);
+        else toast(`Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
       }
       draw();
     } }, name)));
@@ -73,7 +84,7 @@ export function verbSection(app, l, w, met = [], { compact = false } = {}) {
   const t = verbTable(l, w.lemma, w.pos);
   if (!t) return null;
   const metSet = new Set(met.map((m) => fold(m)));
-  const hits = new Set(met.flatMap((m) => findForm(t, m).map((x) => `${x.tense}${x.person}`)));
+  const hits = new Set(met.flatMap((m) => findForm(t, m, { exact: true }).map((x) => `${x.tense}${x.person}`)));
   const cell = (tense, i) => h('td', { class: hits.has(`${tense}${i}`) || metSet.has(fold(t[tense][i])) ? 'met' : '' }, t[tense][i]);
   const block = (tenses) => h('table', { class: 'conj' },
     h('thead', null, h('tr', null, h('th'), tenses.map((k) => h('th', null, TENSES[k], h('span', { class: 'tiny muted' }, ` ${TENSE_ES[k]}`))))),

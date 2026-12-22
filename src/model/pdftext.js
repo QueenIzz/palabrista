@@ -55,6 +55,7 @@ function buildChapters(pages, starts) {
     const pageNum = p + 1;
     while (si < starts.length && starts[si].firstPage <= pageNum) {
       chapters.push({ title: starts[si].title, paragraphs: [], pages: [], firstPage: pageNum });
+      carry = null;
       si++;
     }
     if (!chapters.length) chapters.push({ title: `Page ${pageNum}`, paragraphs: [], pages: [], firstPage: pageNum });

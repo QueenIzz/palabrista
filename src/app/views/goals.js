@@ -2,7 +2,7 @@
 // into Common words), her level per skill with the next can-dos, her own goals, the week's time,
 // and the time capsule. Two columns on a wide screen; on a phone they stack, goals first.
 
-import { h, undoToast, screen, langNav, ghostButton, smallButton, sheet, focusSoon, field, input, textarea, icon, toast, ago, plural, langEn, STAGE } from '../ui.js';
+import { h, fill, undoToast, screen, langNav, ghostButton, smallButton, sheet, focusSoon, field, input, textarea, icon, toast, ago, plural, langEn, STAGE } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { LEVELS, SKILLS, LEVEL_INFO, CAN_DO, skillProgress, skillLevels } from '../../model/cefr.js';
@@ -68,7 +68,7 @@ function wordLiquid(stageAt, words, id) {
 <filter id="${uid}f" x="-5%" y="-20%" width="110%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="${blur}"/><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter>
 <clipPath id="${uid}c"><rect width="${W}" height="${H}" rx="${small ? 12 : 16}"/></clipPath></defs>
 <g clip-path="url(#${uid}c)"><rect width="${W}" height="${H}" fill="#EAF5F8"/>${LIQUID.map(layer).join('')}</g></svg>`
-      + (edgeAt ? `<div class="lq-edge" style="left:${((edgeAt - 1) / N) * 100}%"><span>Your edge · #${edgeAt.toLocaleString('en-US')}</span></div>` : '')
+      + (edgeAt ? `<div class="lq-edge${edgeAt / N > 0.72 ? ' flip' : ''}" style="left:${((edgeAt - 1) / N) * 100}%"><span>Your edge · #${edgeAt.toLocaleString('en-US')}</span></div>` : '')
       + `<div class="lq-ticks">${ticks}${cefr}</div>`;
   };
   box.addEventListener('click', (e) => {
@@ -78,7 +78,9 @@ function wordLiquid(stageAt, words, id) {
     location.hash = `#/l/${id}/common?b=${b[0]}`;
   });
   requestAnimationFrame(draw);
-  new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(draw, 120); }).observe(box);
+  const ro = new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(draw, 120); });
+  ro.observe(box);
+  box._destroy = () => { clearTimeout(box._t); ro.disconnect(); };
   return box;
 }
 const liquidLegend = () => h('div', { class: 'glegend' }, [['#2F6F7E', 'Use and known'], ['#7CC3D1', 'Recall'], ['#E8806E', 'Recognize'], ['#F8C9BC', 'Seen'], ['#EAF5F8', 'Not yet']].map(([c, t]) => h('span', null, h('i', { style: { background: c } }), t)));
@@ -155,16 +157,21 @@ export function goalsView(app, { lang: id }) {
 
   // Your own goals
   const goalText = input({ class: 'inp gadd-in', placeholder: 'Add a goal in your own words' });
-  const addOwn = () => {
+  const addOwn = (e) => {
+    e?.preventDefault();
     if (!goalText.value.trim()) return goalText.focus();
     const gid = newId();
     store.put(`goal:${gid}`, { id: gid, lang: id, kind: 'can-do', text: goalText.value.trim(), done: false, createdAt: Date.now() });
+    goalText.value = '';
+    goalText.blur();
+    toast('Goal added.');
+    app.rerender();
   };
-  goalText.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOwn(); });
   // A long list stays short: the open goals first (up to 5) and the latest one done; "Show all" for the rest.
   const allOwn = !!sessionStorage.getItem(ALL_GOALS);
   const openOwn = own.filter((g) => !g.done);
   const doneOwn = own.filter((g) => g.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const baseShownCount = Math.min(openOwn.length, OWN_MAX) + (openOwn.length >= OWN_MAX ? 0 : Math.min(doneOwn.length, 1));
   const shownOwn = allOwn ? [...openOwn, ...doneOwn] : [...openOwn.slice(0, OWN_MAX), ...doneOwn.slice(0, openOwn.length >= OWN_MAX ? 0 : 1)];
   const ownCard = h('section', { class: 'card pad stack s g-own' },
     h('div', { class: 'row between' }, h('h2', null, 'Your own goals'), own.length > 0 && h('span', { class: 'small muted' }, `${own.filter((g) => g.done).length} of ${own.length} done`)),
@@ -173,8 +180,8 @@ export function goalsView(app, { lang: id }) {
       h('div', { class: 'grow stack', style: { gap: '2px' } }, h('span', null, g.text), g.done && g.note && h('span', { class: 'tiny muted' }, `“${g.note}”`), g.done && !g.note && h('span', { class: 'tiny muted' }, `done ${ago(g.doneAt)}`)),
       h('button', { class: 'gx', 'aria-label': `Remove ${g.text}`, title: 'Remove', onclick: () => undoToast('Goal removed.', store, () => store.remove(`goal:${g.id}`)) }, icon('close', 12)))),
     own.length > shownOwn.length && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.setItem(ALL_GOALS, '1'); app.rerender(); } }, `Show all ${own.length} (${own.filter((g) => g.done).length} done)`),
-    allOwn && own.length > OWN_MAX && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.removeItem(ALL_GOALS); app.rerender(); } }, 'Show fewer'),
-    h('label', { class: 'gadd' }, h('span', { 'aria-hidden': 'true' }, '+'), goalText));
+    allOwn && own.length > baseShownCount && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { sessionStorage.removeItem(ALL_GOALS); app.rerender(); } }, 'Show fewer'),
+    h('form', { class: 'gadd', onsubmit: addOwn }, h('span', { 'aria-hidden': 'true' }, '+'), goalText, smallButton('Add', { type: 'submit', class: 'btn-small solid' })));
 
   // Your level, and the next can-dos
   const prog = Object.keys(SKILLS).map((skill) => ({ skill, ...skillProgress(skill, levels[skill] || null, (k) => doneKeys.has(k)) }));
@@ -207,7 +214,6 @@ export function goalsView(app, { lang: id }) {
 
   // Time this week, by day
   const now = Date.now();
-  const d0 = new Date(q.startOfDay(now));
   const monday = q.weekStart(now);
   const logs = store.list('time:').filter((t) => t.lang === id && t.at >= monday);
   const kindOf = (a) => (a === 'Review' || a === 'Study' ? 0 : a === 'Writing' ? 2 : 1);
@@ -217,20 +223,32 @@ export function goalsView(app, { lang: id }) {
   const week = tot.reduce((a, b) => a + b, 0);
   const best = Math.max(...tot);
   const bestDay = best ? new Date(monday + tot.indexOf(best) * q.DAY + 12 * 3600e3).toLocaleDateString('en', { weekday: 'long' }) : null;
+  const target = Math.max(0, Number(q.settings(store).dailyMinutes) || 0);
+  const todayIdx = Math.min(6, Math.max(0, Math.floor((now - monday) / q.DAY)));
+  const todayMin = tot[todayIdx] || 0;
+  const maxVal = Math.max(30, best, target);
   const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`);
   const TCOL = ['#5FAFBF', '#96D4E4', '#EE9786'];
   const timeCard = h('section', { class: 'card pad stack s g-time' },
     h('div', { class: 'row between' }, h('h2', null, 'Time'), h('span', { class: 'small muted' }, 'this week')),
     h('div', { class: 'ev-big' }, h('span', { class: 'ev-num' }, hm(week)), bestDay && h('span', { class: 'muted' }, `· best day ${bestDay}`)),
-    h('div', { class: 'tbars' }, days.map((d, i) => h('div', { class: 'tbar' },
-      h('div', { class: 'tstack', title: `${hm(tot[i])}` }, [2, 1, 0].map((k) => d[k] ? h('span', { style: { height: `${(100 * d[k]) / Math.max(30, best)}%`, background: TCOL[k] } }) : null)),
-      h('span', { class: 'tiny muted' }, 'MTWTFSS'[i])))),
+    target > 0 && h('div', { class: 'stack', style: { gap: '4px' } },
+      h('div', { class: 'row between tiny muted' },
+        h('span', null, 'Today: ', h('b', { style: { color: 'var(--ink)' } }, `${todayMin} / ${target} min`), todayMin >= target ? ' · target reached' : ''),
+        h('a', { href: '#/settings', class: 'tiny muted', style: { textDecoration: 'none' } }, 'Daily target')),
+      h('div', { class: 'progress thin' }, h('div', { style: { width: `${Math.min(100, Math.round((todayMin / target) * 100))}%` } }))),
+    h('div', { class: 'tbars-wrap' },
+      target > 0 && h('div', { class: 'ttarget-line', style: { bottom: `${Math.round((100 * target) / maxVal)}%` }, title: `Daily target: ${target} min` }, h('span', { class: 'tiny muted' }, `${target}m`)),
+      h('div', { class: 'tbars' }, days.map((d, i) => h('div', { class: 'tbar' },
+        h('div', { class: 'tstack', title: `${hm(tot[i])}` }, [2, 1, 0].map((k) => d[k] ? h('span', { style: { height: `${(100 * d[k]) / maxVal}%`, background: TCOL[k] } }) : null)),
+        h('span', { class: `tiny${i === todayIdx ? '' : ' muted'}`, style: i === todayIdx ? { fontWeight: 700 } : null }, 'MTWTFSS'[i]))))),
     h('div', { class: 'glegend' }, ['Review & study', 'Watching & more', 'Writing'].map((t, k) => h('span', null, h('i', { style: { background: TCOL[k] } }), t))),
     h('span', { class: 'small muted' }, 'Logs itself while you review, study, watch and write. ', h('a', { href: `#/l/${id}/time`, style: { fontWeight: 800 } }, 'Add time by hand')));
 
   // Time capsule (upgraded card with inline playback of previous month)
   const caps = store.list('capsule:').filter((c) => c.lang === id).sort((a, b) => b.month.localeCompare(a.month));
-  const month = new Date().toISOString().slice(0, 7);
+  const nowDate = new Date();
+  const month = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
   const thisCap = caps.find((c) => c.month === month);
   const prevCap = caps.find((c) => c.month !== month) || thisCap;
   const shortMonth = (m) => new Date(`${m}-15`).toLocaleDateString('en', { month: 'short' });
@@ -238,29 +256,39 @@ export function goalsView(app, { lang: id }) {
   const promptText = capsulePrompt(l).replace(/^Habla un minuto:\s*/i, '');
   const shortPrompt = promptText.replace(/^([¿¡]?)(.)/, (_, p, c) => p + c.toUpperCase());
   let inlineAudio = null;
+  let inlineUrl = null;
+  let loadingAudio = false;
+  let destroyed = false;
   let hearBtn = null;
   if (prevCap && !l.signed) {
-    const labelIdle = `▶ Hear ${shortMonth(prevCap.month)}${fmtCapDur(prevCap.durationSec)}`;
+    const setHearIdle = () => fill(hearBtn, icon('play', 13), ` Hear ${shortMonth(prevCap.month)}${fmtCapDur(prevCap.durationSec)}`);
+    const setHearPause = () => fill(hearBtn, icon('pause', 13), ` Pause ${shortMonth(prevCap.month)}`);
     hearBtn = h('button', {
       type: 'button', class: 'cap-hear',
       onclick: async () => {
+        if (loadingAudio) return;
         if (inlineAudio) {
-          if (inlineAudio.paused) { inlineAudio.play(); hearBtn.textContent = `⏸ Pause ${shortMonth(prevCap.month)}`; }
-          else { inlineAudio.pause(); hearBtn.textContent = labelIdle; }
+          if (inlineAudio.paused) { inlineAudio.play().catch(() => {}); setHearPause(); }
+          else { inlineAudio.pause(); setHearIdle(); }
           return;
         }
+        loadingAudio = true;
         const blob = await getBlob(prevCap.blob);
+        loadingAudio = false;
+        if (destroyed) return;
         if (!blob) {
           toast('That recording is on another device. Opening Time capsule…');
           return app.go(`#/l/${id}/capsule`);
         }
-        inlineAudio = new Audio(URL.createObjectURL(blob));
-        inlineAudio.addEventListener('ended', () => { hearBtn.textContent = labelIdle; });
-        inlineAudio.play().then(() => { hearBtn.textContent = `⏸ Pause ${shortMonth(prevCap.month)}`; }).catch(() => app.go(`#/l/${id}/capsule`));
+        inlineUrl = URL.createObjectURL(blob);
+        inlineAudio = new Audio(inlineUrl);
+        inlineAudio.addEventListener('ended', setHearIdle);
+        inlineAudio.play().then(setHearPause).catch(() => !destroyed && app.go(`#/l/${id}/capsule`));
       },
-    }, labelIdle);
+    });
+    setHearIdle();
   } else if (prevCap && l.signed) {
-    hearBtn = h('a', { class: 'cap-hear', href: `#/l/${id}/capsule`, style: { textDecoration: 'none' } }, `▶ Watch ${shortMonth(prevCap.month)}`);
+    hearBtn = h('a', { class: 'cap-hear', href: `#/l/${id}/capsule`, style: { textDecoration: 'none' } }, icon('play', 13), ` Watch ${shortMonth(prevCap.month)}`);
   }
   const capsuleCard = h('section', { class: 'card pad g-capsule-v2' },
     h('div', { class: 'cap-top' },
@@ -279,6 +307,7 @@ export function goalsView(app, { lang: id }) {
     const s = sheet(h('div', { class: 'stack' }, h('div', { class: 'sheet-head' }, h('h2', null, 'What A1–C2 mean'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))), cefrExplainer()), { label: 'What the levels mean' });
   };
 
+  const evEl = everydayCard(app, l);
   return {
     el: screen({
       wide: true,
@@ -286,11 +315,16 @@ export function goalsView(app, { lang: id }) {
         h('div', null, h('p', { class: 'kicker' }, l.name, ' · what you can do, and how it’s growing'), h('h1', { class: 'title' }, 'Goals and progress')),
         h('div', { class: 'row g-head-btns' }, ghostButton('What A1–C2 mean', { onclick: levelsSheet }), ghostButton('Find my level', { href: `#/l/${id}/placement` }))),
       h('div', { class: 'goals-grid' },
-        h('div', { class: 'g-main' }, everydayCard(app, l), levelCard),
+        h('div', { class: 'g-main' }, evEl, levelCard),
         h('div', { class: 'g-side' }, ownCard, timeCard, capsuleCard))],
       nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
-    destroy: () => inlineAudio?.pause(),
+    destroy: () => {
+      destroyed = true;
+      inlineAudio?.pause();
+      if (inlineUrl) URL.revokeObjectURL(inlineUrl);
+      evEl?.querySelector('.liquid')?._destroy?.();
+    },
   };
 }
 

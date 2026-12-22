@@ -27,36 +27,39 @@ function mixSubtitle(store, m) {
 export function studyView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
-  const now = Date.now();
-  ensureConjCards(store, l, now);
-  const rs = q.reviewStatus(store, id, now);
-  const due = rs.due.length;
-  const newN = rs.due.filter((c) => c.fsrs.state === 'new').length;
-  const revN = Math.max(0, due - newN);
-  const caps = q.captures(store, id);
-  const totalCards = q.practiceCards(store, id, { limit: 9999 }, now).length;
+  if (!l) return { el: screen({ back: { href: '#/languages', label: 'Languages' }, body: h('p', null, 'Language not found.') }) };
+  ensureConjCards(store, l, Date.now());
+
   const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'study', ...f })}`;
-  const count = (f) => q.practiceCards(store, id, { ...f, limit: 9999 }, now).length;
+  const count = (f, now = Date.now()) => q.practiceCards(store, id, { ...f, limit: 9999 }, now).length;
 
   // 1. Review Hero (moves your schedule)
-  const heroSub = due
-    ? `≈ ${Math.max(1, Math.round(due * 0.4))} min${newN ? ` · ${plural(newN, 'new word')}` : ''}${revN ? ` · ${revN} due` : ''} · moves your schedule`
-    : rs.next
-      ? `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`
-      : 'Save words from your Library or Words to make cards';
-  const reviewHero = h('section', { class: 'card study-hero' },
-    h('div', { class: 'stack', style: { gap: '4px' } },
-      h('h2', null, due ? `${plural(due, 'card')} due today` : rs.done ? 'All done for today' : 'Nothing due today'),
-      h('span', { class: 'small muted' }, heroSub)),
-    due > 0 && h('a', { class: 'btn-coral', href: `#/review?lang=${id}&from=study` }, h('span', { class: 'ic', html: PLAY }), 'Start review'));
+  const reviewHero = h('section', { class: 'card study-hero' });
+  const drawHero = () => {
+    const now = Date.now();
+    const rs = q.reviewStatus(store, id, now);
+    const due = rs.due.length;
+    const newN = rs.due.filter((c) => c.fsrs.state === 'new').length;
+    const revN = Math.max(0, due - newN);
+    const heroSub = due
+      ? `≈ ${Math.max(1, Math.round(due * 0.4))} min${newN ? ` · ${plural(newN, 'new word')}` : ''}${revN ? ` · ${revN} due` : ''} · moves your schedule`
+      : rs.next
+        ? `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`
+        : 'Save words from your Library or Words to make cards';
+    fill(reviewHero,
+      h('div', { class: 'stack', style: { gap: '4px' } },
+        h('h2', null, due ? `${plural(due, 'card')} due today` : rs.done ? 'All done for today' : 'Nothing due today'),
+        h('span', { class: 'small muted' }, heroSub)),
+      due > 0 && h('a', { class: 'btn-coral', href: `#/review?lang=${id}&from=study` }, h('span', { class: 'ic', html: PLAY }), 'Start review'));
+  };
 
   // 2. Extra practice (left column): saved mixes/groups (top 3 + Show all N toggle) + ready-made tiles
   let showAllMixes = false;
   const mixesBox = h('div', { class: 'mix-list' });
-  const mixes = store.list('mix:').filter((m) => m.lang === id).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const readyBox = h('div');
 
-  const mixCard = (m) => {
-    const n = m.cardIds?.length ? count({ mix: m.id }) : count(m.f || {});
+  const mixCard = (m, now) => {
+    const n = m.cardIds?.length ? count({ mix: m.id }, now) : count(m.f || {}, now);
     const href = m.cardIds?.length
       ? `#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'study', mix: m.id })}`
       : practiceHref({ ...(m.f || {}), ...(m.f?.limit ? {} : { limit: '20' }) });
@@ -76,38 +79,45 @@ export function studyView(app, { lang: id }) {
   };
 
   const drawMixes = () => {
+    const now = Date.now();
+    const mixes = store.list('mix:').filter((m) => m.lang === id).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
     if (!mixes.length) return fill(mixesBox);
     const vis = showAllMixes ? mixes : mixes.slice(0, MIX_LIMIT);
     fill(mixesBox,
-      vis.map(mixCard),
+      vis.map((m) => mixCard(m, now)),
       mixes.length > MIX_LIMIT && h('button', {
         type: 'button', class: 'btn-small', style: { alignSelf: 'flex-start' },
         onclick: () => { showAllMixes = !showAllMixes; drawMixes(); },
       }, showAllMixes ? 'Show fewer' : `Show all ${mixes.length} saved groups`));
   };
-  drawMixes();
 
-  const lastSrc = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id)).sort((a, b) => (b.touchedAt || b.createdAt || 0) - (a.touchedAt || a.createdAt || 0))[0];
-  const ready = [
-    lastSrc && { title: lastSrc.title, sub: 'Words you saved from it', f: { src: lastSrc.id } },
-    { title: 'Hardest 20', sub: 'The ones you forget most', f: { hardest: '1' } },
-    { title: 'Past mistakes', sub: 'Mistakes you’ve noted', f: { kind: 'fix' } },
-    { title: 'Patterns', sub: 'Structures you’re practising', f: { kind: PATTERN_Q } },
-    { title: 'New this week', sub: 'Added in the last 7 days', f: { recent: '7' } },
-    !l.signed && { title: 'Conjugation', sub: 'Your verbs, active tenses', f: { kind: 'conj' } },
-  ].filter(Boolean).map((r) => ({ ...r, n: count(r.f) }));
+  const drawReady = () => {
+    const now = Date.now();
+    const caps = q.captures(store, id);
+    const lastSrc = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id)).sort((a, b) => (b.touchedAt || b.createdAt || 0) - (a.touchedAt || a.createdAt || 0))[0];
+    const ready = [
+      lastSrc && { title: lastSrc.title, sub: 'Words you saved from it', f: { src: lastSrc.id } },
+      { title: 'Hardest 20', sub: 'The ones you forget most', f: { hardest: '1' } },
+      { title: 'Past mistakes', sub: 'Mistakes you’ve noted', f: { kind: 'fix' } },
+      { title: 'Patterns', sub: 'Structures you’re practising', f: { kind: PATTERN_Q } },
+      { title: 'New this week', sub: 'Added in the last 7 days', f: { recent: '7' } },
+      !l.signed && { title: 'Conjugation', sub: 'Your verbs, active tenses', f: { kind: 'conj' } },
+    ].filter(Boolean).map((r) => ({ ...r, n: count(r.f, now) }));
 
-  const readyTile = (r) => h(r.n ? 'a' : 'div', { class: `ptile-v2${r.n ? '' : ' off'}`, href: r.n ? practiceHref({ ...r.f, limit: '20' }) : null },
-    h('b', null, r.title),
-    h('span', { class: 'small muted' }, r.sub),
-    h('b', { class: 'small ptile-n' }, r.n ? `${plural(Math.min(r.n, 20), 'card')} →` : 'None yet'));
+    const readyTile = (r) => h(r.n ? 'a' : 'div', { class: `ptile-v2${r.n ? '' : ' off'}`, href: r.n ? practiceHref({ ...r.f, limit: '20' }) : null },
+      h('b', null, r.title),
+      h('span', { class: 'small muted' }, r.sub),
+      h('b', { class: 'small ptile-n' }, r.n ? `${plural(Math.min(r.n, 20), 'card')} →` : 'None yet'));
+
+    fill(readyBox, ready.some((r) => r.n)
+      ? h('div', { class: 'ptiles-v2' }, ready.filter((r) => r.n).map(readyTile))
+      : h('section', { class: 'card pad-s' }, h('span', { class: 'small muted' }, 'Ready-made practice sessions appear here as your cards grow.')));
+  };
 
   const extraPractice = h('section', { class: 'stack', style: { gap: '12px' } },
     h('div', { class: 'row between' }, h('h2', null, 'Extra practice'), h('span', { class: 'ep-pill' }, 'Leaves your schedule alone')),
     mixesBox,
-    ready.some((r) => r.n)
-      ? h('div', { class: 'ptiles-v2' }, ready.filter((r) => r.n).map(readyTile))
-      : h('section', { class: 'card pad-s' }, h('span', { class: 'small muted' }, 'Ready-made practice sessions appear here as your cards grow.')));
+    readyBox);
 
   // 3. Build your own (right column)
   const f = { src: new Set(), stage: new Set(), kind: new Set(), limit: '20', patterns: true };
@@ -115,26 +125,28 @@ export function studyView(app, { lang: id }) {
     src: [...f.src].join(','),
     stage: [...f.stage].join(','),
     kind: [...f.kind].join(','),
-    patterns: f.patterns ? '' : '0',
+    patterns: f.src.size > 0 ? '0' : (f.patterns ? '1' : '0'),
     limit: f.limit,
   }).filter(([, v]) => v));
 
-  const sources = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id));
-  const kinds = Object.entries(KIND_NAME).filter(([k]) => !k.startsWith('pattern-') && q.cards(store, id).some((c) => c.kind === k));
   let moreSources = false;
 
   const chipRow = (key, opts) => h('div', { class: 'chips' }, opts.map(([v, label]) => h('button', {
-    type: 'button', class: `chip-p${f[key].has(v) ? ' on' : ''}`, 'aria-pressed': String(f[key].has(v)),
+    type: 'button', class: `chip-p${f[key].has(v) ? ' on' : ''}`, 'aria-pressed': String(f[key].has(v)), title: label,
     onclick: (e) => {
       f[key].has(v) ? f[key].delete(v) : f[key].add(v);
       e.currentTarget.classList.toggle('on');
       e.currentTarget.setAttribute('aria-pressed', String(f[key].has(v)));
-      update();
+      updateMatch();
     },
   }, label)));
 
   const srcBox = h('div');
+  const srcHint = h('span', { class: 'tiny muted' });
   const drawSources = () => {
+    const caps = q.captures(store, id);
+    const sources = q.sources(store, id).filter((x) => caps.some((c) => c.sourceId === x.id));
+    srcHint.textContent = sources.length > 0 ? 'Recent sources' : '';
     if (!sources.length) return fill(srcBox, h('span', { class: 'small muted' }, 'Save words from your Library to filter by source.'));
     const vis = moreSources ? sources : sources.slice(0, 3);
     const row = chipRow('src', vis.map((x) => [x.id, x.title]));
@@ -143,38 +155,61 @@ export function studyView(app, { lang: id }) {
     }
     fill(srcBox, row);
   };
-  drawSources();
+
+  const kindsBox = h('div');
+  const drawKinds = () => {
+    const known = q.knownKeys(store, id);
+    const activeCards = q.cards(store, id).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
+    const kinds = Object.entries(KIND_NAME).filter(([k]) => !k.startsWith('pattern-') && activeCards.some((c) => c.kind === k));
+    fill(kindsBox, kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)));
+  };
 
   const howMany = h('div', { class: 'seg-even' }, [['10', '10'], ['20', '20'], ['50', '50'], ['9999', 'All']].map(([v, label]) => h('button', {
     type: 'button', class: `chip-p${f.limit === v ? ' on' : ''}`,
     onclick: (e) => {
       f.limit = v;
       howMany.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
-      update();
+      updateMatch();
     },
   }, label)));
 
+  const patSub = h('span', { class: 'tiny muted' });
+  const patCb = h('input', { type: 'checkbox', checked: true, onchange: (e) => { f.patterns = e.target.checked; updateMatch(); } });
   const patSwitch = !l.signed && h('label', { class: 'sw-row' },
     h('div', { class: 'stack', style: { gap: '2px' } },
       h('b', { class: 'small' }, 'Test patterns too'),
-      h('span', { class: 'tiny muted' }, 'Include grammar structures like ', h('i', null, 'acabar de + infinitivo'))),
+      patSub),
     h('span', { class: 'sw-toggle' },
-      h('input', { type: 'checkbox', checked: true, onchange: (e) => { f.patterns = e.target.checked; update(); } }),
+      patCb,
       h('span', { class: 'sw-track' })));
 
   const matchText = h('span', { class: 'small' });
   const startBtn = h('a', { class: 'btn-sky' }, 'Start →');
-  const update = () => {
-    const n = count(asQuery());
+  const saveMixBtn = h('button', { type: 'button', class: 'btn-small', onclick: () => saveMix() }, '★ Save mix');
+  const updateMatch = () => {
+    const now = Date.now();
+    const totalCards = count({}, now);
+    const n = count(asQuery(), now);
     const take = Math.min(n, Number(f.limit));
-    fill(matchText, n ? [h('b', null, `${take} of ${totalCards}`), h('span', { class: 'muted' }, ' cards match')] : h('span', { class: 'muted' }, 'Nothing matches'));
+    if (patSwitch) {
+      const hasSrc = f.src.size > 0;
+      patSwitch.style.opacity = hasSrc ? '0.55' : '';
+      patCb.disabled = hasSrc;
+      fill(patSub, hasSrc
+        ? 'Patterns aren’t tied to a source'
+        : ['Include grammar structures like ', h('i', null, 'acabar de + infinitivo')]);
+    }
+    fill(matchText, n ? [h('b', null, `${n} of ${totalCards}`), h('span', { class: 'muted' }, ' cards match')] : h('span', { class: 'muted' }, 'Nothing matches'));
     startBtn.textContent = n ? `Start ${take} ${take === 1 ? 'card' : 'cards'} →` : 'Start →';
-    startBtn.href = n ? practiceHref(asQuery()) : null;
+    if (n) startBtn.setAttribute('href', practiceHref(asQuery()));
+    else startBtn.removeAttribute('href');
     startBtn.classList.toggle('off', !n);
+    saveMixBtn.disabled = !n;
   };
 
   const saveMix = () => {
-    const defaultName = [...f.stage].map((k) => STAGE[k].name).concat([...f.kind].map((k) => KIND_NAME[k])).join(' · ') || 'My mix';
+    const srcNames = [...f.src].map((sid) => store.get(`source:${sid}`)?.title).filter(Boolean);
+    const defaultName = srcNames.concat([...f.stage].map((k) => STAGE[k].name), [...f.kind].map((k) => KIND_NAME[k])).join(' · ') || 'My mix';
     const name = input({ value: defaultName, placeholder: 'A name' });
     const s = sheet(h('div', { class: 'stack' },
       h('div', { class: 'sheet-head' }, h('h2', null, 'Save this mix'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
@@ -196,10 +231,10 @@ export function studyView(app, { lang: id }) {
       h('h2', null, 'Build your own'),
       h('p', { class: 'small muted', style: { margin: '2px 0 0' } }, 'Filter your deck for an untimed practice run. Leave a row blank to include all.')),
     h('div', { class: 'stack s' },
-      h('div', { class: 'row between' }, h('b', { class: 'small' }, 'From'), sources.length > 0 && h('span', { class: 'tiny muted' }, 'Recent sources')),
+      h('div', { class: 'row between' }, h('b', { class: 'small' }, 'From'), srcHint),
       srcBox),
     h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Stage'), chipRow('stage', [1, 2, 3, 4].map((k) => [String(k), STAGE[k].name]))),
-    kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)),
+    kindsBox,
     !l.signed && h('div', { class: 'stack s' },
       h('b', { class: 'small' }, 'Conjugation tenses'),
       tenseToggles(app, l)),
@@ -213,9 +248,18 @@ export function studyView(app, { lang: id }) {
     h('div', { class: 'build-foot' },
       matchText,
       h('div', { class: 'row', style: { gap: '8px' } },
-        h('button', { type: 'button', class: 'btn-small', onclick: saveMix }, '★ Save mix'),
+        saveMixBtn,
         startBtn)));
-  update();
+
+  const refreshAll = () => {
+    drawHero();
+    drawMixes();
+    drawReady();
+    drawSources();
+    drawKinds();
+    updateMatch();
+  };
+  refreshAll();
 
   return {
     el: screen({
@@ -223,5 +267,6 @@ export function studyView(app, { lang: id }) {
       body: [reviewHero, h('div', { class: 'study-v2-grid' }, extraPractice, buildCard)],
       nav: langNav(id, 'study', () => addSheet(app, l)),
     }),
+    update: refreshAll,
   };
 }

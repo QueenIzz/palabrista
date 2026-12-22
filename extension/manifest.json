@@ -9,7 +9,7 @@
   "permissions": ["storage", "contextMenus"],
   "host_permissions": ["https://jeuxbniuedtwdazlhysw.supabase.co/*"],
   "content_scripts": [
-    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle", "all_frames": true }
   ],
   "commands": {
     "save-caption": {

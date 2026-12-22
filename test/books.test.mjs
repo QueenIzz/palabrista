@@ -164,3 +164,15 @@ test('a thin PDF outline (only 1 entry on a long PDF) falls back to page-range c
   const ch = pdfChapters(pages, 10, [{ title: 'Portada', page: 1 }]);
   assert.deepEqual(ch.map((c) => c.title), ['Pages 1–10', 'Pages 11–15']);
 });
+
+test('decodeEntities tolerates invalid code points and pdfChapters resets carry across chapter boundaries', () => {
+  assert.equal(decodeEntities('hola &#99999999; &#x110000; mundo'), 'hola &#99999999; &#x110000; mundo');
+  const pages = [
+    ['Capítulo uno termina sin punto'],
+    ['Capítulo dos empieza limpio.'],
+  ];
+  const outline = [{ title: 'Uno', page: 1 }, { title: 'Dos', page: 2 }];
+  const ch = pdfChapters(pages, 10, outline);
+  assert.deepEqual(ch[0].paragraphs, ['Capítulo uno termina sin punto']);
+  assert.deepEqual(ch[1].paragraphs, ['Capítulo dos empieza limpio.']);
+});

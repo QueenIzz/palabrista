@@ -48,7 +48,7 @@ export const CAN_DO = {
     writing: ['Write a well-structured report on a complex subject', 'Write in different styles for different readers'],
   },
   C2: {
-    listening: ['Understand any spoken Spanish, any accent or speed', 'Catch wordplay and cultural references'],
+    listening: ['Understand any spoken language, any accent or speed', 'Catch wordplay and cultural references'],
     reading: ['Read literature and abstract or technical texts with ease', 'Notice fine differences in style and register'],
     speaking: ['Express fine shades of meaning precisely', 'Step back and rephrase smoothly when something trips you'],
     writing: ['Write complex texts that read naturally', 'Summarise and rebuild arguments from several sources'],
@@ -64,8 +64,8 @@ export const canDoList = () => LEVELS.flatMap((lv) => Object.keys(SKILLS).flatMa
  */
 export function skillProgress(skill, level, done) {
   let at = level ? LEVELS.indexOf(level) : -1;
-  // Every can-do of the next level ticked off: she's at that level now, so the next one up is the goal.
-  while (at < LEVELS.length - 2 && CAN_DO[LEVELS[at + 1]][skill].every((_, i) => done(`${LEVELS[at + 1]}.${skill}.${i}`))) at++;
+  // Every can-do of the next level ticked off: she's at that level now, so the next one up is the goal (up to C2).
+  while (at < LEVELS.length - 1 && CAN_DO[LEVELS[at + 1]][skill].every((_, i) => done(`${LEVELS[at + 1]}.${skill}.${i}`))) at++;
   const reached = at >= 0 ? LEVELS[at] : null;
   const next = LEVELS[Math.min(at + 1, LEVELS.length - 1)];
   const items = CAN_DO[next][skill].map((_, i) => `${next}.${skill}.${i}`);

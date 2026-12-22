@@ -9,14 +9,21 @@ import { parseImport } from '../../model/importer.js';
 import { defaultPracticeKinds, WORD_KINDS } from '../../model/capture.js';
 import { placementPrompt, parsePlacement } from '../../model/claude.js';
 import { SKILLS, skillLevels } from '../../model/cefr.js';
-import { recorderWidget, getBlob } from '../recorder.js';
+import { recorderWidget, getBlob, pickRecorderMime } from '../recorder.js';
 import { putBlob } from '../../data/idb.js';
 import { addSheet } from './add.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
 
-function playback(kind, blobId) {
+function playback(kind, blobId, urls = null, onPlay = null) {
   const box = h('div', { class: 'small muted' }, '…');
-  getBlob(blobId).then((b) => box.replaceChildren(b ? h(kind, { src: URL.createObjectURL(b), controls: true, style: { width: '100%' } }) : 'Recorded on another device.'));
+  getBlob(blobId).then((b) => {
+    if (!b) return box.replaceChildren('Recorded on another device.');
+    const url = URL.createObjectURL(b);
+    urls?.push(url);
+    const media = h(kind, { src: url, controls: true, playsinline: true, style: { width: '100%' } });
+    if (onPlay) media.addEventListener('play', () => onPlay(media));
+    box.replaceChildren(media);
+  });
   return box;
 }
 import { newSchedule } from '../../model/fsrs.js';
@@ -47,7 +54,7 @@ export function importView(app, { lang: id }) {
   const l = q.lang(store, id);
   const st = { mode: 'words' };
   const text = textarea({ placeholder: 'Paste here: one per line. “palabra – meaning”, tab or comma separated, a markdown table, an Anki export…', style: { minHeight: '180px' } });
-  const file = h('input', { type: 'file', accept: '.txt,.csv,.tsv,.md,text/*', hidden: true, onchange: async (e) => { text.value = await e.target.files[0].text(); preview(); } });
+  const file = h('input', { type: 'file', accept: '.txt,.csv,.tsv,.md,text/*', hidden: true, onchange: async (e) => { const f = e.target.files?.[0]; if (!f) return; text.value = await f.text(); preview(); } });
   const out = h('div', { class: 'stack s' });
   const modes = h('div', { class: 'toggles' });
   const drawModes = () => modes.replaceChildren(...[['words', 'Words to learn'], ['known', 'Words I already know'], ['freq', 'Frequency list']].map(([k, label]) => h('button', { type: 'button', class: `tog${st.mode === k ? ' on' : ''}`, onclick: () => { st.mode = k; drawModes(); preview(); } }, label)));
@@ -72,7 +79,7 @@ export function importView(app, { lang: id }) {
       if (!list.length) return toast('No words found.');
       store.put(`freq:${id}`, { lang: id, words: list.slice(0, 20000), at: Date.now() });
       toast(`Frequency list saved: ${list.length.toLocaleString()} words.`);
-      return app.go(`#/l/${id}/words`);
+      return app.go(`#/l/${id}/common`);
     }
     const { rows } = parseImport(text.value);
     if (!rows.length) return toast('Nothing to import.');
@@ -107,6 +114,7 @@ export function importView(app, { lang: id }) {
       ],
       foot: roseButton('Import', { onclick: run }),
     }),
+    update: () => {},
   };
 }
 
@@ -175,7 +183,7 @@ export function placementView(app, { lang: id }) {
       step(3, 'Paste its last reply here', 'Each skill gets its own level on Goals, and the next can-dos follow from it.')),
     h('div', { class: 'row wrap', style: { gap: '10px' } },
       h('button', { class: 'btn-ghost ev-go', onclick: async () => toast((await copyText(prompt)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }, 'Copy the prompt'),
-      !hasConn && h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗')),
+      !hasConn && h('a', { class: 'btn-ghost ev-go', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ', icon('external', 12))),
     h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'See the prompt'), h('pre', { class: 'ctx tiny' }, prompt)),
   ];
   const talk = h('section', { class: 'card pad stack' },
@@ -186,7 +194,7 @@ export function placementView(app, { lang: id }) {
       h('span', { class: 'tiny muted' }, 'It talks it through with you and saves a level for each skill on Goals. Nothing to paste.'),
       h('div', { class: 'row wrap', style: { gap: '8px' } },
         smallButton('Copy that', { class: 'btn-small solid', onclick: async () => toast((await copyText(`Find my level in ${langEn(l)} for Palabrista`)) ? 'Copied. Paste it into your AI assistant.' : 'Copy failed.') }),
-        h('a', { class: 'btn-small', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ↗'))),
+        h('a', { class: 'btn-small', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude ', icon('external', 12)))),
     hasConn
       ? h('details', { class: 'pl-prompt' }, h('summary', { class: 'small' }, 'Or copy and paste instead'), h('div', { class: 'stack', style: { marginTop: '10px' } }, ...pasteSteps))
       : pasteSteps);
@@ -204,10 +212,13 @@ export function placementView(app, { lang: id }) {
   return {
     el: screen({
       back: { href: `#/l/${id}/goals`, label: 'Goals' }, wide: true,
-      body: [h('div', { class: 'page-top' },
-        h('div', null, h('p', { class: 'kicker' }, l.name, ' · a level for each skill, from a chat with your AI assistant'), h('h1', { class: 'title' }, 'Find my level'))),
-      h('div', { class: 'goals-grid' }, h('div', { class: 'g-main' }, talk, lastCard), h('div', { class: 'g-side' }, bring))],
-      nav: langNav(id, 'goals'),
+      body: [
+        h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('a', { href: `#/l/${id}/goals` }, '← Goals')),
+        h('div', { class: 'page-top' },
+          h('div', null, h('p', { class: 'kicker' }, l.name, ' · a level for each skill, from a chat with your AI assistant'), h('h1', { class: 'title' }, 'Find my level'))),
+        h('div', { class: 'goals-grid' }, h('div', { class: 'g-main' }, talk, lastCard), h('div', { class: 'g-side' }, bring)),
+      ],
+      nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
     // Typing in the reply box mustn't be redrawn away by a sync.
     update: () => {},
@@ -225,15 +236,23 @@ export function timeView(app, { lang: id }, query) {
   const now = Date.now();
   const logs = store.list('time:').filter((t) => t.lang === id).sort((a, b) => b.at - a.at);
   const goals = store.list('goal:').filter((g) => g.lang === id).sort((a, b) => a.createdAt - b.createdAt);
-  const st = { activity: query.source ? 'Watching' : 'Watching' };
+  const activityForSource = (sid) => {
+    const s = sid ? store.get(`source:${sid}`) : null;
+    if (!s) return 'Watching';
+    if (['audio', 'podcast'].includes(s.type)) return 'Listening';
+    if (['book', 'story', 'article'].includes(s.type)) return 'Reading';
+    if (s.type === 'class') return 'Class';
+    return 'Watching';
+  };
+  const st = { activity: activityForSource(query.source) };
   const minutes = input({ type: 'number', min: '1', placeholder: 'minutes', style: { width: '120px', flex: 'none' } });
-  const src = h('select', { class: 'inp' }, h('option', { value: '' }, 'Not from the Library'), q.sources(store, id).map((s) => h('option', { value: s.id, selected: s.id === query.source }, s.title)));
+  const src = h('select', { class: 'inp', style: { minWidth: '0', flex: '1' }, onchange: (e) => { if (e.target.value) { st.activity = activityForSource(e.target.value); drawActs(); } } },
+    h('option', { value: '' }, 'Not from the Library'), q.sources(store, id).map((s) => h('option', { value: s.id, selected: s.id === query.source }, s.title)));
   const acts = h('div', { class: 'toggles' });
   const drawActs = () => acts.replaceChildren(...ACTIVITIES.map((a) => h('button', { type: 'button', class: `tog${st.activity === a ? ' on' : ''}`, onclick: () => { st.activity = a; drawActs(); } }, a)));
   drawActs();
   const week = q.minutesSince(store, id, q.weekStart(now));
   const total = logs.reduce((a, t) => a + (t.minutes || 0), 0);
-  const goalText = input({ placeholder: 'I can order at a restaurant · Watch Valeria without subtitles…' });
 
   return {
     el: screen({
@@ -247,14 +266,15 @@ export function timeView(app, { lang: id }, query) {
             class: 'btn-small solid',
             onclick: () => {
               const n = Number(minutes.value);
-              if (!n) return minutes.focus();
+              if (!Number.isFinite(n) || n <= 0) { minutes.focus(); return toast('Enter a positive number of minutes.'); }
               const tid = newId();
-              store.put(`time:${tid}`, { id: tid, lang: id, activity: st.activity, minutes: n, sourceId: src.value || null, at: Date.now() });
-              toast(`${n} min logged.`);
+              store.put(`time:${tid}`, { id: tid, lang: id, activity: st.activity, minutes: Math.round(n), sourceId: src.value || null, at: Date.now() });
+              minutes.value = '';
+              toast(`${Math.round(n)} min logged.`);
             },
           })),
         logs.length > 0 && h('section', { class: 'card pad stack s' }, h('h2', null, 'Logged'),
-          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)' }, onclick: () => undoToast(`${t.minutes} min removed.`, store, () => store.remove(`time:${t.id}`)), 'aria-label': 'Remove this time' }, '×')))),
+          logs.slice(0, 30).map((t) => h('div', { class: 'word-row' }, h('b', { style: { width: '60px', flex: 'none' } }, `${t.minutes} min`), h('span', { class: 'grow small' }, t.activity, t.auto ? h('span', { class: 'tiny muted', title: 'Logged by itself' }, ' · auto') : '', t.sourceId ? ` · ${store.get(`source:${t.sourceId}`)?.title || ''}` : ''), h('span', { class: 'tiny muted' }, ago(t.at)), h('button', { class: 'btn-link tiny', style: { color: 'var(--muted)', minWidth: '44px', minHeight: '44px', display: 'grid', placeItems: 'center', margin: '-10px -12px -10px 0' }, onclick: () => undoToast(`${t.minutes} min removed.`, store, () => store.remove(`time:${t.id}`)), 'aria-label': 'Remove this time' }, '×')))),
       ],
     }),
   };
@@ -280,11 +300,18 @@ export function noteView(app, { lang: id, note: nid }) {
   const l = q.lang(store, id);
   const real = nid === 'new' ? newId() : nid;
   const old = store.get(`note:${real}`);
+  let created = !!old;
+  let deleted = false;
   const title = input({ value: old?.title || '', placeholder: 'Ser vs estar', style: { fontSize: '22px', fontWeight: 800, background: 'transparent', padding: 0 } });
   const body = textarea({ value: old?.body || '', placeholder: 'Write it the way you’d explain it to yourself.', style: { minHeight: '50vh', fontSize: '16px' } });
   const save = () => {
-    if (!title.value.trim() && !body.value.trim()) return;
-    store.put(`note:${real}`, { id: real, lang: id, title: title.value.trim(), body: body.value, createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() });
+    if (deleted || (!title.value.trim() && !body.value.trim())) return;
+    const prev = store.get(`note:${real}`);
+    store.put(`note:${real}`, { id: real, lang: id, title: title.value.trim(), body: body.value, createdAt: prev?.createdAt || old?.createdAt || Date.now(), updatedAt: Date.now() });
+    if (!created && nid === 'new') {
+      created = true;
+      history.replaceState(null, '', `#/l/${id}/notes/${real}`);
+    }
   };
   title.addEventListener('change', save);
   body.addEventListener('change', save);
@@ -292,8 +319,9 @@ export function noteView(app, { lang: id, note: nid }) {
     el: screen({
       back: { href: `#/l/${id}/notes`, label: 'Notebook' }, tag: l.name,
       body: h('section', { class: 'card pad stack' }, title, body,
-        old && h('button', { class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' }, onclick: () => { undoToast('Page deleted.', store, () => store.remove(`note:${real}`)); app.go(`#/l/${id}/notes`); } }, 'Delete page')),
+        old && h('button', { class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' }, onclick: () => { deleted = true; undoToast('Page deleted.', store, () => store.remove(`note:${real}`)); app.go(`#/l/${id}/notes`); } }, 'Delete page')),
     }),
+    update: () => {},
     destroy: save,
   };
 }
@@ -327,8 +355,11 @@ export function capsuleView(app, { lang: id }) {
   let rec = null;
   let tick = null;
   let startedAt = 0;
+  let busy = false;
+  let aborted = false;
   let activeAudio = null;
   let activePlayBtn = null;
+  const blobUrls = [];
 
   const bars = h('div', { class: 'tc-bars', 'aria-hidden': 'true' }, WAVE_HEIGHTS.map((ht) => h('i', { style: { height: `${ht}px` } })));
   const clockEl = h('span', { class: 'tc-clock' }, '01:00');
@@ -344,33 +375,60 @@ export function capsuleView(app, { lang: id }) {
   };
 
   const startRec = async () => {
+    if (busy || aborted) return;
+    busy = true;
+    recBtn.disabled = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: { facingMode: 'user' }, audio: false } : { audio: true });
     } catch (e) {
+      busy = false;
+      recBtn.disabled = false;
       statusEl.textContent = `No ${kind === 'video' ? 'camera' : 'microphone'}: ${e.message}`;
+      return;
+    }
+    if (aborted) {
+      stream.getTracks().forEach((t) => t.stop());
+      busy = false;
+      return;
+    }
+    const mimeType = pickRecorderMime(kind);
+    try {
+      rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      busy = false;
+      recBtn.disabled = false;
+      statusEl.textContent = `Couldn’t start recording: ${e.message}`;
       return;
     }
     if (kind === 'video') {
       const live = h('video', { autoplay: true, muted: true, playsinline: true, style: { width: '100%', borderRadius: '14px', transform: 'scaleX(-1)' } });
+      live.muted = true;
       live.srcObject = stream;
+      live.play?.().catch(() => {});
       liveBox.hidden = false;
       fill(liveBox, live);
     }
     const chunks = [];
     startedAt = Date.now();
-    rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
       stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      if (aborted) return;
       const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-      const blob = new Blob(chunks, { type: rec.mimeType || (kind === 'video' ? 'video/webm' : 'audio/webm') });
+      const blob = new Blob(chunks, { type: rec.mimeType || mimeType || (kind === 'video' ? 'video/mp4' : 'audio/mp4') });
       const bid = newId();
       await putBlob(bid, blob);
+      if (aborted) return;
       store.put(`capsule:${id}:${month}`, { lang: id, month, blob: bid, durationSec, prompt: topic, at: Date.now() });
       toast('Time capsule saved on this device.');
       app.rerender();
     };
     rec.start();
+    busy = false;
+    recBtn.disabled = false;
     bars.classList.add('live');
     recBtn.textContent = '■ Stop recording';
     statusEl.textContent = 'Recording…';
@@ -393,19 +451,21 @@ export function capsuleView(app, { lang: id }) {
     const playBtn = h('button', { type: 'button', class: 'tc-play', 'aria-label': `Play ${label}` }, icon('play', 14));
     let loaded = false;
     playBtn.onclick = async () => {
-      if (kind === 'audio' && activeAudio && activePlayBtn === playBtn) {
-        if (activeAudio.paused) { activeAudio.play(); playBtn.classList.add('playing'); fill(playBtn, icon('pause', 14)); }
+      if (activeAudio && activePlayBtn === playBtn) {
+        if (activeAudio.paused) { activeAudio.play().catch(() => {}); playBtn.classList.add('playing'); fill(playBtn, icon('pause', 14)); }
         else { activeAudio.pause(); playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); }
         return;
       }
       if (!loaded) {
         const b = await getBlob(c.blob);
+        if (aborted) return;
         if (!b) {
           playerSlot.hidden = false;
           fill(playerSlot, h('span', { class: 'tiny muted' }, 'Recorded on another device.'));
           return;
         }
         const url = URL.createObjectURL(b);
+        blobUrls.push(url);
         const media = h(kind, { src: url, controls: true, playsinline: true, style: { width: '100%' } });
         media.addEventListener('loadedmetadata', () => {
           if (!c.durationSec && Number.isFinite(media.duration) && media.duration > 0) durEl.textContent = fmtDur(media.duration);
@@ -413,7 +473,7 @@ export function capsuleView(app, { lang: id }) {
         media.addEventListener('ended', () => { playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); });
         media.addEventListener('pause', () => { playBtn.classList.remove('playing'); fill(playBtn, icon('play', 14)); });
         media.addEventListener('play', () => {
-          if (activeAudio && activeAudio !== media) { activeAudio.pause(); activePlayBtn?.classList.remove('playing'); }
+          if (activeAudio && activeAudio !== media) { activeAudio.pause(); activePlayBtn?.classList.remove('playing'); if (activePlayBtn) fill(activePlayBtn, icon('play', 14)); }
           activeAudio = media;
           activePlayBtn = playBtn;
           playBtn.classList.add('playing');
@@ -445,7 +505,11 @@ export function capsuleView(app, { lang: id }) {
     h('h2', { style: { fontSize: '22px', lineHeight: '1.3' } }, topic),
     liveBox,
     h('div', { class: 'tc-wave' }, bars, clockEl),
-    thisMonth && playback(kind, thisMonth.blob),
+    thisMonth && playback(kind, thisMonth.blob, blobUrls, (media) => {
+      if (activeAudio && activeAudio !== media) { activeAudio.pause(); activePlayBtn?.classList.remove('playing'); if (activePlayBtn) fill(activePlayBtn, icon('play', 14)); }
+      activeAudio = media;
+      activePlayBtn = null;
+    }),
     h('div', { class: 'row between wrap', style: { gap: '12px' } }, recBtn, statusEl));
 
   const pastCard = h('section', { class: 'card pad stack' },
@@ -466,10 +530,13 @@ export function capsuleView(app, { lang: id }) {
       ],
       nav: langNav(id, 'goals', () => addSheet(app, l)),
     }),
+    update: () => { if (rec?.state !== 'recording' && !busy) app.rerender(); },
     destroy: () => {
+      aborted = true;
       stopRec();
       stream?.getTracks().forEach((t) => t.stop());
       activeAudio?.pause();
+      for (const u of blobUrls) URL.revokeObjectURL(u);
     },
   };
 }

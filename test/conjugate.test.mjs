@@ -66,3 +66,33 @@ test('finding a form in the table, accents aside', () => {
   assert.equal(isVerb('hablar'), true);
   assert.equal(isVerb('casa'), false);
 });
+
+test('short verbs, regular -estar/-andar, -guir/-quir, -cer, and irregular edge cases', () => {
+  for (const v of ['ir', 'ser', 'ver', 'dar', 'oír', 'reír', 'irse']) assert.equal(isVerb(v), true, v);
+  assert.deepEqual(c('contestar').pret, ['contesté', 'contestaste', 'contestó', 'contestamos', 'contestaron']);
+  assert.deepEqual(c('molestar').pret.slice(0, 2), ['molesté', 'molestaste']);
+  assert.deepEqual(c('mandar').pret, ['mandé', 'mandaste', 'mandó', 'mandamos', 'mandaron']);
+  assert.deepEqual(c('seguir').pret, ['seguí', 'seguiste', 'siguió', 'seguimos', 'siguieron']);
+  assert.equal(c('seguir').ger, 'siguiendo');
+  assert.deepEqual(c('delinquir').pret.slice(0, 3), ['delinquí', 'delinquiste', 'delinquió']);
+  assert.deepEqual(c('construir').pret, ['construí', 'construiste', 'construyó', 'construimos', 'construyeron']);
+  assert.equal(c('construir').ger, 'construyendo');
+  assert.equal(c('mecer').pres[0], 'mezo');
+  assert.equal(conjugate('cocer', (f) => f === 'cuece').pres[0], 'cuezo');
+  assert.equal(c('freír').pret[2], 'frio');
+  assert.equal(c('freír').part, 'frito');
+  assert.equal(c('prever').pres[0], 'preveo');
+  assert.equal(c('prever').pret[2], 'previó');
+  assert.equal(c('adquirir').pres[0], 'adquiero');
+  assert.equal(c('satisfacer').pret[2], 'satisfizo');
+  assert.equal(c('satisfacer').fut[0], 'satisfaré');
+  assert.equal(c('bendecir').fut[0], 'bendeciré');
+  assert.equal(c('maldecir').part, 'maldecido');
+  assert.equal(c('atener').pres[0], 'atengo');
+
+  // Exact form matching distinguishes hablo (pres) vs habló (pret)
+  assert.deepEqual(findForm(c('hablar'), 'hablo', { exact: true }), [{ tense: 'pres', person: 0 }]);
+  assert.deepEqual(findForm(c('hablar'), 'habló', { exact: true }), [{ tense: 'pret', person: 2 }]);
+  // Matches bare form against reflexive table entries
+  assert.deepEqual(findForm({ pres: ['me levanto', 'te levantas', 'se levanta', 'nos levantamos', 'se levantan'] }, 'levanto', { exact: true }), [{ tense: 'pres', person: 0 }]);
+});

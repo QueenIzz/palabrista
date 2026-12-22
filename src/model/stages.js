@@ -11,7 +11,7 @@
 //              counts as known everywhere, but isn't confused with words she has learned to use
 
 import { RECOGNITION, PRODUCTION } from './capture.js';
-import { tokenize } from './text.js';
+import { tokenize, findPhrases } from './text.js';
 
 export const STAGES = ['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'];
 export const KNOWN = 5;
@@ -39,12 +39,20 @@ export function lemmasIn(text, lemmatize) {
 }
 
 /**
- * The lemmas an entry shows she used: those in its text, less those in its prompt, so a word
- * copied from the prompt ("¿Qué aprovechaste hoy?") doesn't count as Use.
+ * The lemmas and saved phrases an entry shows she used: those in its text, less those in its prompt,
+ * so a word or phrase copied from the prompt ("¿Qué aprovechaste hoy?") doesn't count as Use.
  */
-export function usedInEntry(entry, lemmatize) {
-  const out = lemmasIn(entry?.text || '', lemmatize);
-  if (entry?.prompt) for (const l of lemmasIn(entry.prompt, lemmatize)) out.delete(l);
+export function usedInEntry(entry, lemmatize, phrases = []) {
+  const text = entry?.text || '';
+  const prompt = entry?.prompt || '';
+  const out = lemmasIn(text, lemmatize);
+  if (prompt) for (const l of lemmasIn(prompt, lemmatize)) out.delete(l);
+  if (phrases?.length) {
+    const promptHits = prompt ? new Set(findPhrases(prompt, phrases, lemmatize).map((m) => m.phrase)) : null;
+    for (const m of findPhrases(text, phrases, lemmatize)) {
+      if (!promptHits?.has(m.phrase)) out.add(m.phrase);
+    }
+  }
   return out;
 }
 

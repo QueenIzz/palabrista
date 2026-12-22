@@ -147,3 +147,31 @@ test('a goal ticked on one device is ticked on the other, and unticking comes ba
   await syncOnce(a.store, srv.remote, a.now);
   assert.equal(a.store.get(`goal:${g.id}`).done, false);
 });
+
+test('mergeRecord preserves explicit null clears when base is undefined', () => {
+  const local = { lemma: 'casa', knownAt: null, priority: null, meaning: 'house' };
+  const remote = { lemma: 'casa', knownAt: 12345, priority: 'first', meaning: 'house' };
+  const merged = mergeRecord('word:es:casa', undefined, local, remote, true);
+  assert.equal(merged.knownAt, null);
+  assert.equal(merged.priority, null);
+});
+
+test('store.flush keeps pending writes if backend.save fails and persists on retry', async () => {
+  const real = memoryBackend();
+  let fail = true;
+  const flaky = {
+    load: () => real.load(),
+    save: async (changed, meta) => {
+      if (fail) throw new Error('IDB quota error');
+      return real.save(changed, meta);
+    },
+  };
+  const s1 = createStore({ backend: flaky, deviceId: 'x' });
+  s1.put('word:es:sol', { lemma: 'sol' });
+  await assert.rejects(s1.flush(), /IDB quota error/);
+  fail = false;
+  await s1.flush();
+  const s2 = createStore({ backend: real });
+  await s2.load();
+  assert.equal(s2.get('word:es:sol')?.lemma, 'sol');
+});

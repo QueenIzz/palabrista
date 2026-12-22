@@ -21,7 +21,13 @@ export function meaningsPrompt(captures, langName) {
 export function extractJson(text) {
   const s = String(text);
   const block = s.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const candidates = [block?.[1], s.slice(s.indexOf('['), s.lastIndexOf(']') + 1), s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)];
+  const iObj = s.indexOf('{');
+  const iArr = s.indexOf('[');
+  const objSlice = iObj >= 0 ? s.slice(iObj, s.lastIndexOf('}') + 1) : '';
+  const arrSlice = iArr >= 0 ? s.slice(iArr, s.lastIndexOf(']') + 1) : '';
+  // Try whichever outermost delimiter appears first so a JSON object containing an array isn't clipped to its inner array.
+  const ordered = iObj >= 0 && (iArr < 0 || iObj < iArr) ? [objSlice, arrSlice] : [arrSlice, objSlice];
+  const candidates = [block?.[1], ...ordered];
   for (const c of candidates) {
     if (!c || !c.trim()) continue;
     try {
