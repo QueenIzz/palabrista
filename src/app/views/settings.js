@@ -37,6 +37,7 @@ export function settingsView(app, params, query) {
 
   const name = input({ value: s.name, placeholder: 'What should Palabrista call you?', onchange: (e) => save({ name: e.target.value.trim() }) });
   const perDay = input({ type: 'number', min: '0', max: '200', value: String(s.newPerDay), onchange: (e) => save({ newPerDay: Math.max(0, Math.min(200, Number(e.target.value) || 0)) }) });
+  const patPerDay = input({ type: 'number', min: '0', max: '50', value: String(s.newPatternsPerDay), onchange: (e) => save({ newPatternsPerDay: Math.max(0, Math.min(50, Number(e.target.value) || 0)) }) });
 
   // account
   const email = input({ type: 'email', autocomplete: 'username', placeholder: 'email' });
@@ -205,6 +206,7 @@ export function settingsView(app, params, query) {
     you: youCards,
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
       field('New words per day, per language', perDay, 'Reviews of words you already started are never capped.'),
+      field('New patterns per day, per language', patPerDay, 'Reserved from your daily new cards so patterns show up even with a word backlog. Set to 0 to turn off.'),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', {
         type: 'checkbox', class: 'tick', checked: s.sounds !== false || null,

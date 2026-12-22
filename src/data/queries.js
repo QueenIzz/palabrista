@@ -30,7 +30,7 @@ function cached(store, name, fn) {
   return c.v.get(name);
 }
 
-export const settings = (store) => ({ name: '', newPerDay: 15, dailyMinutes: 20, ...(store.get('settings') || {}) });
+export const settings = (store) => ({ name: '', newPerDay: 15, newPatternsPerDay: 2, dailyMinutes: 20, ...(store.get('settings') || {}) });
 
 export const langs = (store) => cached(store, 'langs', () => store.list('lang:').sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)));
 export const lang = (store, id) => store.get(`lang:${id}`);
@@ -175,9 +175,16 @@ export function newStartedToday(store, langId, now) {
   return store.list('review:').filter((r) => r.at >= from && r.before === 'new' && (!langId || r.lang === langId)).length;
 }
 
+/** New pattern cards already started today. */
+export function newPatternsStartedToday(store, langId, now) {
+  const from = startOfDay(now);
+  return store.list('review:').filter((r) => r.at >= from && r.before === 'new' && (!langId || r.lang === langId) && store.get(`card:${r.cardId}`)?.patternKey).length;
+}
+
 /**
  * Today's review queue for one language (or all when `langId` is null): due cards first, the most
- * overdue first, then new cards up to the daily limit, in the order they were made.
+ * overdue first, then new cards up to the daily limit, in the order they were made (with a small
+ * daily slice reserved for new patterns so a word backlog doesn't starve them).
  */
 export function dueQueue(store, langId, now = Date.now()) {
   // Words she marked as already known stay out of review (their cards wait, untouched).
@@ -185,12 +192,13 @@ export function dueQueue(store, langId, now = Date.now()) {
   const all = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
   const due = all.filter((c) => c.fsrs.state !== 'new' && c.fsrs.due <= now).sort((a, b) => a.fsrs.due - b.fsrs.due);
   const ids = langId ? [langId] : langs(store).map((l) => l.id);
-  const limit = settings(store).newPerDay;
+  const { newPerDay: limit, newPatternsPerDay: patLimit } = settings(store);
   // A word's other cards wait for another day once one of them has been seen today, so the
   // reverse card doesn't give away the answer (Anki calls this burying siblings).
   const from = startOfDay(now);
   const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && sib(c)).map(sib));
   const fresh = [];
+  const reserved = new Set();
   // Priority (word page / Common words): "first" jumps the new-card line; "later" waits behind every
   // other new card and never before its laterUntil (two months after she chose it).
   const prio = new Map(store.list('word:').filter((w) => (w.priority || w.startOn) && (!langId || w.lang === langId)).map((w) => [wordKey(w.lang, w.lemma), w]));
@@ -202,7 +210,18 @@ export function dueQueue(store, langId, now = Date.now()) {
     let left = Math.max(0, limit - newStartedToday(store, id, now));
     const taken = new Set(seenToday);
     const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new' && !waitingLater(c)).sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
+    let patLeft = Math.min(left, Math.max(0, patLimit - newPatternsStartedToday(store, id, now)));
     for (const c of candidates) {
+      if (patLeft <= 0) break;
+      if (!c.patternKey || taken.has(c.patternKey)) continue;
+      taken.add(c.patternKey);
+      reserved.add(c.id);
+      fresh.push(c);
+      patLeft--;
+      left--;
+    }
+    for (const c of candidates) {
+      if (reserved.has(c.id)) continue;
       if (left <= 0 && !startNow(c)) break;
       if (sib(c) && taken.has(sib(c))) continue;
       if (sib(c)) taken.add(sib(c));
@@ -210,7 +229,8 @@ export function dueQueue(store, langId, now = Date.now()) {
       left--;
     }
   }
-  return [...due, ...fresh.sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
+  const orderOf = (c) => (reserved.has(c.id) ? 0.5 : rankOf(c));
+  return [...due, ...fresh.sort((a, b) => orderOf(a) - orderOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
 }
 
 /**

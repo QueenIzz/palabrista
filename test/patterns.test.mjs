@@ -61,6 +61,38 @@ test('one card of a pattern a day: its sibling waits, like a word’s', () => {
   assert.equal(queue[0].kind, 'pattern-recognize');
 });
 
+test('daily review reserves new pattern slots even behind a word backlog', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 5, newPatternsPerDay: 2 });
+  // 10 older words ahead of the patterns
+  for (let i = 0; i < 10; i++) q.addWordCards(store, 'es', `palabra${i}`, ['recognize'], T0 + i);
+  // one word marked "first" still goes ahead of reserved patterns
+  q.setPriority(store, 'es', 'palabra9', 'first', T0 + 20);
+  // 3 patterns added later
+  const p0 = q.addPattern(store, 'es', STARTERS.es[0], T0 + 100);
+  const p1 = q.addPattern(store, 'es', STARTERS.es[1], T0 + 101);
+  q.addPattern(store, 'es', STARTERS.es[2], T0 + 102);
+
+  let queue = q.dueQueue(store, 'es', T0 + 200);
+  assert.equal(queue.length, 5, 'total stays within newPerDay');
+  assert.equal(queue[0].wordKey, 'word:es:palabra9', 'first-priority word still leads');
+  assert.deepEqual(queue.slice(1, 3).map((c) => c.patternKey), [p0, p1], '2 reserved patterns follow');
+  assert.ok(queue.slice(1, 3).every((c) => c.kind === 'pattern-recognize'));
+
+  // review both reserved patterns; the 3rd pattern should not jump the remaining word backlog
+  q.recordReview(store, queue[1], 3, T0 + 201);
+  q.recordReview(store, queue[2], 3, T0 + 202);
+  queue = q.dueQueue(store, 'es', T0 + 210);
+  assert.equal(queue.length, 3, '3 new-card slots left today');
+  assert.ok(queue.every((c) => !c.patternKey), 'no more patterns jump the line today');
+
+  // setting newPatternsPerDay: 0 turns off the reservation
+  store.put('settings', { newPerDay: 5, newPatternsPerDay: 0 });
+  const offQueue = q.dueQueue(store, 'es', T0 + DAY);
+  assert.equal(offQueue.length, 5);
+  assert.ok(offQueue.every((c) => !c.patternKey), 'with 0 reserved, older words fill the day');
+});
+
 test('cards holding move a pattern to Recognize and Recall; the diario moves it to Use', () => {
   const store = setup();
   const key = q.addPattern(store, 'es', STARTERS.es[0], T0);
