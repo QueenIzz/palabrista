@@ -55,7 +55,8 @@ export function youtubePlayer(host, videoId, { start = 0, end = null, autoplay =
         player.pauseVideo();
         stopAt = null;
       }
-      onTime?.(t);
+      const state = typeof player.getPlayerState === 'function' ? player.getPlayerState() : 1;
+      onTime?.(t, state);
     }, 250);
   }).catch((e) => {
     box.className = 'player-off';
@@ -108,7 +109,7 @@ export function videoPlayer(host, src, { onTime, onError, muted = false } = {}) 
       v.pause();
       stopAt = null;
     }
-    onTime?.(v.currentTime);
+    onTime?.(v.currentTime, v.paused ? 2 : 1);
   });
   return {
     el: v,
