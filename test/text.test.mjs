@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize, fold, sentences, sentenceAround, neighbors } from '../src/model/text.js';
-import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs, isPlaceNote, placeStart, placeNote } from '../src/model/transcript.js';
+import { parseTranscript, detectFormat, parseTime, formatTime, paragraphs, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../src/model/transcript.js';
 import { makeLemmatizer, wordKey, guessSpanish } from '../src/model/lemma.js';
 
 test('tokenize keeps accents, ñ and inner hyphens, drops ¿¡ and digits', () => {
@@ -137,4 +137,38 @@ test('a video place: written as "m:ss of m:ss", read back, and her own notes lef
   assert.equal(isPlaceNote(''), true);
   assert.equal(isPlaceNote('18:40 / 42:00'), true);
   assert.equal(isPlaceNote('S1 E3, 18:40'), false);
+});
+
+test('activeSegmentIndex tracks playback time and ignores buffering / pre-play 0 glitches', () => {
+  const segs = [
+    { t: 0, text: 'Hola.' },
+    { t: 10, text: 'Primera línea.' },
+    { t: 25, text: 'Segunda línea.' },
+    { t: 60, text: 'Tercera línea.' },
+  ];
+  assert.equal(activeSegmentIndex(segs, 0, { state: 1 }), 0);
+  assert.equal(activeSegmentIndex(segs, 9.9, { state: 1 }), 1, '0.15s lead highlights slightly ahead');
+  assert.equal(activeSegmentIndex(segs, 26, { state: 1 }), 2);
+  // Buffering (state 3) never jumps the active line
+  assert.equal(activeSegmentIndex(segs, 0, { prev: 2, state: 3, startAt: 25 }), 2);
+  // Cued / unstarted / paused t=0 never snaps back to line 0 when resuming mid-video
+  assert.equal(activeSegmentIndex(segs, 0, { prev: 2, state: 5, startAt: 25 }), 2);
+  assert.equal(activeSegmentIndex(segs, 0, { prev: -1, state: -1, startAt: 25 }), -1);
+  // Seeking while paused (state 2) to a real non-zero timestamp updates normally
+  assert.equal(activeSegmentIndex(segs, 61, { prev: 2, state: 2, startAt: 25 }), 3);
+  // Playing from 0 intentionally still works
+  assert.equal(activeSegmentIndex(segs, 0, { prev: 2, state: 1, startAt: 25 }), 0);
+});
+
+test('followScrollTop keeps active line inside container without unnecessary jumps', () => {
+  // Already comfortably inside viewport -> null (no scroll)
+  assert.equal(followScrollTop({ lineTop: 120, lineHeight: 36, scrollTop: 50, clientHeight: 300, scrollHeight: 1200 }), null);
+  // Below comfortable lower edge -> scrolls so line lands near 28% from top
+  assert.equal(followScrollTop({ lineTop: 320, lineHeight: 36, scrollTop: 50, clientHeight: 300, scrollHeight: 1200 }), 236);
+  // Above comfortable top edge -> scrolls up to ~28% anchor
+  assert.equal(followScrollTop({ lineTop: 60, lineHeight: 36, scrollTop: 200, clientHeight: 300, scrollHeight: 1200 }), 0);
+  // Clamps to maxScroll at the bottom of the transcript
+  assert.equal(followScrollTop({ lineTop: 1140, lineHeight: 36, scrollTop: 500, clientHeight: 300, scrollHeight: 1200 }), 900);
+  // Non-scrollable container -> null
+  assert.equal(followScrollTop({ lineTop: 100, lineHeight: 36, scrollTop: 0, clientHeight: 400, scrollHeight: 300 }), null);
 });

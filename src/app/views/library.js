@@ -5,7 +5,7 @@ import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold } from '../../model/text.js';
-import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote } from '../../model/transcript.js';
+import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
 import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
@@ -348,16 +348,28 @@ export function newSourceView(app, { lang: id, source: sid }) {
         h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Status'), statusRow),
         field('Where you are', progress),
         field('Notes', notes)],
-      old && h('button', {
-        class: 'btn-link small', style: { color: 'var(--muted)', alignSelf: 'flex-start' },
-        onclick: () => {
-          undoToast(`“${old.title}” deleted. Words you saved from it stay.`, store, () => {
-            store.remove(`source:${old.id}`);
-            store.remove(`transcript:${old.id}`);
-          });
-          app.go(`#/l/${id}/library`);
-        },
-      }, 'Delete from Library'));
+      old && h('div', { class: 'row wrap', style: { gap: '16px' } },
+        store.has(`transcript:${old.id}`) && h('button', {
+          type: 'button',
+          class: 'btn-link small', style: { color: 'var(--muted)' },
+          onclick: () => {
+            undoToast(old.youtubeId ? 'Transcript removed: paste the new one.' : 'Text removed: paste the new one.', store, () => {
+              store.remove(`transcript:${old.id}`);
+            });
+            app.go(`#/l/${id}/source/${old.id}`);
+          },
+        }, old.youtubeId ? 'Replace transcript' : 'Replace text'),
+        h('button', {
+          type: 'button',
+          class: 'btn-link small', style: { color: 'var(--muted)' },
+          onclick: () => {
+            undoToast(`“${old.title}” deleted. Words you saved from it stay.`, store, () => {
+              store.remove(`source:${old.id}`);
+              store.remove(`transcript:${old.id}`);
+            });
+            app.go(`#/l/${id}/library`);
+          },
+        }, 'Delete from Library')));
     footSub.textContent = mode === 'link' ? '' : 'tap any word to save it, right away';
     footSub.hidden = mode === 'link';
   }
@@ -438,8 +450,13 @@ export function sourceView(app, { lang: id, source: sid }) {
   let follow = true;
   let nowIdx = -1;
   let picked = null; // { seg, start, end }
+  let linesEl = null;
+  let lastTranscriptKey = null;
+  let lastSavedKey = null;
+  let manualUntil = 0;
+  const startAt = placeStart(src.progress);
   const playerBox = h('div', { class: 'player' });
-  const transcriptBox = h('div');
+  const transcriptBox = h('div', { class: 'reader-transcript' });
   const savedBox = h('div', { class: 'stack' });
   const rateBtn = smallButton('1×', { class: 'btn-small plain' });
   let rate = 1;
@@ -451,35 +468,79 @@ export function sourceView(app, { lang: id, source: sid }) {
 
   const transcript = () => store.get(`transcript:${sid}`);
 
-  function onTime(t) {
+  function scrollActiveLine({ instant = false } = {}) {
+    if (!linesEl || nowIdx < 0) return;
+    const el = linesEl.querySelector(`[data-i="${nowIdx}"]`);
+    if (!el) return;
+    const cRect = linesEl.getBoundingClientRect();
+    const lRect = el.getBoundingClientRect();
+    if (!cRect.height) return;
+    const top = followScrollTop({
+      lineTop: lRect.top - cRect.top + linesEl.scrollTop,
+      lineHeight: lRect.height,
+      scrollTop: linesEl.scrollTop,
+      clientHeight: linesEl.clientHeight,
+      scrollHeight: linesEl.scrollHeight,
+    });
+    if (top == null) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    linesEl.scrollTo({ top, behavior: instant || reduced ? 'auto' : 'smooth' });
+  }
+
+  function onTime(t, state = 1) {
     const segs = transcript()?.segments;
     if (!segs) return;
-    let i = -1;
-    for (let k = 0; k < segs.length; k++) if (segs[k].t != null && segs[k].t <= t + 0.15) i = k;
+    const i = activeSegmentIndex(segs, t, { prev: nowIdx, state, startAt: startAt || 0 });
     if (i === nowIdx) return;
-    transcriptBox.querySelector('.line.now')?.classList.remove('now');
+    linesEl?.querySelector('.line.now')?.classList.remove('now');
     nowIdx = i;
-    const el = transcriptBox.querySelector(`[data-i="${i}"]`);
+    const el = linesEl?.querySelector(`[data-i="${i}"]`);
     el?.classList.add('now');
-    if (follow && el && !document.querySelector('.sheet-wrap')) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (follow && el && !document.querySelector('.sheet-wrap') && Date.now() >= manualUntil && (state === 1 || state === 2)) {
+      scrollActiveLine();
+    }
+  }
+
+  function syncPicked() {
+    if (!linesEl) return;
+    for (const b of linesEl.querySelectorAll('.tok.picked')) b.classList.remove('picked');
+    if (!picked) return;
+    const line = linesEl.querySelector(`[data-i="${picked.seg}"]`);
+    if (!line) return;
+    for (const b of line.querySelectorAll('.tok')) {
+      const s = Number(b.dataset.s);
+      const e = Number(b.dataset.e);
+      if (s >= picked.start && e <= picked.end) b.classList.add('picked');
+    }
   }
 
   let justSaved = null;
   function drawTranscript() {
     const tr = transcript();
     if (!tr?.segments?.length) {
-      transcriptBox.replaceChildren(addTranscriptCard(app, l, src));
+      if (lastTranscriptKey === 'empty') return;
+      lastTranscriptKey = 'empty';
+      linesEl = null;
+      fill(transcriptBox, addTranscriptCard(app, l, src));
       return;
     }
-    const lem = q.lemmatizer(store, id);
     const stages = q.stageMap(store, id);
+    const lemFixes = store.list(`lemmafix:${id}:`).map((x) => `${x.form}=${x.lemma}`).sort().join('|');
+    const stageKey = [...stages.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}:${v}`).join('|');
+    const segKey = `${tr.addedAt || ''}:${tr.segments.length}:${tr.segments[0]?.text || ''}:${tr.segments.at(-1)?.text || ''}`;
+    const nextKey = `${segKey}#${justSaved || ''}#${lemFixes}#${stageKey}`;
+    if (nextKey === lastTranscriptKey && linesEl) return;
+    lastTranscriptKey = nextKey;
+
+    if (nowIdx < 0 && startAt > 0) nowIdx = activeSegmentIndex(tr.segments, startAt, { state: 1 });
+    const lem = q.lemmatizer(store, id);
     const stageOfTok = (w) => stages.get(lem(w)) ?? 0;
     const named = q.namesIn(store, id, tr.segments);
     const lines = tr.segments.map((seg, i) => {
       const toks = tokenize(seg.text);
       const out = [];
       let pos = 0;
-      for (const [k, t] of toks.entries()) {
+      for (const [, t] of toks.entries()) {
         if (t.start > pos) out.push(seg.text.slice(pos, t.start));
         const name = named(t.text, seg.text, t.start);
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
@@ -487,29 +548,52 @@ export function sourceView(app, { lang: id, source: sid }) {
         const fresh = justSaved && lem(t.text) === justSaved;
         // A star on words she's studying (Seen to Recall): a tap adds this line to where she met it.
         const star = !name && st >= 1 && st <= 3;
-        out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${isPicked ? ' picked' : ''}${fresh ? ' just-saved' : ''}`, title: star ? `You're learning this one: tap to add this line to where you met it` : null, onclick: () => pick(i, t.start, t.end) }, t.text));
+        out.push(h('button', {
+          class: `tok s${st}${star ? ' star' : ''}${isPicked ? ' picked' : ''}${fresh ? ' just-saved' : ''}`,
+          'data-s': t.start,
+          'data-e': t.end,
+          title: star ? `You're learning this one: tap to add this line to where you met it` : null,
+          onclick: () => pick(i, t.start, t.end),
+        }, t.text));
         pos = t.end;
       }
       if (pos < seg.text.length) out.push(seg.text.slice(pos));
       return h('div', { class: `line${i === nowIdx ? ' now' : ''}`, 'data-i': i },
-        seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => player?.seek(seg.t) }, formatTime(seg.t)) : null,
+        seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => { manualUntil = 0; player?.seek(seg.t); } }, formatTime(seg.t)) : null,
         h('div', { class: 'line-x' }, out));
     });
-    transcriptBox.replaceChildren(h('section', { class: 'transcript' },
-      h('div', { class: 'row between', style: { padding: '0 4px 6px' } }, h('h2', { style: { fontSize: '17px' } }, 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
-      lines,
+
+    if (linesEl) {
+      const prevTop = linesEl.scrollTop;
+      fill(linesEl, lines);
+      linesEl.scrollTop = prevTop;
+      return;
+    }
+
+    linesEl = h('div', { class: 'transcript-lines' }, lines);
+    const pauseFollow = () => { manualUntil = Date.now() + 5000; };
+    linesEl.addEventListener('wheel', pauseFollow, { passive: true });
+    linesEl.addEventListener('touchmove', pauseFollow, { passive: true });
+    linesEl.addEventListener('pointerdown', (e) => { if (e.target === linesEl) pauseFollow(); }, { passive: true });
+
+    fill(transcriptBox, h('section', { class: 'transcript' },
+      h('div', { class: 'transcript-head row between' }, h('h2', { style: { fontSize: '17px' } }, 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
+      linesEl,
       h('div', { class: 'legend' },
         h('span', null, h('b', { class: 'tok s0', style: { padding: 0 } }, 'new')),
         h('span', null, h('span', { style: { background: STAGE[1].bg, borderRadius: '4px', padding: '0 4px', color: 'var(--ink)' } }, 'seen')),
         h('span', null, h('span', { class: 'tok s2', style: { padding: 0 } }, 'recognize')),
         h('span', null, h('span', { class: 'tok star', style: { padding: 0 } }, 'learning'), ' (tap to keep the line)'),
-        h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
-      h('div', { class: 'row wrap', style: { padding: '8px 4px 0' } },
-        smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
+        h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it'))));
+
+    if (nowIdx > 0) requestAnimationFrame(() => scrollActiveLine({ instant: true }));
   }
 
   function drawSaved() {
     const caps = q.captures(store, id).filter((c) => c.sourceId === sid).sort((a, b) => (a.t ?? a.createdAt) - (b.t ?? b.createdAt));
+    const savedKey = caps.map((c) => `${c.id}:${c.lemma}:${c.text || ''}:${c.sentence || ''}:${c.meaning || ''}:${c.t ?? ''}:${c.inbox ? 1 : 0}`).join('|');
+    if (savedKey === lastSavedKey) return;
+    lastSavedKey = savedKey;
     fill(savedBox, caps.length ? h('section', { class: 'card pad stack' },
       h('h2', { style: { fontSize: '17px' } }, `Saved from this · ${caps.length}`),
       caps.map((c) => h('a', { class: 'word-row', href: `#/l/${id}/word/${encodeURIComponent(c.lemma)}` },
@@ -522,12 +606,12 @@ export function sourceView(app, { lang: id, source: sid }) {
   function pick(seg, start, end) {
     const segs = transcript().segments;
     picked = { seg, start, end };
-    drawTranscript();
+    syncPicked();
     if (segs[seg].t != null && player) player.pause();
     captureSheet(app, l, src, segs, picked, {
       onChange: (p) => {
         picked = p;
-        drawTranscript();
+        syncPicked();
       },
       onSaved: (lm) => {
         justSaved = lm;
@@ -535,6 +619,7 @@ export function sourceView(app, { lang: id, source: sid }) {
       },
       onClose: () => {
         picked = null;
+        syncPicked();
         drawTranscript();
         drawSaved();
       },
@@ -545,7 +630,6 @@ export function sourceView(app, { lang: id, source: sid }) {
   // Where she is in the video, kept in "Where you are" ("18:40 of 42:00") so Continue on Today and
   // the Library knows. Saved every 30 s while it plays, on pause and on leaving; a note she wrote
   // herself that isn't a time ("S1 E3") is left alone. The video opens where she left off.
-  const startAt = placeStart(src.progress);
   let kept = startAt || 0;
   const keepPlace = (force) => {
     const t = player?.time();
@@ -595,12 +679,24 @@ export function sourceView(app, { lang: id, source: sid }) {
   };
   if (!src.youtubeId) drawTimer();
 
-  const header = h('div', { class: 'stack s' },
+  const header = h('div', { class: 'reader-player stack s' },
     src.youtubeId ? [playerBox, h('div', { class: 'player-bar' },
       smallButton('▶︎ / ❚❚', { class: 'btn-small plain', onclick: () => player?.toggle() }),
-      smallButton('↺ 5 s', { class: 'btn-small plain', onclick: () => player?.seek(Math.max(0, player.time() - 5)) }),
+      smallButton('↺ 5 s', { class: 'btn-small plain', onclick: () => { manualUntil = 0; player?.seek(Math.max(0, player.time() - 5)); } }),
       rateBtn,
-      h('label', { class: 'row small', style: { gap: '6px', marginLeft: 'auto' } }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (follow = e.target.checked) }), 'Follow along'))]
+      h('label', { class: 'row small', style: { gap: '6px', marginLeft: 'auto' } },
+        h('input', {
+          type: 'checkbox',
+          checked: true,
+          onchange: (e) => {
+            follow = e.target.checked;
+            if (follow) {
+              manualUntil = 0;
+              scrollActiveLine();
+            }
+          },
+        }),
+        'Follow along'))]
       : h('div', { class: 'card pad-s stack s' },
         h('div', { class: 'row between' },
           h('span', { class: 'small muted' }, [TYPES[src.type]?.label, src.progress].filter(Boolean).join(' · ')),
@@ -612,10 +708,16 @@ export function sourceView(app, { lang: id, source: sid }) {
         timerBox,
         h('span', { class: 'tiny muted' }, 'The timer keeps going with the phone locked or the app closed.')));
 
-  const layout = h('div', { class: 'reader-grid' }, h('div', { class: 'sticky stack' }, header, src.youtubeId && h('div', { class: 'row wrap' },
-    !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
-    l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
-    smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })), savedBox), transcriptBox);
+  const extras = h('div', { class: 'reader-extras stack' },
+    src.youtubeId && h('div', { class: 'row wrap' },
+      !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
+      l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
+      smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
+    savedBox);
+
+  const layout = h('div', { class: `reader-grid${src.youtubeId ? ' has-video' : ''}` },
+    h('div', { class: 'reader-stage' }, header, transcriptBox),
+    extras);
 
   drawTranscript();
   drawSaved();

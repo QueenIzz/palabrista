@@ -145,3 +145,40 @@ export function paragraphs(segments, from = 0, to = segments.length) {
   }
   return out;
 }
+
+/**
+ * Which timed transcript line is active at playback time `t` (seconds).
+ * Ignores YouTube's buffering transients (state 3) and pre-play `t === 0` glitches when
+ * resuming mid-video (`startAt > 5` or `prev > 0`) so the highlight never snaps to line 0.
+ */
+export function activeSegmentIndex(segments, t, { prev = -1, lead = 0.15, state = 1, startAt = 0 } = {}) {
+  if (!Array.isArray(segments) || !segments.length || t == null || Number.isNaN(t)) return prev;
+  if (state === 3) return prev;
+  if (state !== 1 && t < 0.5 && (prev > 0 || startAt > 5)) return prev;
+  let i = -1;
+  for (let k = 0; k < segments.length; k++) {
+    if (segments[k].t != null && segments[k].t <= t + lead) i = k;
+  }
+  return i;
+}
+
+/**
+ * Target `scrollTop` inside a scrollable transcript container to keep the active line
+ * comfortably visible (~28% from the top) without ever scrolling the outer page.
+ * Returns `null` when the line is already inside the comfortable band.
+ */
+export function followScrollTop({
+  lineTop, lineHeight, scrollTop, clientHeight, scrollHeight,
+  topPad = 24, bottomPad = 56, anchorRatio = 0.28,
+}) {
+  if (clientHeight <= 0 || scrollHeight <= clientHeight) return null;
+  const lineBottom = lineTop + lineHeight;
+  const fits = lineHeight <= Math.max(0, clientHeight - topPad - bottomPad);
+  const visible = fits
+    ? lineTop >= scrollTop + topPad && lineBottom <= scrollTop + clientHeight - bottomPad
+    : lineTop >= scrollTop && lineTop <= scrollTop + topPad * 2;
+  if (visible) return null;
+  const maxScroll = Math.max(0, scrollHeight - clientHeight);
+  const target = Math.max(0, Math.min(maxScroll, Math.round(lineTop - clientHeight * anchorRatio)));
+  return Math.abs(target - scrollTop) < 2 ? null : target;
+}
