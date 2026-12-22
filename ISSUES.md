@@ -820,12 +820,12 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 - [x] **The word list cuts words short.** The word column is a fixed 96 px (phone) / 130 px
   (desktop) with "…": "desafortun…", "extraordin…", "ponerse de…", and the meaning is cut too.
   Phrases are unreadable in the list. **[poll: answered]** for the phone layout.
-- [ ] **(Isabel) Swipe in Common words doesn't work.** (Built in G/G2; tick after her iPhone check.) The phone buttons say "swipe →" (New)
+- [x] **(Isabel) Swipe in Common words doesn't work.** (Built in G/G2; done 2026-12-22.) The phone buttons say "swipe →" (New)
   and "← swipe" (Know it), but swiping does nothing reliably, and the card never moves with the
   finger, so nothing shows that a swipe registered. Why: it listens for pointerdown/pointerup on
   the card. iPhone Safari cancels those (pointercancel) once it decides the drag is a page
   gesture, and `touch-action: pan-y` doesn't stop that there. **[poll: answered]**
-- [ ] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M built 2026-12-21, sw v78; tick after her iPhone check.) Needs a test on her iPhone to
+- [x] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M built 2026-12-21, sw v78; done 2026-12-22.) Needs a test on her iPhone to
   confirm which of these it is (possibly several):
   - **Speaker button (the device's voice, `speech.js`).**
     - iPhone mutes the Web Speech voice when the ring/silent switch is on silent, even though
@@ -954,7 +954,7 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 - [ ] **The meaningful goals the ? guide promises aren't built.** Page 2 says "Palabrista helps
   you get there", but her own goals get no suggested words, drills or diario prompts yet (decided
   2026-12-16, step 11).
-- [ ] **(Isabel, 2026-12-17) The Study page needs a rework.** The Conjugation and Build your
+- [x] **(Isabel, 2026-12-17) The Study page needs a rework.** (Done: Stitch Study redesign, sw v78.) The Conjugation and Build your
   own sections seem related, but the layout doesn't show how. Why: conjugation shows up in
   three places that don't point to each other. (1) A Conjugation tile under Practice starts a
   drill. (2) "Card type" in Build your own has a conjugation chip. (3) The Conjugation card on
@@ -1506,11 +1506,11 @@ for her yes.
     diario rule (`matchFromName`: … = gap, grammar words = slots, a verb = any of its forms); each
     sentence shows ✓ when the rule finds it; + another way to say it (alts). Edit the pattern from
     its card in All cards (a common one keeps its hand-made rule until renamed).
-- [ ] **Patterns in Words, with grammar notes** (her idea 2026-12-19, "maybe"): list patterns
+- [x] **Patterns in Words, with grammar notes** (Done: Patterns folded into Words, sw v78.) (her idea 2026-12-19, "maybe"): list patterns
   alongside words (a Patterns filter or section in Words), each with a page like a word's: its
   stage, sentences, a short grammar note (the connector could fill it, like a word's grammar).
   Mock first.
-- [ ] **Rework the Study page UI** (her note 2026-12-19: "a little all over the place"). **Mocked 2026-12-19, waiting for her OK:** board "Study, reworked" on the main canvas (review first; Practice more grouped by why; one session panel that Build your own, the tense setting and the tabs fold into). Review,
+- [x] **Rework the Study page UI** (Done: Stitch Study redesign, sw v78.) (her note 2026-12-19: "a little all over the place"). **Mocked 2026-12-19, waiting for her OK:** board "Study, reworked" on the main canvas (review first; Practice more grouped by why; one session panel that Build your own, the tense setting and the tabs fold into). Review,
   Practice tiles, Build your own, This week, Conjugation and Patterns are stacked in two uneven
   columns with no clear order. Mock a calmer layout (desktop + phone) before building: what she
   does most first (Review, then Practice), the drills (Conjugation, Patterns) grouped, the
@@ -1524,7 +1524,7 @@ for her yes.
   pattern's name as a tag and highlights it in the sentence before she answers; pattern-produce
   says "with lo + adjective + que" up front. Hide the name and the highlight until the answer
   (keep them on the back), and on pattern-produce move the pattern into the hidden hint.
-  - [ ] **Mistake kinds table** on Mistakes: each category with its count, last seen and her
+  - [x] **Mistake kinds table** (closed 2026-12-22: the Mistakes page folded into Words, sw v79) on Mistakes: each category with its count, last seen and her
     Me cuesta / Mejorando / Ya lo domino (the data is there once the connector is deployed).
   - [ ] **Region tag** on the word page and examples (Spain / Latin America). Stored already.
   - [ ] **An assigned diario prompt** (`set_diario_prompt`): today's prompt comes from her AI
@@ -1572,7 +1572,7 @@ Audit of all new screens, in-place screen edits, canvas notes, and comment threa
   - **Review card stack & momentum (`review.js`, `app.css`):** Added layered `.rcard-stack` + `.rcard-plate` deck cards behind the active flashcard (shrinking dynamically as the queue empties), directional card exit animations (`exit-good`, `exit-easy`, `exit-hard`, and a physical tuck-under `exit-again`), spring `enter-rise` for the next card and `enter-undo` fly-back on Undo, smooth `.rpanel.just-revealed` answer unfold, mechanical keycap-style `.grade` buttons with subtle semantic tints, a `.stage-up-toast` celebration pill when a review promotes a word/pattern, and an animated `.done-card` summary with count-up stats.
   - **Global tactile physics (`app.css`):** Added `--ease-spring` / `--ease-out` press compression (`:active`), button bottom-lip depth on Coral/Sky CTAs, hover lift on clickable cards, chip-pop animations, and smooth progress-bar glides, all honoring `prefers-reduced-motion`.
   - **Habit micro-moments:** Animated checkmark stroke + spring pop and `.today-all-done` state on Today (`home.js`); ink-bloom `.tok.just-saved` pulse when saving words in Library/Reader (`library.js`, `reader.js`); live `.dtry.just-hit` pop when typing tracked words in Diario (`diario.js`); breathing `.tc-studio.recording` halo and `.tc-past-item.just-sealed` settle on Time Capsule (`extras.js`).
-  - **Synthesized tactile sounds & haptics (`src/app/feel.js`, `settings.js`, `test/feel.test.mjs`):** Whisper-quiet Web Audio acoustic sounds (paper flick, wood tap, pentatonic marimba climbing on Good/Easy streaks, soft low thud on Again, stage-up bloom, completion chord) + subtle mobile haptics. Zero audio files, skips over active TTS speech, and includes a synced `Tactile sounds & haptics` toggle in Settings → Study. Documented in `CLAUDE.md`.
+  - **Synthesized tactile sounds & haptics (`src/app/feel.js`, `settings.js`, `test/feel.test.mjs`):** Whisper-quiet Web Audio acoustic sounds (paper flick, wood tap, pentatonic marimba climbing on Good/Easy streaks, soft low thud on Again, stage-up bloom, completion chord) + subtle mobile haptics. Zero audio files, skips over active TTS speech, and includes a synced `Tactile sounds & haptics` toggle in Settings → Study. Documented in `AGENTS.md`.
 - [x] **Clarify or rethink `All Cards` vs. `Words`** (sw v79) — [All Cards comment](https://stitch.google.com/projects/10353286467584063301/nodes/node_1727683045936349083?threadId=96c6db2a-4420-40d5-b995-5e03cd2a9e67):
   - **Decided & shipped:** Retired `All cards` as a separate screen/tab (old `/cards` and `/mistakes` routes redirect cleanly into `Words`). Folded Mistakes, Keep slipping (`⚑`), Paused (`⏸`), and a quiet `Select` mode (bulk Pause/Resume, Start over, Delete, Save study group) directly into `Words`, with per-card editing inside each word's `Cards · N` section and individual card picking in Study › Pick cards. Removed the subtab bar on `Words` in favor of a single `Sort common words →` button.
 - [x] **Handle words with the same or similar definitions during Review (e.g. `trozo` vs. `pedazo`)** (sw v82):

@@ -26,11 +26,11 @@ Palabrista is a calm, airy, personal language-learning hub built around a daylig
 - **Muted on sky**: `#4A5A60` — one step darker for contrast directly over the sky gradient
 
 ### Brand & Semantic Accents
-- **Coral mark / Primary CTA**: `#EE9786` (hover `#E88B79`) with `#3D160E` (`--rose-ink`) text — primary daily/start actions and brand speech-bubble cloud
+- **Coral mark / Primary CTA (`--coral`, `--coral-hover`, `--coral-ink`)**: `#EE9786` (hover `#E88B79`) with `#3D160E` text — flat (no glow), for primary daily/start actions and the brand speech-bubble cloud. Never black buttons.
 - **Rose accent (`--rose`)**: `#E37D72` — focus hairline, secondary warm highlights
 - **Rose ink (`--rose-ink`)**: `#3D160E` — text on coral, rose, and rose-soft fills
 - **Rose soft (`--rose-soft`)**: `#FBE4DC` — highlighted target word spans (`.hl`), inbox banner, active word chips
-- **Sky active fill**: `#E4F3F7` (`--sky3`) with `1px solid #5FAFBF` (`--sky1`) border and `#182226` (`--ink`) text — active filter chips, selected toggles, and secondary start CTAs
+- **Sky active fill (`--active-bg`, `--active-bd`, `--active-ink`)**: `#E4F3F7` with `1px solid #5FAFBF` border and `#182226` text — active filter chips, selected toggles, and secondary start CTAs. Provisional: always use the `--active-*` tokens so it can be swapped in one place.
 - **Cyan focus (`--cyan`)**: `#4DBDE8` — input focus rings, current stage ladder bar
 - **Undo bar**: `#22313A` background with `#FFFFFF` text and `#F6C9C1` / `#3A1712` Undo button
 
@@ -85,13 +85,19 @@ Palabrista is a calm, airy, personal language-learning hub built around a daylig
   - Wide screens (`.screen.wide .col`) expand up to `1440px` (`40px` horizontal padding) with multi-column layouts: 2-column Today grid, master-detail Words split view, 3-column Diario (calendar/past entries, writing page, hints), 3-column Book Reader (contents/saved/timer, white reading page, learning words), 2-column Goals layout, and 3-column Common Words deck.
   - Narrow utility/form views remain centered in a `560px` column.
 - **Mobile (`< 900px`)**:
-  - Top bar simplifies to frosted-glass language switcher on the left and `?` + Settings circular buttons on the right.
-  - Floating bottom frosted-glass `.navbar` with 5 equal tabs (`Today`, `Words`, `Study`, `Diario`, `Library`) plus a detached `62px` circular `+` button. `Goals` is reached via a compact glass `.goal-line` banner on Today.
+  - Top bar simplifies to frosted-glass language switcher on the left and a frosted-glass `Goals` pill (`.goals-quick`, target icon + "Goals") plus `?` + Settings circular buttons on the right.
+  - Floating bottom frosted-glass `.navbar` with 5 equal tabs (`Today`, `Words`, `Study`, `Diario`, `Library`) plus a detached `62px` circular `+` button. `Goals` is reached from the top-bar `Goals` pill (no Goals banner on Today).
   - Single-column `.col` (`22px` horizontal padding) with generous bottom safe-area clearance above the tab bar.
 
 ## 6. Core Component Patterns
 - **Stage Bar & Ladder**: Segmented horizontal progress pill (`.stagebar`) colored by mastery stages; 4-segment `.ladder` on word detail pages showing `Seen → Recognize → Recall → Use`.
 - **Interactive Text Tokens**: Tappable `.tok` buttons inside video transcripts and book chapters styled by stage (`.s0` dotted underline, `.s1` soft sky pill, `.s2` solid sky underline) with stars marking words currently being learned.
 - **Review Flashcard**: Centered `.rcard` pairing prompt and revealed answer (side-by-side on desktop, stacked on mobile), with optional typed input, stage track, contextual sentence highlight (`.hl`), and 4 FSRS grade buttons (`Again`, `Hard`, `Good`, `Easy`) showing next interval previews.
-- **Buttons**: `.btn-rose` (`54px` glass/soft primary action), `.btn-ghost` (`50px` translucent outline), `.btn-small` (`36px` rounded pill, `.solid` with `1.5px` slate ring).
+- **Buttons**: `.btn-coral` (`46px`, `12px` radius, flat Coral primary CTA), `.btn-sky` (`44px` pill, Sky active fill, secondary start), `.btn-rose` (`54px` full-width frosted-glass action), `.btn-ghost` (`50px` translucent outline), `.btn-small` (`36px` rounded pill, `.solid` with `1.5px` slate ring). Coral/Sky primaries carry a subtle bottom lip that compresses flat on press.
 - **Bottom Sheets**: Centered `.sheet` (`max-width: 560px`) with drag-to-close `.grip`, header with circular `40px` close button (`.x`), and dimmed scrim.
+
+## 7. Motion & Tactile Feel
+- **Motion tokens**: `--ease-spring` (`cubic-bezier(.22, 1.4, .36, 1)`) and `--ease-out` (`cubic-bezier(.2, .85, .3, 1)`).
+- **Press physics**: buttons, chips, segmented pills, nav items and clickable cards compress on `:active` (`translateY` + `scale`) and spring back; clickable cards lift slightly on hover.
+- **Review stack**: `.rcard` sits in `.rcard-stack` with 0–2 `.rcard-plate` depth cards; grading exits the card by direction (`exit-good`, `exit-easy`, `exit-hard`, `exit-again` tuck-under), the next card rises in, and `.grade` buttons are keycaps with subtle semantic tints.
+- **Reduced motion**: every transition and keyframe has a matching `@media (prefers-reduced-motion: reduce)` rule.

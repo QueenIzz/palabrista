@@ -23,6 +23,7 @@ Isabel's language-learning hub (Spanish and ASL to start):
 
 ## Collaboration & Ask-Before-Doing
 - **Involve Isabel in design & UX decisions:** Present options and get her pick before changing layout, colors, design tokens, or UX flows.
+- **Mock first, she approves:** Every UI change (hers or yours) is mocked on the Stitch project "Palabrista — Current App", **desktop and mobile** side by side, accurate to what will ship, and Isabel OKs it before you build. When writing a UI item into `ISSUES.md`, add a "Mock first" note.
 - **Poll, don't text-ask:** When your harness provides an interactive poll/question tool, use it to ask Isabel for decisions or clarifications instead of asking in plain chat text.
 - **Branching & deploy safety:** Live site is https://queenizz.github.io/palabrista/ (GitHub Pages from `main`, public repo `QueenIzz/palabrista`). Deploying = commit + `git push` on `main` (bump `sw.js` `VERSION` every time). Work on a feature branch; **never commit or push directly to `main`** unless Isabel explicitly asks to deploy.
 - **Ask before:**
@@ -38,7 +39,7 @@ Isabel's language-learning hub (Spanish and ASL to start):
 - Tests and headless checks use throwaway data (memory store, scratch Chrome profile). Never point them at her real account.
 - Never use `replaceChildren` with conditional children (prints `"null"`/`"false"`): use `fill()` from `src/app/ui.js`.
 - Spanish rules: **no `vos` or `vosotros` anywhere**; typed answers and diario corrections **ignore missing accents** (no Spanish keyboard).
-- Connector data ownership on `word:` records: Claude owns `examples` `[{ text, en, form, region }]`, `grammar`, `image` `{ url, thumb, credit, page }` (nouns only), `region` (`spain`/`latam`/`any`), `filledAt`; it can clear these, never hers (`pictureCue: false` turns the picture off). **Never overwrite her `meaning`/`pos`/`notes`.**
+- Connector data ownership on `word:` records: Claude owns `examples` `[{ text, en, form, region }]`, `grammar`, `image` `{ url, thumb, credit, page }` (nouns only), `region` (`spain`/`latam`/`any`), `contrast` (one-line note vs a near-synonym in her bank), `filledAt`; it can clear these, never hers (`pictureCue: false` turns the picture off). **Never overwrite her `meaning`/`pos`/`notes`.**
 
 ## Layout
 - `index.html`, `app.css`, `sw.js` (network first, cache when offline; bump `VERSION` on every deploy), `manifest.webmanifest`, `icons/`.
