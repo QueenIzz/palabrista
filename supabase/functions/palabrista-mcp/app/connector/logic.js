@@ -27,6 +27,7 @@
 // adds them, edits their sentences, and can mark one used (usedAt: the Use stage).
 
 import { fold, tokenize } from '../model/text.js';
+import { primaryPos } from '../model/synonyms.js';
 import { newSchedule } from '../model/fsrs.js';
 import { newId } from '../data/keys.js';
 import { STARTERS, PATTERN_KINDS, makePattern, patternKey, findPattern, matchFromName } from '../model/patterns.js';
@@ -622,7 +623,11 @@ function applyFill(w, item, { examples, image, region, clear }) {
   if (item.contrast !== undefined && !clear.has('contrast')) next.contrast = str(item.contrast, 300);
   if (image) next.image = image;
   if (region) next.region = region;
-  if (str(item.meaning, 300) && !next.meaning) next.meaning = str(item.meaning, 300);
+  if (str(item.meaning, 300) && !next.meaning) {
+    next.meaning = str(item.meaning, 300);
+    next.meaningFrom = null;
+    delete next.meaningRev;
+  }
   if (str(item.pos, 80) && !next.pos) next.pos = str(item.pos, 80);
   return next;
 }
@@ -693,7 +698,7 @@ function cardSpecs(l, lemma, pos, kinds, tenses) {
       out.push({ kind: kk });
     } else if (k === 'recognize' || k === 'produce') out.push({ kind: k });
     else if (k === 'conj') {
-      if (!/(ar|er|ir|ír)$/.test(lemma) || !/verb|verbo/i.test(pos || '')) throw new ToolError(`"${lemma}": conj cards are for verbs, and the word's pos must say "verb" (set it with fill_words pos, e.g. "verb, -ar"; it only fills an empty pos).`);
+      if (!/(ar|er|ir|ír)$/.test(lemma) || primaryPos(pos) !== 'verb') throw new ToolError(`"${lemma}": conj cards are for verbs, and the word's pos must say "verb" (set it with fill_words pos, e.g. "verb, -ar"; it only fills an empty pos).`);
       const ts = (Array.isArray(tenses) && tenses.length ? tenses : ['pres']).map((t) => str(t, 8));
       for (const t of ts) {
         if (!TENSE_IDS.includes(t)) throw new ToolError(`"${lemma}": tense "${t}" isn't one of ${TENSE_IDS.join(', ')}.`);

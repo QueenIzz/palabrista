@@ -4,19 +4,21 @@
 // suggested lemma is corrected, that form is remembered (a `lemmafix:<lang>:<form>` record) and
 // wins from then on. With neither, the word is its own lemma.
 
-import { fold } from './text.js';
+import { fold, tokenize } from './text.js';
 
 /**
  * `table`: { form: lemma } (folded). `fixes`: same shape, the person's corrections.
  * `known` + `lang`: her words, for guessing (Spanish): a form maps to one of HER words when
  * taking off a common ending gets there, and never to a word she doesn't have.
+ * `dict`: optional Set of folded base words (from the bundled dictionary) so a real base word
+ * like `casa` or `puerta` is never guessed to an unrelated saved word like `caso` or `puerto`.
  */
-export function makeLemmatizer(table = {}, fixes = {}, { known = null, lang = null } = {}) {
+export function makeLemmatizer(table = {}, fixes = {}, { known = null, lang = null, dict = null } = {}) {
   const memo = new Map();
   return (word) => {
     const f = fold(word);
     if (fixes[f] || table[f]) return fixes[f] || table[f];
-    if (!known || known.has(f) || lang !== 'es') return f;
+    if (!known || known.has(f) || dict?.has(f) || lang !== 'es') return f;
     if (!memo.has(f)) memo.set(f, guessSpanish(f, known) || f);
     return memo.get(f);
   };
@@ -79,4 +81,52 @@ export function fixesFrom(records, lang) {
   const out = {};
   for (const r of records) if (r.lang === lang) out[fold(r.form)] = fold(r.lemma);
   return out;
+}
+
+// Strong Spanish context cues for ambiguous homographs (e.g. "el camino" vs "yo camino",
+// "un vino" vs "él vino", "mi traje" vs "no traje"). Weak clitics like `la`, `me`, `te`, `se`
+// are intentionally excluded ("la visita" can be noun or verb): when unsure, keep defaultLemma.
+const STRONG_NOUN_BEFORE = new Set([
+  'el', 'un', 'una', 'unos', 'unas', 'del', 'al',
+  'mi', 'mis', 'tu', 'tus', 'su', 'sus', 'nuestro', 'nuestra', 'nuestros', 'nuestras',
+  'este', 'esta', 'estos', 'estas', 'ese', 'esa', 'esos', 'esas', 'aquel', 'aquella', 'aquellos', 'aquellas',
+  'otro', 'otra', 'otros', 'otras', 'mucho', 'mucha', 'muchos', 'muchas', 'poco', 'poca', 'pocos', 'pocas',
+  'todo', 'toda', 'todos', 'todas', 'cada', 'algún', 'alguna', 'ningún', 'ninguna',
+  'qué', 'cuánto', 'cuánta', 'buen', 'gran', 'mal', 'primer', 'tercer',
+  'sin', 'con', 'en', 'por', 'para', 'de', 'sobre', 'hacia', 'entre', 'durante', 'tras', 'mediante',
+]);
+const STRONG_VERB_BEFORE = new Set([
+  'yo', 'tú', 'él', 'ella', 'usted', 'nosotros', 'nosotras', 'ellos', 'ellas', 'ustedes',
+  'quien', 'quién', 'nadie', 'alguien',
+  'no', 'nunca', 'jamás', 'siempre', 'ya', 'todavía', 'aún', 'también', 'tampoco', 'casi', 'apenas',
+  'ahora', 'hoy', 'ayer', 'mañana', 'luego', 'después', 'entonces',
+  'que', 'cuando', 'si', 'porque', 'aunque', 'mientras', 'donde',
+]);
+
+/**
+ * Pick the most likely candidate from `options` (`[{ lemma, pos }]`) for an ambiguous surface form
+ * in `sentence` at character offset `start`, using only strong preceding cues. Falls back to
+ * `defaultLemma` whenever the sentence context is weak or neutral.
+ */
+export function disambiguateInSentence(form, sentence, start, options, defaultLemma) {
+  if (!Array.isArray(options) || options.length < 2) {
+    return { lemma: defaultLemma || fold(form), pos: options?.[0]?.pos || '' };
+  }
+  const def = options.find((o) => o.lemma === fold(defaultLemma)) || options[0];
+  // Only apply POS-based cues when options actually differ in POS (e.g. noun vs verb, not verb vs verb like ir/ver).
+  const distinctPos = new Set(options.map((o) => o.pos).filter(Boolean));
+  if (distinctPos.size < 2) return def;
+  const uniqueByPos = (p) => {
+    const hits = options.filter((o) => o.pos === p);
+    return hits.length === 1 ? hits[0] : null;
+  };
+  if (sentence && typeof start === 'number' && start > 0) {
+    const before = tokenize(sentence.slice(0, start));
+    const prev = before.length ? fold(before[before.length - 1].text) : '';
+    if (prev) {
+      if (STRONG_NOUN_BEFORE.has(prev) && uniqueByPos('noun')) return uniqueByPos('noun');
+      if (STRONG_VERB_BEFORE.has(prev) && uniqueByPos('verb')) return uniqueByPos('verb');
+    }
+  }
+  return def;
 }

@@ -8,7 +8,7 @@ import { syncOnce, pendingCount, resetSync } from '../sync/engine.js';
 
 const SESSION_KEY = 'palabrista.session';
 
-export function createCloud(store, { onSynced } = {}) {
+export function createCloud(store, { onSynced, onSyncComplete } = {}) {
   const storage = {
     get: async () => JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'),
     set: async (s) => (s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY)),
@@ -41,6 +41,7 @@ export function createCloud(store, { onSynced } = {}) {
           if (res.pulled) onSynced?.(res);
         } while (again);
         set({ state: 'synced', error: null, lastSync: store.meta.lastSync });
+        onSyncComplete?.();
       } catch (e) {
         set({ state: navigator.onLine === false ? 'offline' : 'error', error: e.message });
       } finally {

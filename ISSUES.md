@@ -998,14 +998,14 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 Follows step 3 (our own list from subtitles, news and Wikipedia, with a short meaning for each
 of the top 3,000; review page "Spanish word list: top 3,000 to check",
 https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
-- [ ] **(Isabel, 2026-12-18) Words past #3,000 have no meaning.**
+- [x] **(Isabel, 2026-12-18) Words past #3,000 have no meaning.** (Done, sw v85: all 9,889 ranked words defined & POS-tagged against Wiktionary/Kaikki, with safe-auto backfill/upgrade and `Look it up ↗` when peeking.)
   - Why: the bundled list has short meanings only for the top 3,000, but the list goes to
     10,000, so Common words past #3,000 shows the word with nothing to peek at.
   - Plan: write meanings for #3,001–10,000 in the same checked pass as the fix below (common
     senses, against a dictionary), so the rebuilt list ships with a meaning for every word. Until
     then, Common words past #3,000 says "No meaning yet · look it up ↗" (a link to a dictionary)
     instead of an empty peek.
-- [ ] **Some meanings are wrong.**
+- [x] **Some meanings are wrong.** (Done, sw v85: dictionary-verified pass across all 9,889 words, 86 self-spoilers & vulgar secondary senses cleaned, plus quiet `Flag meaning` in Common Words and `"The list says … Use it"` in Edit.)
   - Why: the meanings were written in batches from the bare word, with no context, so a word with
     several senses got the wrong one or too narrow a one.
   - Plan:
@@ -1013,7 +1013,7 @@ https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
       ("llevar: to carry; to wear; to take (time)");
     - a "this meaning is wrong" tap on the word page and in Common words, which collects fixes for
       the next build.
-- [ ] **Some words are skewed or not helpful.**
+- [x] **Some words are skewed or not helpful.** (Done, sw v85: re-weighted toward everyday speech, 164 junk/acronym/English/non-lemma entries scrubbed while preserving forms & retired meanings, plus undoable synced `Not useful` in Common Words.)
   - Why: TV-subtitle, news and Wikipedia words still rank high (episode, crime and politics
     words, names, interjections).
   - Plan:
@@ -1022,7 +1022,7 @@ https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
     - a "not useful" tap in Common words that drops a word from her list.
   - Decided (Claude, at her request): both. The rebuild drops the junk for everyone. A
     "not useful" tap hides a word just for her and feeds the next rebuild.
-- [ ] **Good everyday words are missing.**
+- [x] **Good everyday words are missing.** (Done, sw v85: lifted everyday vocabulary across all 9 daily-life domains and added 53 previously missing everyday words + 1,875 forms.)
   - Why: words for home, food, feelings, errands, the body and so on are rare in subtitles and the
     news, so they rank low or not at all.
   - Plan: check the list against a few everyday-vocabulary lists (core lists by topic, a CEFR A1–B1
@@ -1039,7 +1039,7 @@ https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
     - small talk, opinions and connectors (sin embargo, o sea, a lo mejor).
 
     At B2 the connectors and opinion words matter most.
-- [ ] **(Isabel) Add useful short phrases to the list.** Chunks a speaker uses as one piece:
+- [x] **(Isabel) Add useful short phrases to the list.** (Done, sw v85: 143 curated phrases in a separate `phrases` array mixed into Common Words with a `phrase` pill and bundled placeholder meanings in the Save sheet.) Chunks a speaker uses as one piece:
   - por cierto, a lo mejor, o sea, de hecho, sin embargo, ya que, por lo menos;
   - no pasa nada, me da igual, ¿qué tal?, hace falta, tener ganas de, darse cuenta de, echar de
     menos, ponerse a, acabar de, valer la pena.
@@ -1051,7 +1051,7 @@ https://claude.ai/artifact/SwdeFnhDkQcuAEjzzmxSFT).
   - A phrase has its own meaning and its cards, and shows in Common words with a small "phrase"
     tag. Saving a phrase from a transcript (add word before/after) files it under the phrase,
     not its first word.
-- [ ] **Words that are both a noun and a verb.**
+- [x] **Words that are both a noun and a verb.** (Done, sw v85: 160 curated ambiguous forms in `forms.json.ambiguous`, strong-cue context disambiguation, per-capture scoping without global `lemmafix` pollution, and one-tap Save sheet switcher.)
   - Examples:
     - camino (path / I walk), paseo, baile, cuento, viaje, cambio, trabajo, regalo, beso,
       llamada;

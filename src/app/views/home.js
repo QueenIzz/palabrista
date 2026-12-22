@@ -253,8 +253,10 @@ export function today(app, { lang: id }) {
   // Goals: how much of everyday speech she knows, and the next can-do.
   const freq = q.frequencyList(store, id)?.words || [];
   const stages = q.stageMap(store, id);
-  const lem = q.lemmatizer(store, id);
-  const pct = !l.signed && freq.length ? Math.round(coverage(freq, (w) => stages.get(lem(w))) * 100) : null;
+  const lem = q.listLemma(store, id);
+  const hidden = q.hiddenWords(store, id);
+  const activeFreq = hidden.size ? freq.filter((w) => !hidden.has(lem(w))) : freq;
+  const pct = !l.signed && activeFreq.length ? Math.round(coverage(activeFreq, (w) => stages.get(lem(w))) * 100) : null;
   const goalsCard = h('a', { class: 'card pad stack s t-goals', href: `#/l/${id}/goals` },
     h('div', { class: 'row between' }, h('h2', null, 'Goals'), h('span', { class: 'more-a' }, 'Open →')),
     pct != null

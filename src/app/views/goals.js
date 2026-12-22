@@ -91,20 +91,22 @@ function everydayCard(app, l) {
   const freqList = q.frequencyList(store, id);
   const freq = freqList?.words || [];
   if (!freq.length) return null;
-  const lem = q.lemmatizer(store, id);
+  const lem = q.listLemma(store, id);
+  const hidden = q.hiddenWords(store, id);
   const ws = q.words(store, id);
   const byLemma = new Map(ws.map((w) => [w.lemma, w]));
   const stageAt = freq.map((w) => byLemma.get(lem(w))?.stage ?? 0);
-  const sortedAt = freq.map((w) => byLemma.has(lem(w)));
+  const sortedAt = freq.map((w) => byLemma.has(lem(w)) || hidden.has(lem(w)));
+  const activeFreq = hidden.size ? freq.filter((w) => !hidden.has(lem(w))) : freq;
   const monthAgo = Date.now() - 30 * 864e5;
   const signs = !!l.signed;
   let headline;
   if (signs) {
-    const top = stageAt.slice(0, 1000).filter((s) => s >= 2).length;
+    const top = activeFreq.slice(0, 1000).filter((w) => (byLemma.get(lem(w))?.stage ?? 0) >= 2).length;
     headline = h('div', { class: 'ev-big' }, h('span', { class: 'ev-num' }, top.toLocaleString('en-US')), h('span', { class: 'muted' }, 'of the top 1,000 signs'));
   } else {
-    const now = coverage(freq, (w) => byLemma.get(lem(w))?.stage);
-    const then = coverage(freq, (w) => { const x = byLemma.get(lem(w)); return x && (x.createdAt || 0) < monthAgo ? x.stage : 0; });
+    const now = coverage(activeFreq, (w) => byLemma.get(lem(w))?.stage);
+    const then = coverage(activeFreq, (w) => { const x = byLemma.get(lem(w)); return x && (x.createdAt || 0) < monthAgo ? x.stage : 0; });
     const up = Math.round((now - then) * 100);
     headline = h('div', { class: 'ev-big' }, h('span', { class: 'ev-num' }, `${Math.round(now * 100)}%`),
       h('span', { class: 'muted' }, 'of everyday speech', h('br'), up > 0 ? `up ${up}% this month` : ''));

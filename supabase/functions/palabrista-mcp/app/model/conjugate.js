@@ -3,6 +3,9 @@
 // Stem changes can't be told from spelling (pensar → pienso, but cansar → canso), so the caller
 // passes `isForm(form)`: whether that form is a real form of this verb (the bundled form table).
 
+import { primaryPos } from './synonyms.js';
+import { fold } from './text.js';
+
 export const PERSONS = ['yo', 'tú', 'él / ella / usted', 'nosotros', 'ellos / ustedes'];
 export const TENSES = {
   pres: 'Present',
@@ -205,4 +208,25 @@ export function findForm(table, form) {
   const hits = [];
   for (const t of Object.keys(TENSES)) table[t]?.forEach((x, i) => strip(x) === f && hits.push({ tense: t, person: i }));
   return hits;
+}
+
+const NON_VERB_POS = new Set(['noun', 'adj', 'adv', 'prep', 'conj', 'pron', 'det', 'num', 'intj', 'phrase']);
+
+/**
+ * The verb's table, or null when the word isn't a Spanish verb.
+ * Pure helper shared by `views/conjugation.js` and tests: respects explicit non-verb POS
+ * (so an adverb like `ayer` or a noun like `poder` never gets a verb table), while unrecognized
+ * verb-like labels (e.g. `-ar`, `transitive`) still fall back to the form table.
+ */
+export function verbTableFor(l, lemma, pos = '', forms = {}, freqPos = null) {
+  if (l?.signed || !/^es/.test(l?.code || 'es') || !isVerb(lemma)) return null;
+  const effectivePos = pos || freqPos?.[fold(lemma)] || '';
+  const p = primaryPos(effectivePos);
+  if (NON_VERB_POS.has(p)) return null;
+  const base = lemma.replace(/se$/, '');
+  const t = conjugate(base, (f) => forms[f] === base);
+  if (!t) return null;
+  // Not every word ending in -ar/-er is a verb (lugar, mujer, ayer): trust "verb", else the form table.
+  if (p !== 'verb' && !t.pres.some((f) => forms[f] === base)) return null;
+  return t;
 }

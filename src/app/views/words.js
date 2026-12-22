@@ -46,7 +46,7 @@ export function wordsView(app, { lang: id }, query) {
   const pats = l.signed ? [] : q.patterns(store, id);
   const mks = mistakesOf(store, id);
   const fixCards = new Map(q.cards(store, id).filter((c) => c.kind === 'fix').map((c) => [c.mistakeId, c]));
-  const lem = q.lemmatizer(store, id);
+  const lem = q.listLemma(store, id);
   const freq = q.frequencyList(store, id)?.words || [];
   const unitName = l.signed ? 'signs' : 'words';
   const counts = q.stageCounts(store, id);
@@ -408,7 +408,7 @@ export function everydayCards(app, l) {
   if (!freq.length) return null;
   const ws = q.words(store, id);
   const stages = q.stageMap(store, id);
-  const lem = q.lemmatizer(store, id);
+  const lem = q.listLemma(store, id);
   const unitName = l.signed ? 'signs' : 'words';
   const stageAt = freq.map((w) => stages.get(lem(w)) ?? null);
   const month = Date.now() - 30 * 864e5;
@@ -663,14 +663,37 @@ export function wordView(app, { lang: id, lemma: raw }, query = {}) {
 
 /** Edit a word's meaning, kind and notes. */
 function editWordSheet(app, l, w) {
-  const meaning = input({ value: w.meaning || '', placeholder: 'meaning' });
+  const initialMeaning = (w.meaning || '').trim();
+  const bundled = q.bundledMeaning(app.store, l.id, w.lemma);
+  const meaning = input({ value: w.meaning || '', placeholder: bundled || 'meaning' });
   const pos = input({ value: w.pos || '', placeholder: 'noun, f. · verb, -ar…' });
   const contrast = input({ value: w.contrast || '', placeholder: 'e.g. trozo leans neat slice; pedazo leans chunk (or interchangeable)' });
   const notes = textarea({ value: w.notes || '', placeholder: 'Notes: register, where it is used, a mnemonic…', style: { minHeight: '90px' } });
+  const listHint = bundled && bundled !== initialMeaning && h('div', { class: 'ew-list-hint small muted' },
+    h('span', null, 'The list says: ', h('b', { class: 'ink' }, bundled)),
+    h('button', {
+      type: 'button', class: 'btn-link small', style: { fontWeight: 700 },
+      onclick: () => { meaning.value = bundled; meaning.focus(); },
+    }, 'Use it'));
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, l.signed ? w.lemma.toUpperCase() : w.lemma), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    field('Meaning', meaning), field('Kind of word', pos), field('Contrast / nuance (optional)', contrast), field('Notes', notes),
-    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), contrast: contrast.value.trim(), notes: notes.value, ...(meaning.value.trim() !== x.meaning ? { meaningFrom: null } : {}) })); s.close(); } })), { label: 'Edit word' });
+    field('Meaning', meaning), listHint, field('Kind of word', pos), field('Contrast / nuance (optional)', contrast), field('Notes', notes),
+    roseButton('Save', {
+      onclick: () => {
+        const nextMeaning = meaning.value.trim();
+        const editedMeaning = nextMeaning !== initialMeaning;
+        app.store.update(`word:${l.id}:${w.lemma}`, (x) => {
+          const next = { ...x, pos: pos.value.trim(), contrast: contrast.value.trim(), notes: notes.value };
+          if (editedMeaning) {
+            next.meaning = nextMeaning;
+            next.meaningFrom = nextMeaning ? null : 'user';
+            delete next.meaningRev;
+          }
+          return next;
+        });
+        s.close();
+      },
+    })), { label: 'Edit word' });
 }
 
 /** One word, whole: its stages and next step, forms, where she met it, its cards. */
@@ -683,8 +706,9 @@ function wordPane(app, l, w) {
   const lem = q.lemmatizer(store, id);
   const used = q.entries(store, id).filter((e) => usedInEntry(e, lem).has(lemma));
   const save = (patch) => store.update(key, (x) => ({ ...x, ...patch }));
+  const listLem = q.listLemma(store, id);
   const freq = q.frequencyList(store, id)?.words || [];
-  const rankI = freq.findIndex((x) => lem(x) === lemma);
+  const rankI = freq.findIndex((x) => listLem(x) === lemma);
   const known = w.stage === 5;
   const similar = !l.signed ? findOverlapCandidates(w, q.words(store, id)) : [];
 

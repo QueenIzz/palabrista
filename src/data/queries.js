@@ -1,7 +1,7 @@
 // What the screens ask of the records, and the actions that change several records at once.
 // Pure apart from the store, so the tests run it against the memory store.
 
-import { makeLemmatizer, wordKey, fixesFrom } from '../model/lemma.js';
+import { makeLemmatizer, wordKey, fixesFrom, disambiguateInSentence } from '../model/lemma.js';
 import { stageOf, usedInEntry, patternStage } from '../model/stages.js';
 import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../model/patterns.js';
 import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
@@ -10,7 +10,7 @@ import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
 import { nameFinder } from '../model/names.js';
 import { newId } from './keys.js';
-import { builtInForms, builtInFrequency } from './wordlists.js';
+import { builtInForms, builtInFrequency, builtInAmbiguous } from './wordlists.js';
 
 const DAY = 86_400_000;
 // Easier kinds first: recognizing a word before producing it.
@@ -38,17 +38,106 @@ export const lang = (store, id) => store.get(`lang:${id}`);
 /** Form → lemma for a language: her fixes, then every form she has already filed a capture under. */
 export function lemmatizer(store, langId) {
   return cached(store, `lem:${langId}`, () => {
-    // the bundled form table, then the forms she has filed herself (hers win)
-    const table = { ...builtInForms(store.get(`lang:${langId}`)) };
-    for (const c of captures(store, langId)) if (c.text && c.lemma && !/\s/.test(c.text.trim())) table[fold(c.text)] = c.lemma;
+    const l = store.get(`lang:${langId}`);
+    const ambig = builtInAmbiguous(l);
+    // the bundled form table, then the forms she has filed herself (hers win — except ambiguous
+    // homographs like camino/caminar or vino/venir, whose choice stays per-capture!)
+    const table = { ...builtInForms(l) };
+    for (const c of captures(store, langId)) {
+      if (c.text && c.lemma && !/\s/.test(c.text.trim())) {
+        const f = fold(c.text);
+        if (!ambig[f]) table[f] = c.lemma;
+      }
+    }
     const known = new Set(store.keys(`word:${langId}:`).map((k) => k.slice(`word:${langId}:`.length)));
-    const code = store.get(`lang:${langId}`)?.code || langId;
-    return makeLemmatizer(table, fixesFrom(store.list(`lemmafix:${langId}:`), langId), { known, lang: code });
+    const freq = builtInFrequency(l)?.words;
+    let dict = null;
+    if (freq?.length) {
+      if (!freqWordSets.has(freq)) freqWordSets.set(freq, new Set(freq.map(fold)));
+      dict = freqWordSets.get(freq);
+    }
+    const code = l?.code || langId;
+    return makeLemmatizer(table, fixesFrom(store.list(`lemmafix:${langId}:`), langId), { known, lang: code, dict });
   });
 }
 
+/**
+ * Lemma resolver for entries of `frequencyList(store, langId)`:
+ * entries of the bundled list are already base words (so running the suffix guesser on them would
+ * falsely collapse unsaved words like `casa` → `caso` or `puerta` → `puerto`). Imported custom
+ * lists still pass through the lemmatizer.
+ */
+export function listLemma(store, langId) {
+  const mine = store.get(`freq:${langId}`);
+  if (mine?.words?.length) return lemmatizer(store, langId);
+  return fold;
+}
+
+/** Bundled part-of-speech tag for a lemma, if present in the frequency list (read-only fallback). */
+export function bundledPos(store, langId, lemma) {
+  return builtInFrequency(store.get(`lang:${langId}`))?.pos?.[fold(lemma)] || '';
+}
+
+/** Bundled meaning for a word or curated phrase, if present in the frequency list. */
+export function bundledMeaning(store, langId, text) {
+  const list = builtInFrequency(store.get(`lang:${langId}`));
+  if (!list) return '';
+  const k = fold(text);
+  if (list.meanings?.[k]) return list.meanings[k];
+  const hit = (list.phrases || []).find((p) => fold(p.text) === k);
+  return hit?.meaning || '';
+}
+
+/** Candidate lemmas `[{ lemma, pos }]` for an ambiguous homograph surface form, or null. */
+export function ambiguousOptions(store, langId, form) {
+  const f = fold(form);
+  if (!f || /\s/.test(f)) return null;
+  const opts = builtInAmbiguous(store.get(`lang:${langId}`))?.[f];
+  return Array.isArray(opts) && opts.length >= 2 ? opts : null;
+}
+
+/**
+ * Context-aware lemma suggestion for tapping a single word in a sentence:
+ * uses strong preceding cues when `form` is an ambiguous homograph, otherwise the normal lemmatizer.
+ */
+export function suggestLemmaInContext(store, langId, form, sentence, start) {
+  const def = lemmatizer(store, langId)(form);
+  const options = ambiguousOptions(store, langId, form);
+  if (!options) return { lemma: def, pos: bundledPos(store, langId, def), options: null };
+  const picked = disambiguateInSentence(form, sentence, start, options, def);
+  return { lemma: picked.lemma, pos: picked.pos, options };
+}
+
+/** Folded lemmas hidden from Common Words ("Not useful") for one language. */
+export function hiddenWords(store, langId) {
+  return cached(store, `hidden:${langId}`, () => new Set(store.list(`wordhide:${langId}:`).map((r) => fold(r.lemma))));
+}
+
+/** Hide a word/phrase from Common Words (synced per-word record). */
+export function hideWord(store, langId, lemma, now = Date.now()) {
+  const f = fold(lemma);
+  store.put(`wordhide:${langId}:${f}`, { lang: langId, lemma: f, at: now });
+}
+
+/** Restore a hidden word/phrase to Common Words. */
+export function unhideWord(store, langId, lemma) {
+  store.remove(`wordhide:${langId}:${fold(lemma)}`);
+}
+
+/** Record a flagged bundled definition (synced per-word record). */
+export function flagMeaning(store, langId, lemma, { meaning = '', note = '', now = Date.now() } = {}) {
+  const f = fold(lemma);
+  store.put(`wordflag:${langId}:${f}`, { lang: langId, lemma: f, meaning, note: String(note || '').trim(), at: now });
+}
+
+/** Remove a flagged-definition record. */
+export function unflagMeaning(store, langId, lemma) {
+  store.remove(`wordflag:${langId}:${fold(lemma)}`);
+}
+
 const nameCache = new WeakMap(); // segments → { lem, isName }
-const freqSets = new WeakMap(); // the bundled frequency list → a Set of its words
+const freqWordSets = new WeakMap(); // bundled freq.words → Set of folded active words (for lemmatizer)
+const freqDictSets = new WeakMap(); // bundled freq.words → Set of folded active + retired words (for namesIn)
 /**
  * isName(word, line, start) for one text, given its segments ([{ text }]): see model/names.js.
  * The dictionary is the bundled frequency list and form table plus her own words.
@@ -58,11 +147,12 @@ export function namesIn(store, langId, segments) {
   const hit = nameCache.get(segments);
   if (hit && hit.lem === lem) return hit.isName;
   const l = store.get(`lang:${langId}`);
-  const freq = builtInFrequency(l)?.words;
+  const freqObj = builtInFrequency(l);
+  const freq = freqObj?.words;
   let isKnown = null;
   if (freq?.length) {
-    if (!freqSets.has(freq)) freqSets.set(freq, new Set(freq.map(fold)));
-    const dict = freqSets.get(freq);
+    if (!freqDictSets.has(freq)) freqDictSets.set(freq, new Set([...freq, ...(freqObj.retired || [])].map(fold)));
+    const dict = freqDictSets.get(freq);
     const forms = builtInForms(l);
     const mine = new Set(store.keys(`word:${langId}:`).map((k) => k.slice(`word:${langId}:`.length)));
     isKnown = (w) => { const f = fold(w); const b = lem(w); return dict.has(f) || f in forms || dict.has(b) || mine.has(f) || mine.has(b); };
@@ -269,13 +359,88 @@ export const laterToday = (store, langId, now = Date.now()) =>
 export function ensureWord(store, langId, lemma, { meaning = '', pos = '', now = Date.now() } = {}) {
   const key = wordKey(langId, lemma);
   const w = store.get(key);
-  // No meaning given: the bundled list's short meaning, marked so it's known not to be hers.
-  const listed = !meaning && !w?.meaning ? builtInFrequency(store.get(`lang:${langId}`))?.meanings?.[fold(lemma)] : '';
-  if (listed) meaning = listed;
-  const from = listed ? { meaningFrom: 'list' } : {};
-  if (!w) store.put(key, { lang: langId, lemma: fold(lemma), pos, meaning, notes: '', createdAt: now, ...from });
-  else if ((meaning && !w.meaning) || (pos && !w.pos)) store.put(key, { ...w, meaning: w.meaning || meaning, pos: w.pos || pos, ...(w.meaning ? {} : from) });
+  const list = builtInFrequency(store.get(`lang:${langId}`));
+  const rev = list?.rev || 1;
+  const cur = String(w?.meaning || '').trim();
+  const supplied = String(meaning || '').trim();
+  // No meaning given: the bundled list's short meaning (word or curated phrase), marked so it's known not to be hers.
+  const listed = !supplied && !cur && w?.meaningFrom !== 'user' ? bundledMeaning(store, langId, lemma) : '';
+  const finalMeaning = supplied || listed;
+  if (!w) {
+    const meta = listed ? { meaningFrom: 'list', meaningRev: rev } : {};
+    store.put(key, { lang: langId, lemma: fold(lemma), pos, meaning: finalMeaning, notes: '', createdAt: now, ...meta });
+  } else {
+    // A user-supplied meaning replaces a blank or different list-provided meaning (never claiming an unchanged list meaning as hers).
+    const replaceMeaning = (!!supplied && (!cur || (w.meaningFrom === 'list' && supplied !== cur))) || (!!listed && !cur);
+    const nextPos = w.pos || pos;
+    if (replaceMeaning || nextPos !== w.pos) {
+      const next = { ...w, meaning: replaceMeaning ? finalMeaning : w.meaning, pos: nextPos };
+      if (replaceMeaning) {
+        if (supplied) {
+          next.meaningFrom = null;
+          delete next.meaningRev;
+        } else {
+          next.meaningFrom = 'list';
+          next.meaningRev = rev;
+        }
+      }
+      store.put(key, next);
+    }
+  }
   return key;
+}
+
+/**
+ * Safe-auto backfill & upgrade of bundled definitions for saved words in one language:
+ * - Blank meanings (`!w.meaning`) are always filled from the bundled list (marked `meaningFrom: 'list'`).
+ * - List-sourced meanings (`w.meaningFrom === 'list'`) with `(w.meaningRev || 0) < rev` upgrade
+ *   monotonically when `upgradeStudied` is true, or only for unstudied words when `upgradeStudied` is false.
+ * - User-edited and connector-filled meanings (`w.meaning && w.meaningFrom !== 'list'`) are NEVER touched.
+ * Returns the number of word records updated.
+ */
+export function syncBundledMeanings(store, langId, { upgradeStudied = true } = {}) {
+  const list = builtInFrequency(store.get(`lang:${langId}`));
+  const meanings = list?.meanings;
+  if (!meanings) return 0;
+  const rev = list.rev || 1;
+  let reviewedCards = null;
+  let cardsByWord = null;
+  const isStudied = (key, w) => {
+    if (w.knownAt || w.filledAt || w.stageFloor || w.stageOverride != null) return true;
+    if (!cardsByWord) {
+      cardsByWord = new Map();
+      for (const c of cards(store, langId)) {
+        if (!c.wordKey) continue;
+        if (!cardsByWord.has(c.wordKey)) cardsByWord.set(c.wordKey, []);
+        cardsByWord.get(c.wordKey).push(c);
+      }
+    }
+    const cs = cardsByWord.get(key) || [];
+    if (cs.some((c) => (c.fsrs?.reps || 0) > 0)) return true;
+    if (!reviewedCards) {
+      reviewedCards = new Set(store.list('review:').filter((r) => r.lang === langId).map((r) => r.cardId));
+    }
+    return cs.some((c) => reviewedCards.has(c.id));
+  };
+  let updated = 0;
+  for (const key of store.keys(`word:${langId}:`)) {
+    const w = store.get(key);
+    if (!w?.lemma || w.meaningFrom === 'user') continue;
+    const fresh = bundledMeaning(store, langId, w.lemma);
+    if (!fresh) continue;
+    const cur = String(w.meaning || '').trim();
+    if (!cur) {
+      store.put(key, { ...w, meaning: fresh, meaningFrom: 'list', meaningRev: rev });
+      updated++;
+      continue;
+    }
+    if (w.meaningFrom === 'list' && (Number(w.meaningRev) || 0) < rev && cur !== fresh) {
+      if (!upgradeStudied && isStudied(key, w)) continue;
+      store.put(key, { ...w, meaning: fresh, meaningFrom: 'list', meaningRev: rev });
+      updated++;
+    }
+  }
+  return updated;
 }
 
 const existingWordCards = (store) => new Set(store.list('card:').filter((c) => WORD_KINDS.includes(c.kind)).map((c) => `${c.wordKey}|${c.kind}`));
@@ -287,7 +452,7 @@ const existingWordCards = (store) => new Set(store.list('card:').filter((c) => W
 export function saveCapture(store, capture, kinds = [], { suggested = null, pos = '', now = Date.now() } = {}) {
   const c = { ...capture, lemma: fold(capture.lemma || capture.text) };
   ensureWord(store, c.lang, c.lemma, { meaning: c.meaning, pos, now });
-  if (suggested && fold(suggested) !== c.lemma && !/\s/.test(c.text.trim())) {
+  if (suggested && fold(suggested) !== c.lemma && !/\s/.test(c.text.trim()) && !ambiguousOptions(store, c.lang, c.text)) {
     store.put(`lemmafix:${c.lang}:${fold(c.text)}`, { lang: c.lang, form: fold(c.text), lemma: c.lemma });
   }
   const made = cardsFromCapture(c, kinds, { now, newId: () => newId(now), existing: existingWordCards(store) });

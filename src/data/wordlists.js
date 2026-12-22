@@ -34,6 +34,9 @@ export const builtInFrequency = (l) => lists.get(folderFor(l))?.frequency || nul
 /** The bundled form → base-word table ({} until loaded, or for languages without one). */
 export const builtInForms = (l) => lists.get(folderFor(l))?.forms?.forms || {};
 
+/** Bundled ambiguous surface forms → [{ lemma, pos }, …] ({} until loaded). */
+export const builtInAmbiguous = (l) => lists.get(folderFor(l))?.forms?.ambiguous || {};
+
 /** For tests: put lists in place without fetching. */
 export function setLists(folder, data) {
   lists.set(folder, data);

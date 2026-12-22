@@ -3,11 +3,12 @@
 // or Later (cards made now, low priority). Swipe or tap on a phone; drag or keys on a desktop, with
 // the stretches on the left and this session's trail on the right.
 
-import { h, fitText, fill, screen, langNav, toast, plural, langEn, STAGE } from '../ui.js';
+import { h, fitText, fill, screen, langNav, toast, plural, langEn, STAGE, sheet, field, textarea, smallButton, roseButton, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { fold } from '../../model/text.js';
 import { BANDS, bandLabel, stageBar } from './goals.js';
 import { coverage } from './words.js';
+import { lookupUrl } from './library.js';
 import { addSheet } from './add.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 import * as feel from '../feel.js';
@@ -26,11 +27,13 @@ export function commonView(app, { lang: id }, query) {
   if (!freq.length) {
     return { el: screen({ back: { href: `#/l/${id}/goals`, label: 'Goals' }, title: `Common ${unit}`, body: h('section', { class: 'card pad' }, `There’s no list of common ${unit} for ${l.name} yet.`), nav: langNav(id, 'goals') }) };
   }
-  const lem = q.lemmatizer(store, id);
+  const lem = q.listLemma(store, id);
   const meanings = freqList.meanings || {};
+  const phrases = freqList.phrases || [];
+  const phraseMeanings = new Map(phrases.map((p) => [fold(p.text), p.meaning]));
   const bands = BANDS.filter(([a]) => a <= freq.length).map(([a, b]) => [a, Math.min(b, freq.length)]);
   const band = bands.find(([a]) => a === Number(query.b)) || bands[0];
-  const sess = { known: [], learn: [], practice: [], later: [], use: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
+  const sess = { known: [], learn: [], practice: [], later: [], use: [], hidden: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
   const save = () => sessionStorage.setItem(sessionKey(id), JSON.stringify(sess));
   const peeked = new Set();
   const signs = !!l.signed;
@@ -38,16 +41,18 @@ export function commonView(app, { lang: id }, query) {
 
   // What each word of the list is to her right now.
   const wordOf = (lemma) => store.get(`word:${id}:${fold(lemma)}`);
+  const hiddenSet = () => q.hiddenWords(store, id);
   const stageOf = () => { const m = q.stageMap(store, id); return (lemma) => m.get(fold(lemma)) ?? 0; };
-  const cov = () => coverage(freq, (w) => stageOf()(lem(w)));
+  const activeFreq = () => { const hset = hiddenSet(); return hset.size ? freq.filter((w) => !hset.has(lem(w))) : freq; };
+  const cov = () => coverage(activeFreq(), (w) => stageOf()(lem(w)));
   if (sess.start == null) { sess.start = cov(); save(); }
   // Her choices: a stage (Seen, Recognize, Recall: collected, then made into cards; Use and Known:
-  // saved at once), or Later. A stage is a floor: the word still moves up as its cards hold.
+  // saved at once), Later, or Hide ("Not useful"). A stage is a floor: the word still moves up as its cards hold.
   const LEARN = ['seen', 'recognize', 'recall'];
   const FLOOR = { seen: 1, recognize: 2, recall: 3, use: 4 };
-  const LISTS = ['learn', 'practice', 'known', 'use', 'later'];
-  const choice = (lemma) => (sess.learn.includes(lemma) || sess.practice.includes(lemma) ? sess.lv[lemma] || 'seen' : sess.known.includes(lemma) ? 'known' : sess.use.includes(lemma) ? 'use' : sess.later.includes(lemma) ? 'later' : null);
-  const meaningOf = (w, lemma) => wordOf(lemma)?.meaning || meanings[w] || meanings[lemma] || '';
+  const LISTS = ['learn', 'practice', 'known', 'use', 'later', 'hidden'];
+  const choice = (lemma) => (sess.learn.includes(lemma) || sess.practice.includes(lemma) ? sess.lv[lemma] || 'seen' : sess.known.includes(lemma) ? 'known' : sess.use.includes(lemma) ? 'use' : sess.later.includes(lemma) ? 'later' : sess.hidden.includes(lemma) ? 'hide' : null);
+  const meaningOf = (w, lemma) => wordOf(lemma)?.meaning || meanings[w] || meanings[lemma] || phraseMeanings.get(fold(w)) || '';
 
   /* ── Actions ── */
   // `practice` (phones): the cards are made at once, starting at `lv` (Seen, Recognize, Recall).
@@ -80,6 +85,10 @@ export function commonView(app, { lang: id }, query) {
       step.cards = store.keys('card:').filter((k) => !before.has(k));
       sess.later.push(lemma);
     }
+    if (kind === 'hide') {
+      q.hideWord(store, id, lemma);
+      sess.hidden.push(lemma);
+    }
     sess.undo.push(step);
     save();
     redraw();
@@ -93,7 +102,9 @@ export function commonView(app, { lang: id }, query) {
     delete sess.lv[lemma];
     if (i >= 0) {
       const st = sess.undo.splice(i, 1)[0];
-      if (!LEARN.includes(st.kind)) {
+      if (st.kind === 'hide') {
+        q.unhideWord(store, id, lemma);
+      } else if (!LEARN.includes(st.kind)) {
         for (const k of st.cards) store.remove(k);
         const key = `word:${id}:${fold(lemma)}`;
         if (st.prev) store.put(key, st.prev); else store.remove(key);
@@ -124,29 +135,74 @@ export function commonView(app, { lang: id }, query) {
     redraw();
   };
 
-  /* ── Rows (desktop) ── */
+  /* ── Rows (desktop + phone) ── */
+  // Single words in this band, interleaved with curated phrases whose `at` rank falls in the band.
   const inBand = () => {
     const st = stageOf();
-    return freq.slice(band[0] - 1, band[1]).map((w, i) => {
-      const lemma = lem(w);
+    const hset = hiddenSet();
+    const out = [];
+    const bandPhrases = phrases.filter((p) => p.at >= band[0] && p.at <= band[1]).sort((a, b) => a.at - b.at);
+    let pi = 0;
+    const pushItem = (w, rank, isPhrase) => {
+      const lemma = isPhrase ? fold(w) : lem(w);
+      if (hset.has(lemma) && !sess.hidden.includes(lemma)) return;
       const rec = wordOf(lemma);
       const c = choice(lemma);
       const mine = !c && !!rec;
       const low = rec?.priority === 'later';
-      return { w, lemma, rank: band[0] + i, c, mine, low, stage: st(lemma) };
+      out.push({ w, lemma, rank, isPhrase, c, mine, low, stage: st(lemma) });
+    };
+    const slice = freq.slice(band[0] - 1, band[1]);
+    slice.forEach((w, i) => {
+      const r = band[0] + i;
+      while (pi < bandPhrases.length && bandPhrases[pi].at <= r) {
+        pushItem(bandPhrases[pi].text, bandPhrases[pi].at, true);
+        pi++;
+      }
+      pushItem(w, r, false);
     });
+    while (pi < bandPhrases.length) {
+      pushItem(bandPhrases[pi].text, bandPhrases[pi].at, true);
+      pi++;
+    }
+    return out;
   };
   let rows = [];
+
+  /* ── Flag meaning sheet ── */
+  function openFlagSheet(cur, curMeaning) {
+    const note = textarea({ placeholder: 'Optional: what should this say instead? (saved for the next word-list update)', style: { minHeight: '84px' } });
+    const s = sheet(h('div', { class: 'stack' },
+      h('div', { class: 'sheet-head' }, h('h2', null, `Flag “${label(cur.w)}”`), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+      h('p', { class: 'small muted', style: { margin: 0 } }, 'Current definition: ', h('b', { class: 'ink' }, curMeaning || 'none')),
+      field('What’s off or better? (optional)', note),
+      h('div', { class: 'row wrap', style: { gap: '8px' } },
+        roseButton('Flag definition', {
+          onclick: () => {
+            q.flagMeaning(store, id, cur.lemma, { meaning: curMeaning, note: note.value });
+            feel.check(store);
+            s.close();
+            toast(`Flagged “${label(cur.w)}” for review.`);
+            redraw();
+          },
+        }),
+        smallButton('Look it up ↗', { href: lookupUrl(l, cur.w), target: '_blank', rel: 'noopener' }))), { label: 'Flag meaning' });
+  }
 
   /* ── Sides (desktop) ── */
   // Left: where you are in the list. Right: this session, the words sorted so far, newest first.
   const sideEl = h('section', { class: 'card pad cw-sess2' });
   const jumpEl = h('section', { class: 'card pad cw-jump' });
-  const TAG = { known: ['I know it', ''], later: ['Later', ''], use: ['You use it', ''], seen: ['Practice · Seen', 'p'], recognize: ['Practice · Recognize', 'p'], recall: ['Practice · Recall', 'p'] };
+  const TAG = { known: ['I know it', ''], later: ['Later', ''], hide: ['Hidden', ''], use: ['You use it', ''], seen: ['Practice · Seen', 'p'], recognize: ['Practice · Recognize', 'p'], recall: ['Practice · Recall', 'p'] };
   const drawSides = () => {
     const st = stageOf();
+    const hset = hiddenSet();
     const now = cov();
-    const yours = (b) => { const s = freq.slice(b[0] - 1, b[1]).map((w) => st(lem(w))); return [s, Math.round((100 * s.filter(Boolean).length) / s.length)]; };
+    const yours = (b) => {
+      const ws = freq.slice(b[0] - 1, b[1]).filter((w) => !hset.has(lem(w)));
+      const s = ws.map((w) => st(lem(w)));
+      return [s, s.length ? Math.round((100 * s.filter(Boolean).length) / s.length) : 100];
+    };
     fill(jumpEl,
       h('div', { class: 'row between' }, h('h3', null, 'Jump to'), !signs && h('span', { class: 'small muted' }, `${Math.round(now * 100)}% of everyday speech`)),
       h('div', { class: 'cw-bands' }, bands.map((b) => { const [s, p] = yours(b); return h('a', { class: `cw-band${b === band ? ' on' : ''}`, href: `#/l/${id}/common?b=${b[0]}` }, h('div', { class: 'row between' }, h('b', null, bandLabel(b)), h('span', { class: 'small muted' }, `${p}% yours`)), stageBar(s)); })),
@@ -178,7 +234,7 @@ export function commonView(app, { lang: id }, query) {
   // Undo either way. The first few visits the card wiggles once to show it moves.
   const phoneEl = h('div', { class: 'cw-phone' });
   const LV = [['seen', 'Seen', 'start fresh'], ['recognize', 'Recognize', 'I get it when I see it'], ['recall', 'Recall', 'I can say it']];
-  const SAID = { known: 'you know it', later: 'for later', use: 'you use it' };
+  const SAID = { known: 'you know it', later: 'for later', hide: 'hidden (not useful)', use: 'you use it' };
   const WIGGLE = 'palabrista.cwWiggle';
   let wiggle = !matchMedia('(prefers-reduced-motion: reduce)').matches && Number(localStorage.getItem(WIGGLE) || 0) < 3;
   let showAll = false;
@@ -190,14 +246,19 @@ export function commonView(app, { lang: id }, query) {
     const big = wide();
     const kb = (k) => big && h('kbd', { class: 'cw-kb' }, k);
     const tally = !big && h('p', { class: 'cw-tally small' }, `${todo.length} left here · `, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, sess.practice.length + sess.learn.length), ' to practise · ', h('b', null, sess.later.length), ' later');
+    const isFlagged = cur && !!store.get(`wordflag:${id}:${fold(cur.lemma)}`);
     const card = cur
       ? h('div', { class: 'cw-stack' },
         h('div', { class: 'cw-plate p2', 'aria-hidden': 'true' }), h('div', { class: 'cw-plate p1', 'aria-hidden': 'true' }),
         h('section', { class: 'card cw-focus' },
-          h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')}`),
+          h('div', { class: 'cw-top' },
+            h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')}`),
+            cur.isPhrase && h('span', { class: 'cw-pill-phrase' }, 'phrase')),
           h('div', { class: 'cw-wordbox' }, fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code })),
           peeked.has(cur.lemma)
-            ? h('p', { class: 'cw-meaning' }, m || h('i', { class: 'muted' }, 'No meaning yet'))
+            ? h('div', { class: 'cw-meaning-wrap' },
+              h('p', { class: 'cw-meaning' }, m || h('i', { class: 'muted' }, 'No meaning yet')),
+              h('a', { class: 'cw-lookup small', href: lookupUrl(l, cur.w), target: '_blank', rel: 'noopener' }, 'Look it up ↗'))
             : h('button', { class: 'cw-peek2', onclick: () => { feel.tap(store); peeked.add(cur.lemma); redraw(); } }, big ? ['Click or press ', h('kbd', { class: 'cw-kb' }, 'P'), ' to see the meaning · drag to sort'] : 'Tap to see the meaning · swipe to sort')))
       : (() => {
         if (sess.undo.length > 0 && lastSort) feel.complete(store);
@@ -213,6 +274,9 @@ export function commonView(app, { lang: id }, query) {
       h('button', { class: 'cw-cbtn know', onclick: () => fling(-1, 'known') }, h('span', { class: 'cw-rb' }, '←'), h('span', null, 'I know it ', kb('K'))),
       h('button', { class: 'cw-later', onclick: () => fling(0, 'later') }, 'Later ', kb('Space')),
       h('button', { class: 'cw-cbtn prac', onclick: () => fling(1, 'practice') }, h('span', { class: 'cw-rb' }, '→'), h('span', null, 'Practice ', kb('L'))));
+    const utilRow = cur && h('div', { class: 'cw-util' },
+      h('button', { type: 'button', class: 'cw-util-btn', onclick: () => fling(0, 'hide') }, 'Not useful'),
+      h('button', { type: 'button', class: `cw-util-btn${isFlagged ? ' on' : ''}`, onclick: () => openFlagSheet(cur, m) }, isFlagged ? 'Flagged ✓' : 'Flag meaning'));
     // What the last sort did, with Undo; after Practice, where to start.
     const last = sess.undo.at(-1);
     const undo = () => { const d = lastSort?.dir || 0; lastSort = null; feel.flip(store); undoLast(); flyBack = d; redraw(); };
@@ -229,6 +293,7 @@ export function commonView(app, { lang: id }, query) {
       tally,
       card,
       btns,
+      utilRow,
       after,
       !big && cur && next.length > 0 && h('p', { class: 'cw-next small' }, 'Up next: ', next.slice(0, 3).map((r) => label(r.w)).join(' · '), ' · ', h('button', { class: 'btn-link small', onclick: () => { showAll = !showAll; drawPhone(); } }, showAll ? 'hide' : 'see all')),
       !big && showAll && h('section', { class: 'glass cw-plist' }, rows.filter((r) => r !== cur).slice(0, 30).map((r) => h('div', { class: `cw-prow${r.mine ? ' mine' : ''}` },
@@ -265,7 +330,13 @@ export function commonView(app, { lang: id }, query) {
     if (!dir) feel.flip(store);
     else feel.grade(store, kind === 'known' ? 4 : 3, sess.undo.length);
     const done = () => { lastSort = { lemma: lem(w), kind, dir }; act(w, kind); };
-    if (!dir) { card.style.transition = 'transform .22s, opacity .22s'; card.style.transform = 'translateY(16px) scale(.96)'; card.style.opacity = '0'; return setTimeout(done, 200); }
+    if (!dir) {
+      if (still) return done();
+      card.style.transition = 'transform .22s, opacity .22s';
+      card.style.transform = 'translateY(16px) scale(.96)';
+      card.style.opacity = '0';
+      return setTimeout(done, 200);
+    }
     card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
     card.style.transform = `translateX(${dir * innerWidth * 1.1}px)${still ? '' : ` rotate(${dir * 14}deg)`}`;
     // It keeps its colour as it flies off (no fade).

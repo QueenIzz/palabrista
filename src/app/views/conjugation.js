@@ -4,21 +4,14 @@
 
 import { h, fill, toast } from '../ui.js';
 import * as q from '../../data/queries.js';
-import { builtInForms } from '../../data/wordlists.js';
-import { conjugate, isVerb, findForm, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
+import { builtInForms, builtInFrequency } from '../../data/wordlists.js';
+import { verbTableFor, findForm, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
 import { newSchedule } from '../../model/fsrs.js';
 import { fold } from '../../model/text.js';
 
 /** The verb's table, or null when the word isn't a Spanish verb. */
 export function verbTable(l, lemma, pos = '') {
-  if (l.signed || !/^es/.test(l.code || 'es') || !isVerb(lemma)) return null;
-  const forms = builtInForms(l);
-  const base = lemma.replace(/se$/, '');
-  const t = conjugate(base, (f) => forms[f] === base);
-  if (!t) return null;
-  // Not every word ending in -ar is a verb (lugar, mujer): trust her "verb", else the form table.
-  if (!/verb|verbo/i.test(pos) && !t.pres.some((f) => forms[f] === base)) return null;
-  return t;
+  return verbTableFor(l, lemma, pos, builtInForms(l), builtInFrequency(l)?.pos || null);
 }
 
 export const drilled = (store, langId) => store.get(`conjdrill:${langId}`)?.tenses || [];

@@ -5,7 +5,7 @@
 
 import { createStore } from '../data/store.js';
 import { idbBackend } from '../data/idb.js';
-import { fileArrivals, langs } from '../data/queries.js';
+import { fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
 import { loadLists } from '../data/wordlists.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
@@ -17,6 +17,17 @@ const store = createStore({ backend: idbBackend() });
 let current = null;
 let pending = false;
 let drawing = false;
+let syncedOnce = false;
+
+/**
+ * Run safe-auto bundled definition backfill/upgrades only once a signed-in device has completed
+ * its initial sync (so a laptop never runs an auto-fill before pulling edits from a phone).
+ */
+function maybeSyncBundledMeanings() {
+  const signedIn = !!(app.cloud?.configured && app.cloud.user());
+  if (signedIn && !syncedOnce) return;
+  for (const l of langs(store)) syncBundledMeanings(store, l.id);
+}
 
 const app = {
   store,
@@ -68,6 +79,7 @@ function draw() {
     loadLists(l).then((arrived) => {
       if (!arrived) return;
       store._cache = null;
+      maybeSyncBundledMeanings();
       refresh();
     });
   }
@@ -105,7 +117,13 @@ addEventListener('hashchange', () => {
 
 async function boot() {
   await store.load();
-  app.cloud = createCloud(store, { onSynced: () => fileArrivals(store) });
+  app.cloud = createCloud(store, {
+    onSynced: () => fileArrivals(store),
+    onSyncComplete: () => {
+      syncedOnce = true;
+      maybeSyncBundledMeanings();
+    },
+  });
   let lastState = app.cloud.status.state;
   app.cloud.onStatus((st) => {
     if ((st.state === 'signed-out') !== (lastState === 'signed-out')) draw();

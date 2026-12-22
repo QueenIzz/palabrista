@@ -675,11 +675,13 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   let phrase = false; // "Save a phrase instead": the sentence as word chips
   const tapped = () => seg.text.slice(a, b);
   const inRange = () => toks.filter((t) => t.start >= a && t.end <= b);
-  const suggest = () => (inRange().length === 1 ? lem(tapped()) : fold(tapped()));
+  const ctxGuess = () => (inRange().length === 1 ? q.suggestLemmaInContext(store, l.id, tapped(), seg.text, a) : { lemma: fold(tapped()), pos: '', options: null });
+  const suggest = () => ctxGuess().lemma;
   const lemma = input({ value: suggest(), 'aria-label': 'Filed under' });
   let edited = false;
   const word = () => store.get(`word:${l.id}:${fold(lemma.value)}`);
-  const meaning = input({ value: word()?.meaning || '', placeholder: 'in your words' });
+  const meaningPlaceholder = () => q.bundledMeaning(store, l.id, lemma.value || tapped()) || 'in your words';
+  const meaning = input({ value: word()?.meaning || '', placeholder: meaningPlaceholder() });
   const hasTime = seg.t != null && !!src.youtubeId;
   const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small', style: { fontWeight: 700 } }, 'look it up ↗');
   const chosen = () => {
@@ -697,7 +699,24 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   function draw() {
     const w = word();
     const stage = w ? q.stageMap(store, l.id).get(w.lemma) ?? 1 : 0;
+    const guess = ctxGuess();
+    const ambigOpts = guess.options;
+    const curLem = fold(lemma.value || tapped());
+    const curOpt = ambigOpts?.find((o) => o.lemma === curLem) || null;
+    const altOpt = ambigOpts && curOpt ? ambigOpts[(ambigOpts.indexOf(curOpt) + 1) % ambigOpts.length] : ambigOpts?.[0] || null;
     lookup.href = lookupUrl(l, lemma.value || tapped());
+    meaning.placeholder = meaningPlaceholder();
+    const ambigPill = !open && ambigOpts && altOpt && altOpt.lemma !== curLem && h('button', {
+      type: 'button',
+      class: 'sv-ambig',
+      onclick: () => {
+        feel.tap(store);
+        lemma.value = altOpt.lemma;
+        edited = true;
+        if (!meaning.value.trim()) meaning.placeholder = meaningPlaceholder();
+        draw();
+      },
+    }, `${curOpt?.pos || 'word'} · switch to ${altOpt.pos} (${altOpt.lemma})`);
     fill(head,
       h('div', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } },
         open
@@ -706,7 +725,8 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
             h('b', { class: 'sv-word', lang: l.code }, lemma.value || tapped()),
             h('button', { class: 'sv-change', onclick: () => { open = true; draw(); lemma.focus(); } }, '✎ change')),
           h('span', { class: 'small muted' }, inRange().length === 1 && fold(tapped()) !== fold(lemma.value) ? 'filed under its dictionary form · ' : '',
-            'you tapped “', tapped(), '” · ', h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'), w?.meaning ? ` · ${w.meaning}` : '')]),
+            'you tapped “', tapped(), '” · ', h('b', { style: { color: 'var(--ink)' } }, w ? STAGE[stage].name : 'New'), w?.meaning ? ` · ${w.meaning}` : ''),
+          ambigPill]),
       h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16)));
     const chips = toks.map((t) => h('button', { class: `wc${t.start >= a && t.end <= b ? ' on' : ''}`, onclick: () => togglePhrase(t) }, t.text));
     fill(body,

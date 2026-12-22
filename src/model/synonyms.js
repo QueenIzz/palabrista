@@ -11,10 +11,10 @@ const LEAD_RE = /^(?:to|a|an|the)\s+/;
 export function primaryPos(pos) {
   const s = fold(pos || '');
   if (!s) return '';
-  if (/\bverb\b|^v\b/.test(s)) return 'verb';
-  if (/\bnoun\b|^n\b/.test(s)) return 'noun';
-  if (/\badj\b|adjective/.test(s)) return 'adj';
-  if (/\badv\b|adverb/.test(s)) return 'adv';
+  if (/\b(?:verb|verbo)\b|^v\b/.test(s)) return 'verb';
+  if (/\b(?:noun|sustantivo)\b|^n\b/.test(s)) return 'noun';
+  if (/\b(?:adj|adjective|adjetivo)\b/.test(s)) return 'adj';
+  if (/\b(?:adv|adverb|adverbio)\b/.test(s)) return 'adv';
   return s.split(/[,;/\s]+/)[0] || '';
 }
 

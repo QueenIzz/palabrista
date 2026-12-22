@@ -9,6 +9,8 @@
 //   capture:<id>                  a word saved in its sentence (model/capture.js)
 //   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, contrast, usedAt, stageOverride, createdAt }
 //   lemmafix:<lang>:<form>        the person's correction: { lang, form, lemma }
+//   wordhide:<lang>:<lemma>       hidden from Common Words ("Not useful"): { lang, lemma, at }
+//   wordflag:<lang>:<lemma>       flagged bundled definition: { lang, lemma, meaning, note, at }
 //   card:<id>                     { id, lang, kind, wordKey, captureId, cue, acceptAlso, dismissAlts, fsrs, suspended, createdAt }
 //   review:<cardId>:<at>          one review (never edited): { cardId, at, grade, before, device }
 //   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
@@ -29,7 +31,7 @@
 //
 // Ids are random and made on the device that creates the thing, so two devices never clash.
 
-export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill', 'mistakecats', 'pattern'];
+export const KINDS = ['settings', 'lang', 'source', 'transcript', 'capture', 'word', 'lemmafix', 'wordhide', 'wordflag', 'card', 'review', 'entry', 'mistake', 'time', 'goal', 'note', 'freq', 'capsule', 'conjdrill', 'mistakecats', 'pattern'];
 
 export const kindOf = (key) => key.split(':')[0];
 

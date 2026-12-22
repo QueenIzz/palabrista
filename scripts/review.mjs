@@ -35,7 +35,7 @@ if (inRepo.status !== 0) {
   process.exit(1);
 }
 
-const excludeArgs = ['--', '.', ':(exclude)data/*', ':(exclude)package-lock.json'];
+const excludeArgs = ['--', '.', ':(exclude)data/*', ':(exclude)scripts/es-words.tsv', ':(exclude)scripts/es-meanings.txt', ':(exclude)package-lock.json'];
 const hasBase = git('rev-parse', '--verify', baseRef).status === 0;
 
 let diffText = '';
@@ -54,7 +54,7 @@ if (working.status === 0 && working.stdout.trim()) {
 // Include contents of new untracked text files (skipping binaries and data/*)
 const untracked = git('ls-files', '--others', '--exclude-standard');
 const untrackedList = untracked.status === 0
-  ? untracked.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith('data/') && f !== 'package-lock.json')
+  ? untracked.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith('data/') && f !== 'scripts/es-words.tsv' && f !== 'scripts/es-meanings.txt' && f !== 'package-lock.json')
   : [];
 
 const MAX_NEW_FILE_BYTES = 40_000;
