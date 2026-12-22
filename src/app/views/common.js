@@ -10,6 +10,7 @@ import { BANDS, bandLabel, stageBar } from './goals.js';
 import { coverage } from './words.js';
 import { addSheet } from './add.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
+import * as feel from '../feel.js';
 
 const sessionKey = (id) => `palabrista.common.${id}`;
 const wide = () => matchMedia('(min-width: 900px)').matches;
@@ -197,8 +198,9 @@ export function commonView(app, { lang: id }, query) {
           h('div', { class: 'cw-wordbox' }, fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code })),
           peeked.has(cur.lemma)
             ? h('p', { class: 'cw-meaning' }, m || h('i', { class: 'muted' }, 'No meaning yet'))
-            : h('button', { class: 'cw-peek2', onclick: () => { peeked.add(cur.lemma); redraw(); } }, big ? ['Click or press ', h('kbd', { class: 'cw-kb' }, 'P'), ' to see the meaning · drag to sort'] : 'Tap to see the meaning · swipe to sort')))
+            : h('button', { class: 'cw-peek2', onclick: () => { feel.tap(store); peeked.add(cur.lemma); redraw(); } }, big ? ['Click or press ', h('kbd', { class: 'cw-kb' }, 'P'), ' to see the meaning · drag to sort'] : 'Tap to see the meaning · swipe to sort')))
       : (() => {
+        if (sess.undo.length > 0 && lastSort) feel.complete(store);
         const nx = bands[bands.indexOf(band) + 1];
         const np = sess.practice.length;
         return h('section', { class: 'card cw-done' }, h('span', { class: 'small muted' }, bandLabel(band)), h('h2', null, 'All sorted'),
@@ -213,13 +215,13 @@ export function commonView(app, { lang: id }, query) {
       h('button', { class: 'cw-cbtn prac', onclick: () => fling(1, 'practice') }, h('span', { class: 'cw-rb' }, '→'), h('span', null, 'Practice ', kb('L'))));
     // What the last sort did, with Undo; after Practice, where to start.
     const last = sess.undo.at(-1);
-    const undo = () => { const d = lastSort?.dir || 0; lastSort = null; undoLast(); flyBack = d; redraw(); };
+    const undo = () => { const d = lastSort?.dir || 0; lastSort = null; feel.flip(store); undoLast(); flyBack = d; redraw(); };
     const after = lastSort && last?.lemma === lastSort.lemma && (last.kind === 'practice'
       ? h('div', { class: 'cw-choose', role: 'status' },
         h('div', { class: 'row between' }, h('span', null, h('b', null, label(last.lemma)), ' · start it at'), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo ', kb('Z'))),
         h('div', { class: 'cw-segs', role: 'radiogroup', 'aria-label': 'Start it at' }, LV.map(([k, t, d]) => h('button', {
           class: `cw-seg${(sess.lv[last.lemma] || 'seen') === k ? ' on' : ''}`, role: 'radio', 'aria-checked': String((sess.lv[last.lemma] || 'seen') === k),
-          onclick: () => { if ((sess.lv[last.lemma] || 'seen') !== k) { act(last.lemma, 'practice', k); lastSort = { ...lastSort }; redraw(); } },
+          onclick: () => { if ((sess.lv[last.lemma] || 'seen') !== k) { feel.tap(store); act(last.lemma, 'practice', k); lastSort = { ...lastSort }; redraw(); } },
         }, h('b', null, kb(String(LV.findIndex(([x]) => x === k) + 1)), ' ', t), h('small', null, signs ? d.replace('see it', 'see the sign') : d)))))
       : h('div', { class: 'cw-choose line', role: 'status' }, h('span', null, h('b', null, label(last.lemma)), ' · ', SAID[last.kind] || ''), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo ', kb('Z'))));
     const next = rows.filter((r) => r !== cur && !r.c && !r.mine);
@@ -260,6 +262,8 @@ export function commonView(app, { lang: id }, query) {
     const card = phoneEl.querySelector('.cw-focus');
     const w = card && rows.find((r) => !r.c && !r.mine)?.w;
     if (!card || !w) return;
+    if (!dir) feel.flip(store);
+    else feel.grade(store, kind === 'known' ? 4 : 3, sess.undo.length);
     const done = () => { lastSort = { lemma: lem(w), kind, dir }; act(w, kind); };
     if (!dir) { card.style.transition = 'transform .22s, opacity .22s'; card.style.transform = 'translateY(16px) scale(.96)'; card.style.opacity = '0'; return setTimeout(done, 200); }
     card.style.transition = `transform ${still ? 180 : 260}ms cubic-bezier(.4, .1, .6, 1), opacity 260ms`;
@@ -326,17 +330,17 @@ export function commonView(app, { lang: id }, query) {
     const k = e.key.toLowerCase();
     const cur = rows.find((r) => !r.c && !r.mine);
     const last = sess.undo.at(-1);
-    if (k === 'z') { e.preventDefault(); if (last) { const d = lastSort?.dir || 0; lastSort = null; undoLast(); flyBack = d; redraw(); } return; }
+    if (k === 'z') { e.preventDefault(); if (last) { const d = lastSort?.dir || 0; lastSort = null; feel.flip(store); undoLast(); flyBack = d; redraw(); } return; }
     if ('123'.includes(k) && k.length === 1 && last?.kind === 'practice' && lastSort?.lemma === last.lemma) {
       const lv = LV[Number(k) - 1][0];
-      if ((sess.lv[last.lemma] || 'seen') !== lv) { act(last.lemma, 'practice', lv); lastSort = { ...lastSort }; redraw(); }
+      if ((sess.lv[last.lemma] || 'seen') !== lv) { feel.tap(store); act(last.lemma, 'practice', lv); lastSort = { ...lastSort }; redraw(); }
       return;
     }
     if (!cur) return;
     if (k === 'k' || k === 'arrowleft') { e.preventDefault(); fling(-1, 'known'); }
     else if (k === 'l' || k === 'arrowright') { e.preventDefault(); fling(1, 'practice'); }
     else if (k === ' ') { e.preventDefault(); fling(0, 'later'); }
-    else if (k === 'p') { peeked.add(cur.lemma); redraw(); }
+    else if (k === 'p') { feel.tap(store); peeked.add(cur.lemma); redraw(); }
   };
   addEventListener('keydown', onKey);
 

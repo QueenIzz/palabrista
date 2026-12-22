@@ -116,7 +116,8 @@ export function readerView(app, l, src) {
       const st = name && st0 === 0 ? 4 : st0;
       const star = !name && st >= 1 && st <= 3;
       const on = picked && picked.seg === i && t.start >= picked.start && t.end <= picked.end;
-      out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${on ? ' picked' : ''}`, onclick: () => pick(i, t.start, t.end) }, t.text));
+      const fresh = justSaved && L(t.text) === justSaved;
+      out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${on ? ' picked' : ''}${fresh ? ' just-saved' : ''}`, onclick: () => pick(i, t.start, t.end) }, t.text));
       at = t.end;
     }
     if (at < seg.text.length) glue(seg.text.slice(at));
@@ -310,11 +311,16 @@ export function readerView(app, l, src) {
     el.classList.add('flash');
   }
 
+  let justSaved = null;
   function pick(seg, start, end) {
     picked = { seg, start, end };
     drawPage();
     captureSheet(app, l, src, segs(), picked, {
       onChange: (p) => { picked = p; drawPage(); },
+      onSaved: (lm) => {
+        justSaved = lm;
+        setTimeout(() => { if (justSaved === lm) justSaved = null; }, 1150);
+      },
       onClose: () => { picked = null; drawPage(); drawSides(); },
     });
   }

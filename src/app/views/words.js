@@ -17,6 +17,7 @@ import { verbSection } from './conjugation.js';
 import { patternSheet, patternsSection } from './patterns.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
 import { matchFromName, PATTERN_Q } from '../../model/patterns.js';
+import * as feel from '../feel.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
 export function coverage(list, stageOf, minStage = 2) {
@@ -866,6 +867,7 @@ export function newWordView(app, { lang: id }, query) {
       if (at < 0) cap.span = null;
       made += q.saveCapture(store, cap, chosen.filter((k) => k === 'cloze')).length;
     }
+    feel.check(store);
     toast(['Added ', h('b', null, lemma), made ? ' to practise.' : '.']);
     if (again) {
       wordInp.value = meaningInp.value = exampleInp.value = '';
@@ -896,6 +898,7 @@ export function newWordView(app, { lang: id }, query) {
       match: matchFromName(nm),
       examples,
     });
+    feel.check(store);
     toast(['Added pattern ', h('b', null, nm), ' with 2 cards.']);
     if (again) {
       patNameInp.value = patMeaningInp.value = patHintInp.value = '';

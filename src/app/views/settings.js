@@ -6,6 +6,7 @@ import { DEFAULT_PRACTICE } from '../../model/capture.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
+import * as feel from '../feel.js';
 
 export function syncBadge(app) {
   const c = app.cloud;
@@ -205,6 +206,13 @@ export function settingsView(app, params, query) {
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
       field('New words per day, per language', perDay, 'Reviews of words you already started are never capped.'),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
+      h('label', { class: 'row', style: { gap: '10px' } }, h('input', {
+        type: 'checkbox', class: 'tick', checked: s.sounds !== false || null,
+        onchange: (e) => {
+          save({ sounds: e.target.checked });
+          if (e.target.checked) feel.check({ sounds: true });
+        },
+      }), h('span', null, 'Tactile sounds & haptics ', h('span', { class: 'small muted' }, '(soft card flicks, chimes and taps)'))),
       (() => {
         const cur = { ...DEFAULT_PRACTICE, ...(s.practice || {}) };
         const toggleMode = (k, on) => save({ practice: { ...cur, [k]: on } });

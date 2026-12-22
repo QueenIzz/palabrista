@@ -19,6 +19,9 @@
   /* Onest for titles, Mulish for everything else */
   --font: 'Mulish', 'Helvetica Neue', Arial, sans-serif;
   --title: 'Onest', 'Helvetica Neue', Arial, sans-serif;
+  /* tactile motion curves */
+  --ease-spring: cubic-bezier(.22, 1.4, .36, 1);
+  --ease-out: cubic-bezier(.2, .85, .3, 1);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
@@ -468,10 +471,8 @@ html, body { overflow-x: clip; }
 .btn-glass:hover { background: rgba(255, 255, 255, .86); color: var(--ink); }
 .today-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
 .today-head .kicker { color: #44555D; }
-.goal-line { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 18px; text-decoration: none; }
 .progress.thin { height: 6px; background: #EEF1EF; display: block; flex-grow: 0; }
 .progress.thin > * { display: block; height: 100%; border-radius: 999px; background: var(--sky1); }
-.goal-line .progress.thin { background: rgba(74, 95, 105, .12); }
 .today-grid, .today-side { display: flex; flex-direction: column; gap: 14px; }
 .plan-card { gap: 10px; }
 .plan-item { position: relative; display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 8px; background: transparent; border-bottom: 1px solid var(--line); }
@@ -506,7 +507,6 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
   .plan-txt b { font-size: 15px; }
 }
 @media (min-width: 900px) {
-  .goal-line { display: none; }
   .today-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 20px; }
   .today-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .t-words, .t-quick { grid-column: span 2; }
@@ -1625,3 +1625,239 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 .set-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 640px) { .set-grid2 { grid-template-columns: 1fr; } }
 .set-summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+
+/* ── Tactile feel & motion system ─────────────────────────────────────────────────────────── */
+/* Weighted press physics across interactive buttons, chips, nav items, and clickable cards. */
+.btn-coral, .btn-sky, .btn-rose, .btn-ghost, .btn-glass, .btn-small, .btn-soft,
+.chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn,
+.nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .tc-play {
+  transition: transform .16s var(--ease-spring), box-shadow .16s var(--ease-out), background-color .16s ease, border-color .16s ease;
+}
+.btn-coral:active:not(:disabled), .btn-sky:active:not(:disabled), .btn-rose:active:not(:disabled),
+.btn-ghost:active:not(:disabled), .btn-glass:active:not(:disabled), .btn-small:active:not(:disabled),
+.btn-soft:active:not(:disabled), .chip-s:active:not(:disabled), .chip-p:active:not(:disabled),
+.tog:active:not(:disabled), .seg-pill-b:active:not(:disabled), .slot-chip:active:not(:disabled),
+.qchip:active, .pill-btn:active:not(:disabled), .nav-i:active, .hn:active, .add-pill:active,
+.nav-add:active, .round:active, .round-w:active, .x:active, .sv-ans:active, .tc-play:active {
+  transform: translateY(1.5px) scale(.968);
+}
+.btn-coral { box-shadow: 0 2px 0 rgba(164, 78, 62, .22), 0 4px 12px rgba(238, 151, 134, .26); }
+.btn-coral:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 0 rgba(164, 78, 62, .24), 0 8px 18px rgba(238, 151, 134, .32); }
+.btn-coral:active:not(:disabled) { transform: translateY(2px) scale(.975); box-shadow: 0 0 0 rgba(164, 78, 62, .22), 0 2px 6px rgba(238, 151, 134, .22); }
+.btn-sky { box-shadow: 0 2px 0 rgba(47, 111, 126, .20), 0 3px 10px rgba(95, 175, 191, .16); }
+.btn-sky:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 0 rgba(47, 111, 126, .22), 0 6px 14px rgba(95, 175, 191, .22); }
+.btn-sky:active:not(:disabled) { transform: translateY(2px) scale(.975); box-shadow: 0 0 0 rgba(47, 111, 126, .20); }
+
+/* Clickable cards: subtle hover lift + tactile press settle */
+.ptile-v2:not(.off), .mix-row, .src, .lang-card, .pick-cta-row, .more-link, .stage-link, a.t-goals {
+  transition: transform .18s var(--ease-spring), box-shadow .18s var(--ease-out), border-color .16s ease, background-color .16s ease;
+}
+.ptile-v2:not(.off):hover, .src:hover, .lang-card:hover, .pick-cta-row:hover, a.t-goals:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 3px 6px rgba(24, 34, 38, .06), 0 12px 26px rgba(30, 80, 96, .11);
+}
+.ptile-v2:not(.off):active, .mix-row:active, .src:active, .lang-card:active, .pick-cta-row:active, .stage-link:active, a.t-goals:active {
+  transform: translateY(.5px) scale(.988);
+}
+
+/* Active chip / segmented pill spring pop */
+.chip-s.on, .chip-p.on, .seg-pill-b.on, .tog.on { animation: chip-pop .22s var(--ease-spring); }
+@keyframes chip-pop { 0% { transform: scale(.93); } 65% { transform: scale(1.03); } 100% { transform: scale(1); } }
+
+/* Progress bars glide smoothly when counts change */
+.progress > div, .progress > span { transition: width .42s var(--ease-out); }
+
+/* ── Review flashcard stack, momentum, and keycap grades ──────────────────────────────────── */
+.rcard-stack { position: relative; padding-bottom: 28px; }
+@media (min-width: 900px) {
+  .rcard-stack .rcard { height: calc(100vh - 172px); }
+}
+.rcard-plate {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 28px;
+  border-radius: 40px; background: #fff;
+  border: 1px solid rgba(24, 34, 38, .08);
+  box-shadow: 0 8px 22px rgba(30, 80, 96, .10);
+  pointer-events: none;
+  transition: transform .26s var(--ease-out), opacity .26s ease;
+}
+.rcard-plate.p1 { transform: translateY(12px) scaleX(.968); opacity: .88; z-index: 1; }
+.rcard-plate.p2 { transform: translateY(23px) scaleX(.936); opacity: .60; z-index: 0; }
+@media (max-width: 899px) {
+  .rcard-stack { padding-bottom: 20px; }
+  .rcard-plate { bottom: 20px; border-radius: 32px; }
+  .rcard-plate.p1 { transform: translateY(9px) scaleX(.955); }
+  .rcard-plate.p2 { transform: translateY(18px) scaleX(.91); }
+}
+.rcard-stack .rcard {
+  position: relative; z-index: 2;
+  box-shadow: 0 2px 4px rgba(24, 34, 38, .06), 0 14px 36px rgba(30, 80, 96, .13);
+  transform-origin: 50% 115%;
+  will-change: transform, opacity;
+}
+.rcard-stack.is-exiting .rcard-plate.p1 { transform: translateY(0) scaleX(1); opacity: 1; }
+.rcard-stack.is-exiting .rcard-plate.p2 { transform: translateY(12px) scaleX(.968); opacity: .88; }
+
+.rcard.enter-rise { animation: rcard-rise .26s var(--ease-spring); }
+.rcard.enter-undo { animation: rcard-undo .32s var(--ease-spring); }
+.rcard.exit-good { animation: rcard-exit-good .22s cubic-bezier(.4, 0, .9, .5) forwards; }
+.rcard.exit-easy { animation: rcard-exit-easy .22s cubic-bezier(.4, 0, .9, .5) forwards; }
+.rcard.exit-hard { animation: rcard-exit-hard .22s cubic-bezier(.4, 0, .9, .5) forwards; }
+.rcard.exit-again { animation: rcard-exit-again .26s cubic-bezier(.4, 0, .3, 1) forwards; }
+
+@keyframes rcard-rise {
+  0% { transform: translateY(10px) scale(.975); opacity: .82; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes rcard-undo {
+  0% { transform: translateX(120px) rotate(4deg) scale(.96); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes rcard-exit-good {
+  to { transform: translateX(96px) rotate(3deg) scale(.98); opacity: 0; }
+}
+@keyframes rcard-exit-easy {
+  to { transform: translate(110px, -22px) rotate(4.5deg) scale(.97); opacity: 0; }
+}
+@keyframes rcard-exit-hard {
+  to { transform: translate(-72px, 10px) rotate(-2.5deg) scale(.97); opacity: 0; }
+}
+@keyframes rcard-exit-again {
+  45% { transform: translateY(-8px) scale(.96); opacity: .9; }
+  100% { transform: translateY(28px) scale(.90); opacity: 0; }
+}
+
+/* Smooth answer reveal & typed confirmation */
+.rpanel.just-revealed > * { animation: ans-unfold .24s var(--ease-out) both; }
+.rpanel.just-revealed > *:nth-child(2) { animation-delay: .03s; }
+.rpanel.just-revealed > *:nth-child(3) { animation-delay: .06s; }
+.rpanel.just-revealed > *:nth-child(4) { animation-delay: .09s; }
+@keyframes ans-unfold {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: none; }
+}
+.verdict.right { animation: verdict-pop .28s var(--ease-spring); }
+@keyframes verdict-pop {
+  0% { transform: scale(.96); }
+  55% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+
+/* Mechanical keycap grade buttons with crisp bottom lip and semantic tints */
+.rpanel .grade {
+  background: #fff;
+  border: 1px solid rgba(24, 34, 38, .09);
+  box-shadow: 0 3px 0 rgba(24, 34, 38, .08), 0 4px 10px rgba(30, 80, 96, .06);
+  transition: transform .13s var(--ease-spring), box-shadow .13s var(--ease-out), background-color .15s ease, border-color .15s ease;
+}
+.rpanel .grade:hover { transform: translateY(-1.5px); box-shadow: 0 4px 0 rgba(24, 34, 38, .10), 0 8px 16px rgba(30, 80, 96, .10); }
+.rpanel .grade:active { transform: translateY(2.5px) scale(.98); box-shadow: 0 0 0 rgba(24, 34, 38, .08); }
+.rpanel .grade.again:hover { background: #FFF5F3; border-color: rgba(227, 125, 114, .45); }
+.rpanel .grade.hard:hover { background: #F6F7F5; }
+.rpanel .grade.is-good:hover { background: #F0F9FB; border-color: rgba(95, 175, 191, .55); }
+.rpanel .grade.easy:hover { background: #F1F8F2; border-color: rgba(98, 160, 118, .45); }
+.rpanel .grade.good {
+  background: #fff;
+  border-color: var(--slate);
+  box-shadow: inset 0 0 0 1px var(--slate), 0 3px 0 rgba(56, 75, 84, .22), 0 6px 14px rgba(30, 80, 96, .10);
+  color: var(--ink);
+}
+.rpanel .grade.good:active { transform: translateY(2.5px) scale(.98); box-shadow: inset 0 0 0 1px var(--slate); }
+
+/* Stage-up celebration pill */
+.stage-up-toast {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 999px;
+  background: var(--active-bg); border: 1px solid var(--active-bd); color: var(--ink);
+  font-size: 12.5px; font-weight: 700;
+  box-shadow: 0 4px 12px rgba(95, 175, 191, .22);
+  animation: stage-bloom .36s var(--ease-spring);
+}
+@keyframes stage-bloom {
+  0% { opacity: 0; transform: translateY(6px) scale(.86); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.05); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Review completion landing */
+.done-card { animation: done-rise .38s var(--ease-spring); }
+@keyframes done-rise {
+  0% { opacity: 0; transform: translateY(18px) scale(.97); }
+  100% { opacity: 1; transform: none; }
+}
+.done-stats { display: flex; gap: 12px; flex-wrap: wrap; }
+.done-stat {
+  flex: 1 1 110px; padding: 12px 14px; border-radius: 14px;
+  background: var(--soft); border: 1px solid rgba(24, 34, 38, .06);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.done-stat b { font-family: var(--title); font-size: 28px; line-height: 1.1; font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+/* ── Today checklist spring check & all-done glow ─────────────────────────────────────────── */
+.plan-item { transition: background-color .22s ease, opacity .22s ease; }
+.plan-item .plan-dot { transition: transform .22s var(--ease-spring), background-color .18s ease, border-color .18s ease; }
+.plan-item button.plan-dot:hover { transform: scale(1.08); border-color: var(--sky1); }
+.plan-item button.plan-dot:active { transform: scale(.88); }
+.plan-item .plan-dot.just-ticked { animation: tick-pop .34s var(--ease-spring); }
+.plan-item .plan-dot.just-ticked svg path {
+  stroke-dasharray: 28; stroke-dashoffset: 28;
+  animation: check-draw .24s .06s var(--ease-out) forwards;
+}
+@keyframes tick-pop {
+  0% { transform: scale(.78); }
+  55% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+.today-all-done {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--active-bg); border: 1px solid rgba(95, 175, 191, .4);
+  color: #1F5B69; font-size: 12.5px; font-weight: 700;
+  animation: stage-bloom .36s var(--ease-spring);
+}
+.plan-card.all-done {
+  background: linear-gradient(155deg, #FFFFFF 0%, #F4FBFD 70%, #FFF8F5 100%);
+  border-color: rgba(95, 175, 191, .35);
+}
+
+/* ── Reading ink-bloom, Diario usage pop, and Time Capsule breathing/seal ─────────────────── */
+.tok.just-saved { animation: tok-bloom 1.05s var(--ease-out); }
+@keyframes tok-bloom {
+  0% { background: var(--coral); color: var(--coral-ink); box-shadow: 0 0 0 4px rgba(238, 151, 134, .35); }
+  50% { background: var(--active-bg); color: var(--ink); box-shadow: 0 0 0 3px rgba(95, 175, 191, .28); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.dtry.just-hit { animation: dtry-pop .32s var(--ease-spring); }
+.dtry.just-hit .dcheck { animation: tick-pop .34s var(--ease-spring); }
+@keyframes dtry-pop {
+  0% { transform: scale(.96); background: var(--active-bg); border-radius: 10px; }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); background: transparent; }
+}
+.tc-studio.recording {
+  border-color: rgba(238, 151, 134, .75);
+  animation: cap-breathe 2.2s ease-in-out infinite;
+}
+@keyframes cap-breathe {
+  0%, 100% { box-shadow: 0 2px 4px rgba(24, 34, 38, .05), 0 0 0 0 rgba(238, 151, 134, .35); }
+  50% { box-shadow: 0 4px 16px rgba(238, 151, 134, .22), 0 0 0 8px rgba(238, 151, 134, .08); }
+}
+.tc-past-item.just-sealed { animation: done-rise .38s var(--ease-spring); border-color: rgba(95, 175, 191, .45); background: #F4FBFD; }
+
+/* Respect OS reduced-motion preference everywhere */
+@media (prefers-reduced-motion: reduce) {
+  .btn-coral, .btn-sky, .btn-rose, .btn-ghost, .btn-glass, .btn-small, .btn-soft,
+  .chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn,
+  .nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .tc-play,
+  .ptile-v2, .mix-row, .src, .lang-card, .pick-cta-row, .more-link, .stage-link, a.t-goals,
+  .progress > div, .progress > span, .rcard-plate, .rpanel .grade, .plan-item, .plan-item .plan-dot {
+    transition: none !important;
+  }
+  .chip-s.on, .chip-p.on, .seg-pill-b.on, .tog.on,
+  .rcard.enter-rise, .rcard.enter-undo, .rcard.exit-good, .rcard.exit-easy, .rcard.exit-hard, .rcard.exit-again,
+  .rpanel.just-revealed > *, .verdict.right, .stage-up-toast, .done-card,
+  .plan-item .plan-dot.just-ticked, .plan-item .plan-dot.just-ticked svg path, .today-all-done,
+  .tok.just-saved, .dtry.just-hit, .dtry.just-hit .dcheck, .tc-studio.recording, .tc-past-item.just-sealed {
+    animation: none !important;
+  }
+}

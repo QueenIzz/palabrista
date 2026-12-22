@@ -16,6 +16,7 @@ import { mistakeSheet } from './mistakes.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 import { verbTable, conjPerson } from './conjugation.js';
 import { isVerb, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
+import * as feel from '../feel.js';
 
 /** Seen · Recognize · Recall · Use (or Known): passed in blue, current dark, later ones soft. */
 const stageTrack = (stage) => h('div', { class: 'strack', 'aria-label': `This word is at ${['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'][stage]}` },
@@ -66,6 +67,12 @@ export function reviewView(app, params, query) {
   let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
   let hint = false;
   let typed = null; // { text, right } once she checks a typed answer
+  let streak = 0; // consecutive Good/Easy grades for gentle ascending marimba pitch
+  let enterAnim = null; // 'rise' | 'undo' | null
+  let justRevealed = false;
+  let grading = false;
+  let lastStageUp = null; // { label, stage } shown briefly when a card promotes a word/pattern
+  let donePlayed = false;
   const results = []; // this session: { lemma, lang, grade, leech }
   // Typed answers are on unless she turns them off in Settings.
   const typing = () => q.settings(store).typeAnswers !== false;
@@ -112,7 +119,8 @@ export function reviewView(app, params, query) {
     const now = Date.now();
     const opts = schedule(card.fsrs, now);
 
-    const face = h('section', { class: 'rcard' });
+    const face = h('section', { class: `rcard${enterAnim ? ` enter-${enterAnim}` : ''}` });
+    enterAnim = null;
     const say = (text, lang, label) => speakButton(text, lang, label, {
       onStart: () => { if (speechErr) { speechErr = ''; draw(); } },
       onError: (msg) => { speechErr = msg; draw(); },
@@ -243,32 +251,73 @@ export function reviewView(app, params, query) {
       typed = { text: field.value, right: answerMatches(field.value, rights) };
       // A pattern card: her own sentence counts if it uses the pattern (there's more than one right way).
       if (pat && !typed.right && pat.match && q.patternSpan(store, card.lang, pat, field.value)) typed.close = true;
+      if (typed.right || typed.close) feel.check(store);
+      else feel.flip(store);
       shown = true;
+      justRevealed = true;
+      draw();
+    }
+    function reveal() {
+      if (shown) return;
+      feel.flip(store);
+      shown = true;
+      justRevealed = true;
       draw();
     }
 
     const grade = (g) => {
+      if (grading) return;
+      grading = true;
+      const beforeStage = stage;
       undo = { card, reviewAt: Date.now() };
       results.push({ lemma: pat ? pat.name : word.lemma, pattern: !!pat, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       if (practice) {
         practice.shift();
         if (g === 1) practice.push(card); // missed ones come round again before the end
       } else q.recordReview(store, card, g, undo.reviewAt);
-      done++;
-      next();
+
+      streak = g >= 3 ? streak + 1 : 0;
+      let promoted = null;
+      if (!practice && card.kind !== 'fix' && card.kind !== 'conj') {
+        const afterStage = pat
+          ? (q.patterns(store, card.lang).find((p) => p.key === card.patternKey)?.stage ?? beforeStage)
+          : (q.stageMap(store, card.lang).get(word.lemma) ?? beforeStage);
+        if (afterStage > beforeStage && afterStage <= 4) {
+          promoted = { label: pat ? pat.name : word.lemma, stage: ['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'][afterStage] };
+        }
+      }
+      lastStageUp = promoted;
+      if (promoted) feel.stageUp(store);
+      else feel.grade(store, g, Math.max(0, streak - 1));
+
+      const exitCls = ['exit-again', 'exit-hard', 'exit-good', 'exit-easy'][g - 1] || 'exit-good';
+      const delay = feel.isReducedMotion() ? 0 : (g === 1 ? 230 : 195);
+      const finish = () => {
+        grading = false;
+        enterAnim = 'rise';
+        done++;
+        next();
+      };
+      if (delay) {
+        face.classList.remove('enter-rise', 'enter-undo');
+        face.classList.add(exitCls);
+        face.parentElement?.classList.add('is-exiting');
+        setTimeout(finish, delay);
+      } else finish();
     };
-    const labels = [['Again', 'again'], ['Hard', ''], ['Good', ''], ['Easy', '']];
+    const labels = [['Again', 'again'], ['Hard', 'hard'], ['Good', 'is-good'], ['Easy', 'easy']];
     // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
     const suggested = typed ? (typed.right || typed.close ? 3 : 1) : 3;
     const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)), h('i', { class: 'gkey' }, String(i + 1)))));
     const verdict = typed && h('div', { class: `verdict${typed.right || typed.close ? ' right' : ''}` }, typed.close ? [h('b', null, 'You used the pattern'), ' · compare with the sentence below'] : typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
-    const panel = h('section', { class: 'rpanel' },
+    const panel = h('section', { class: `rpanel${justRevealed ? ' just-revealed' : ''}` },
       shown
         ? [verdict, ...answer.filter(Boolean), leechNote, grades]
         : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
-          roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : ((shown = true), draw())) }),
-          canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => { shown = true; draw(); } }, "I don't know: show me"),
+          roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : reveal()) }),
+          canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: reveal }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
+    justRevealed = false;
     const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
     face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new words were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
     if (field && !shown) requestAnimationFrame(() => field.focus({ preventScroll: false }));
@@ -276,16 +325,23 @@ export function reviewView(app, params, query) {
 
     const remaining = queueNow().length;
     const all = Math.max(total0, done + remaining);
+    const stack = h('div', { class: 'rcard-stack' },
+      remaining > 2 && h('div', { class: 'rcard-plate p2', 'aria-hidden': 'true' }),
+      remaining > 1 && h('div', { class: 'rcard-plate p1', 'aria-hidden': 'true' }),
+      face);
+    const stagePill = lastStageUp && h('span', { class: 'stage-up-toast', role: 'status' }, '↑ ', lastStageUp.label, ' → ', lastStageUp.stage);
+    lastStageUp = null;
     root.replaceChildren(h('div', { class: 'screen review-screen has-nav' },
       h('main', { class: 'col' },
         h('div', { class: 'row review-top', style: { gap: '12px' } },
           h('a', { class: 'round glass', href: back, 'aria-label': 'End review' }, icon('close', 18)),
           h('div', { class: 'progress' }, h('div', { style: { width: `${Math.round((done / Math.max(1, all)) * 100)}%` } })),
           h('b', { class: 'rcount' }, `${done} / ${all}`),
+          stagePill,
           !langId && h('span', { class: 'tag glass rtag' }, cl.name),
           practice && h('span', { class: 'tag glass rtag', title: 'Practice: your schedule stays as it is' }, h('b', null, 'Practice')),
           undo && h('button', { class: 'pill-btn glass rtoggle', title: 'Undo the last answer', onclick: undoLast }, h('span', { 'aria-hidden': 'true' }, '↶'), ' Undo')),
-        face),
+        stack),
       deepNav(langId || undefined)));
   }
 
@@ -310,6 +366,9 @@ export function reviewView(app, params, query) {
     speechErr = '';
     clipBox = h('div', { class: 'clip' });
     shown = false;
+    enterAnim = 'undo';
+    lastStageUp = null;
+    feel.flip(store);
     card = prev;
     draw();
     toast('Undone.');
@@ -327,27 +386,47 @@ export function reviewView(app, params, query) {
   }
 
   function doneScreen() {
+    if (done > 0 && !donePlayed) {
+      donePlayed = true;
+      feel.complete(store);
+    }
     const later = q.laterToday(store, langId);
     const soonest = q.cards(store, langId).filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
+    const remembered = results.filter((r) => r.grade >= 3).length;
+    const pct = done ? Math.round((remembered / done) * 100) : 0;
+    const doneNumEl = h('b', null, String(done));
+    const pctNumEl = h('b', null, `${pct}%`);
+    if (done > 0) {
+      requestAnimationFrame(() => {
+        feel.animateCount(doneNumEl, done);
+        feel.animateCount(pctNumEl, pct, { suffix: '%', duration: 480 });
+      });
+    }
     return screen({
       back: { href: back, label: backLabel }, tag: l?.name,
       title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
-      body: h('section', { class: 'card pad stack' },
+      body: h('section', { class: 'card pad stack done-card' },
+        done > 0 && h('div', { class: 'progress thin' }, h('div', { style: { width: '100%' } })),
+        done > 0 && h('div', { class: 'done-stats' },
+          h('div', { class: 'done-stat' }, doneNumEl, h('span', { class: 'tiny muted' }, practice ? 'practised' : 'reviewed')),
+          h('div', { class: 'done-stat' }, pctNumEl, h('span', { class: 'tiny muted' }, `${remembered} remembered`))),
         practice && !done && h('p', { style: { margin: 0 } }, 'Nothing matches that. Try a wider filter on the Study page.'),
-        h('p', { style: { margin: 0, fontSize: '17px' } }, done ? [practice ? 'You practiced ' : 'You reviewed ', h('b', null, done), ' and remembered ', h('b', null, results.filter((r) => r.grade >= 3).length), '.'] : 'Nothing is waiting right now.'),
+        !done && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; card = soonest; shown = false; clipBox = h('div', { class: 'clip' }); draw(); } })),
       foot: roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }
 
   const onKey = (e) => {
-    if (!card || e.target.closest('input, textarea')) return;
+    if (!card || grading || e.target.closest('input, textarea')) return;
     if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed')) {
       e.preventDefault();
+      feel.flip(store);
       shown = true;
+      justRevealed = true;
       draw();
     } else if (shown && e.key === 'Enter' && document.activeElement?.classList.contains('grade')) {
       // Enter on the suggested grade: the browser clicks the focused button.

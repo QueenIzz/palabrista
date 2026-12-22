@@ -10,6 +10,7 @@ import { newId } from '../../data/keys.js';
 import { tokenize } from '../../model/text.js';
 import { extractJson } from '../../model/claude.js';
 import { addSheet } from './add.js';
+import * as feel from '../feel.js';
 
 const PROMPTS_ES = [
   '¿Qué hiciste esta mañana, paso a paso?',
@@ -283,13 +284,18 @@ export function diarioView(app, { lang: id }, query = {}) {
     const { pastMistake, tense } = hintParts(store, l);
     const checks = h('div', { class: 'stack s' });
     const count = h('span', { class: 'tiny muted' });
-    const drawChecks = () => {
+    let prevHit = new Set(tryList.filter((x) => w.tried().has(x.lemma)).map((x) => x.lemma));
+    const drawChecks = (live = false) => {
       const t = w.tried();
-      fill(checks, tryList.map((x) => h('div', { class: `dtry${t.has(x.lemma) ? ' done' : ''}` }, h('span', { class: 'dcheck' }, t.has(x.lemma) ? '✓' : ''), defWord(store, id, x))));
-      fill(count, `${tryList.filter((x) => t.has(x.lemma)).length} of ${tryList.length} used`);
+      const nowHit = new Set(tryList.filter((x) => t.has(x.lemma)).map((x) => x.lemma));
+      const newlyHit = live ? [...nowHit].filter((lm) => !prevHit.has(lm)) : [];
+      if (newlyHit.length) feel.check(store);
+      prevHit = nowHit;
+      fill(checks, tryList.map((x) => h('div', { class: `dtry${t.has(x.lemma) ? ' done' : ''}${newlyHit.includes(x.lemma) ? ' just-hit' : ''}` }, h('span', { class: 'dcheck' }, t.has(x.lemma) ? '✓' : ''), defWord(store, id, x))));
+      fill(count, `${nowHit.size} of ${tryList.length} used`);
     };
-    drawChecks();
-    w.ta.addEventListener('input', drawChecks);
+    drawChecks(false);
+    w.ta.addEventListener('input', () => drawChecks(true));
     center = h('section', { class: 'card dpage stack' },
       h('div', { class: 'row between wrap', style: { gap: '8px' } },
         h('span', { class: 'eyebrow' }, longDate(l, current?.createdAt || Date.now())),
@@ -297,7 +303,7 @@ export function diarioView(app, { lang: id }, query = {}) {
       w.promptEl, w.field,
       h('div', { class: 'dfoot row between wrap' },
         h('span', { class: 'small muted' }, w.status, ' · ', h('mark', { class: 'used' }, 'marked'), ' = words you’re learning'),
-        h('button', { class: 'btn-soft strong', onclick: () => { const done = w.done(); if (done) { edits.delete(done); const n = (store.get(`entry:${done}`)?.text || '').split(/\s+/).filter(Boolean).length; app.go(`#/l/${id}/diario?e=${done}`); toast(`Saved · ${n} ${n === 1 ? 'palabra' : 'palabras'}`); } } }, 'Done for today')));
+        h('button', { class: 'btn-soft strong', onclick: () => { const done = w.done(); if (done) { feel.complete(store); edits.delete(done); const n = (store.get(`entry:${done}`)?.text || '').split(/\s+/).filter(Boolean).length; app.go(`#/l/${id}/diario?e=${done}`); toast(`Saved · ${n} ${n === 1 ? 'palabra' : 'palabras'}`); } } }, 'Done for today')));
     const hideBtn = h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.setItem('palabrista.diario.focus', '1'); app.rerender(); } }, 'Hide hints · focus mode');
     right = focus
       ? h('div', { class: 'stack dright' }, h('button', { class: 'pill-btn glass', style: { alignSelf: 'flex-start' }, onclick: () => { localStorage.removeItem('palabrista.diario.focus'); app.rerender(); } }, 'Show hints'))

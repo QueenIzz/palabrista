@@ -40,6 +40,7 @@ This project has its own look: don't bring in other projects' styles or rules.
 - `src/app/`
   - main.js: hash router; redraws are deferred while typing or while a sheet is open.
   - ui.js: `h()`, `fill()`, shared pieces.
+  - feel.js: tactile micro-feedback — whisper-quiet synthesized Web Audio sounds (`tap`, `flip`, `grade`, `check`, `stageUp`, `complete`), mobile haptics (`navigator.vibrate`), and `animateCount`. Zero audio files; controlled by `settings.sounds !== false` (Settings → Study), skipped while TTS `speechSynthesis.speaking` is active, and honors `prefers-reduced-motion`.
   - cloud.js: sign-in and the sync loop.
   - youtube.js: IFrame API.
   - recorder.js
@@ -57,3 +58,10 @@ This project has its own look: don't bring in other projects' styles or rules.
 - Hosting is GitHub Pages; never move it to Netlify unless she asks (her free-plan credits are low). The repo is public: never commit her data, tokens or secrets.
 - Tests and headless checks use throwaway data (memory store, scratch Chrome profile). Never point them at her real account.
 - `replaceChildren` with conditional children prints "null"/"false": use `fill()` from ui.js.
+
+## Tactile Feel & Motion
+- **Motion tokens** (`app.css` `:root`): `--ease-spring` (`cubic-bezier(.22, 1.4, .36, 1)`) and `--ease-out` (`cubic-bezier(.2, .85, .3, 1)`).
+- **Weighted press physics**: All interactive buttons, chips, segmented pills, nav items, and clickable cards use `:active` compression (`translateY` + `scale`) and spring recovery; primary Coral/Sky buttons and Review `.grade` keycaps carry a subtle bottom lip that compresses flat on press.
+- **Review flashcard stack**: `.rcard` sits inside `.rcard-stack` with 0–2 `.rcard-plate` depth cards underneath depending on queue size. Grading plays directional exit momentum (`exit-good`, `exit-easy`, `exit-hard`, or `exit-again` tuck-under), `enter-rise` lifts the next card, `enter-undo` flies Undo back in, `.rpanel.just-revealed` unfolds answers smoothly, stage promotions display `.stage-up-toast`, and completion animates `.done-card` counters.
+- **Habit micro-moments**: Today's `.plan-dot.just-ticked` draws its SVG checkmark with a spring pop (and `.plan-card.all-done` / `.today-all-done` celebrates finishing the day); Library/Reader `.tok.just-saved` blooms like ink settling into paper; Diario `.dtry.just-hit` pops live as tracked words are written; Time Capsule pulses `.tc-studio.recording` and settles `.tc-past-item.just-sealed`.
+- **Reduced motion**: Every transition and keyframe has a matching `@media (prefers-reduced-motion: reduce)` disable rule, and `feel.js` skips haptics/delays/count-ups when reduced motion is active.

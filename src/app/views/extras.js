@@ -13,6 +13,9 @@ import { recorderWidget, getBlob } from '../recorder.js';
 import { putBlob } from '../../data/idb.js';
 import { addSheet } from './add.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
+import * as feel from '../feel.js';
+
+let justSealedMonth = null;
 
 function playback(kind, blobId) {
   const box = h('div', { class: 'small muted' }, '…');
@@ -361,16 +364,22 @@ export function capsuleView(app, { lang: id }) {
     rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
+      studioCard.classList.remove('recording');
       stream?.getTracks().forEach((t) => t.stop());
       const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const blob = new Blob(chunks, { type: rec.mimeType || (kind === 'video' ? 'video/webm' : 'audio/webm') });
       const bid = newId();
       await putBlob(bid, blob);
       store.put(`capsule:${id}:${month}`, { lang: id, month, blob: bid, durationSec, prompt: topic, at: Date.now() });
-      toast('Time capsule saved on this device.');
+      justSealedMonth = month;
+      setTimeout(() => { if (justSealedMonth === month) justSealedMonth = null; }, 1200);
+      feel.complete(store);
+      toast('Time capsule sealed on this device.');
       app.rerender();
     };
     rec.start();
+    feel.tap(store);
+    studioCard.classList.add('recording');
     bars.classList.add('live');
     recBtn.textContent = '■ Stop recording';
     statusEl.textContent = 'Recording…';
@@ -428,7 +437,7 @@ export function capsuleView(app, { lang: id }) {
         media?.play().catch(() => {});
       }
     };
-    return h('div', { class: 'tc-past-item' },
+    return h('div', { class: `tc-past-item${justSealedMonth === c.month ? ' just-sealed' : ''}` },
       h('div', { class: 'tc-past-top' },
         playBtn,
         h('div', { class: 'grow stack', style: { gap: '2px', minWidth: 0 } },

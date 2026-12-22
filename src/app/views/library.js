@@ -13,6 +13,7 @@ import { youtubePlayer } from '../youtube.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
 import { readBookFile, splitParagraphs } from '../books.js';
+import * as feel from '../feel.js';
 
 export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
@@ -463,6 +464,7 @@ export function sourceView(app, { lang: id, source: sid }) {
     if (follow && el && !document.querySelector('.sheet-wrap')) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
+  let justSaved = null;
   function drawTranscript() {
     const tr = transcript();
     if (!tr?.segments?.length) {
@@ -482,9 +484,10 @@ export function sourceView(app, { lang: id, source: sid }) {
         const name = named(t.text, seg.text, t.start);
         const st = name && stageOfTok(t.text) === 0 ? 4 : stageOfTok(t.text);
         const isPicked = picked && picked.seg === i && t.start >= picked.start && t.end <= picked.end;
+        const fresh = justSaved && lem(t.text) === justSaved;
         // A star on words she's studying (Seen to Recall): a tap adds this line to where she met it.
         const star = !name && st >= 1 && st <= 3;
-        out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${isPicked ? ' picked' : ''}`, title: star ? `You're learning this one: tap to add this line to where you met it` : null, onclick: () => pick(i, t.start, t.end) }, t.text));
+        out.push(h('button', { class: `tok s${st}${star ? ' star' : ''}${isPicked ? ' picked' : ''}${fresh ? ' just-saved' : ''}`, title: star ? `You're learning this one: tap to add this line to where you met it` : null, onclick: () => pick(i, t.start, t.end) }, t.text));
         pos = t.end;
       }
       if (pos < seg.text.length) out.push(seg.text.slice(pos));
@@ -525,6 +528,10 @@ export function sourceView(app, { lang: id, source: sid }) {
       onChange: (p) => {
         picked = p;
         drawTranscript();
+      },
+      onSaved: (lm) => {
+        justSaved = lm;
+        setTimeout(() => { if (justSaved === lm) justSaved = null; }, 1150);
       },
       onClose: () => {
         picked = null;
@@ -654,7 +661,7 @@ function addTranscriptCard(app, l, src) {
 
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
 
-export function captureSheet(app, l, src, segs, picked, { onChange, onClose, replay }) {
+export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onSaved, replay }) {
   // Board 3 on the design canvas: two answers that say what they do (Learn it, I know it), the
   // base word on top with "change", a phrase picked by tapping its words, the practice choices
   // out of sight until "change".
@@ -740,6 +747,8 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
     const capture = newCapture(false);
     q.saveCapture(store, capture, []);
     store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: false }));
+    feel.check(store);
+    onSaved?.(fold(capture.lemma));
     s.close();
     toast(['Added this line to ', h('b', null, capture.lemma), '.']);
   }
@@ -748,13 +757,18 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, rep
     const ways = chosen();
     q.saveCapture(store, capture, ways, { suggested: suggest() });
     if (!ways.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
+    feel.check(store);
+    onSaved?.(fold(capture.lemma));
     s.close();
     toast(['Saved ', h('b', null, capture.lemma), ', with this sentence, to practise.']);
   }
   function markKnown() {
-    q.markKnown(store, l.id, lemma.value.trim() || tapped());
+    const lm = lemma.value.trim() || tapped();
+    q.markKnown(store, l.id, lm);
+    feel.check(store);
+    onSaved?.(fold(lm));
     s.close();
-    toast(['Counted ', h('b', null, lemma.value || tapped()), ' as known.']);
+    toast(['Counted ', h('b', null, lm), ' as known.']);
   }
 
   const s = sheet(h('div', { class: 'stack sv' }, head, body), { label: 'Save this word', onClose });

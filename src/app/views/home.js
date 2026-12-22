@@ -9,6 +9,9 @@ import { newId } from '../../data/keys.js';
 import { addSheet } from './add.js';
 import { firstRunView } from './signin.js';
 import { syncBadge } from './settings.js';
+import * as feel from '../feel.js';
+
+let justTickedTitle = null;
 
 const BANDS = ['#5FAFBF', '#FCE2DA', '#96D4E4', '#E4F3F7', '#D9E8D0'];
 export const PRESETS = [
@@ -164,9 +167,23 @@ export function nextCanDo(store, l) {
   return null;
 }
 
-function planItem(p, isNext) {
-  const mark = p.toggle
-    ? h('button', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-label': p.done ? 'Not done after all' : 'Mark done for today', 'aria-pressed': String(!!p.done), onclick: p.toggle }, p.done && icon('check', 14))
+function planItem(p, isNext, store, allOthersDone) {
+  const fresh = p.done && justTickedTitle === p.title;
+  const onToggle = p.toggle && (() => {
+    const turningOn = !p.done;
+    if (turningOn) {
+      justTickedTitle = p.title;
+      setTimeout(() => { if (justTickedTitle === p.title) justTickedTitle = null; }, 650);
+      if (allOthersDone) feel.complete(store);
+      else feel.check(store);
+    } else {
+      justTickedTitle = null;
+      feel.tap(store);
+    }
+    p.toggle();
+  });
+  const mark = onToggle
+    ? h('button', { class: `plan-dot${p.done ? ' done' : ''}${fresh ? ' just-ticked' : ''}`, 'aria-label': p.done ? 'Not done after all' : 'Mark done for today', 'aria-pressed': String(!!p.done), onclick: onToggle }, p.done && icon('check', 14))
     : h('span', { class: `plan-dot${p.done ? ' done' : ''}`, 'aria-hidden': 'true' }, p.done && icon('check', 14));
   return h('div', { class: `plan-item${p.done && !p.quiet ? ' done' : ''}${isNext ? ' next' : ''}` },
     mark,
@@ -209,12 +226,17 @@ export function today(app, { lang: id }) {
   ].filter(Boolean);
   const counted = plan.filter((p) => !p.quiet);
   const doneN = counted.filter((p) => p.done).length;
+  const allDone = counted.length > 0 && doneN === counted.length;
   const nextI = plan.findIndex((p) => !p.done && p.href);
 
-  const planCard = h('section', { class: 'card pad stack plan-card' },
-    h('div', { class: 'row between' }, h('h2', null, "Today's plan"), h('span', { class: 'small muted' }, `${doneN} of ${counted.length} done`)),
+  const planCard = h('section', { class: `card pad stack plan-card${allDone ? ' all-done' : ''}` },
+    h('div', { class: 'row between' },
+      h('h2', null, "Today's plan"),
+      allDone
+        ? h('span', { class: 'today-all-done' }, '✓ All set for today')
+        : h('span', { class: 'small muted' }, `${doneN} of ${counted.length} done`)),
     h('div', { class: 'progress thin' }, h('div', { style: { width: `${counted.length ? Math.round((doneN / counted.length) * 100) : 0}%` } })),
-    plan.map((p, i) => planItem(p, i === nextI)));
+    plan.map((p, i) => planItem(p, i === nextI, store, !p.done && doneN + 1 >= counted.length)));
 
   // Words: the stage bar and the four stages, each opening its words.
   const stageLink = (i) => h('a', { class: 'stage-link', href: `#/l/${id}/words?stage=${i}` },
@@ -240,14 +262,6 @@ export function today(app, { lang: id }) {
       : h('div', { class: 'row', style: { alignItems: 'baseline', gap: '6px' } }, h('span', { class: 'big-num' }, (counts[4] + counts[5]).toLocaleString()), h('span', { class: 'small muted' }, 'you use or know')),
     pct != null && h('div', { class: 'progress thin' }, h('div', { style: { width: `${pct}%` } })),
     cando && h('span', { class: 'small' }, 'Next: ', h('b', null, cando.text)));
-
-  // The phone's way to Goals: one line under the title.
-  const goalLine = h('a', { class: 'goal-line glass', href: `#/l/${id}/goals` },
-    h('span', { class: 'grow stack', style: { gap: '5px' } },
-      h('span', { class: 'small' }, pct != null ? [h('b', null, `${pct}%`), ` of everyday ${langEn(l)}`] : [h('b', null, (counts[4] + counts[5]).toLocaleString()), ' you use or know']),
-      cando && h('span', { class: 'tiny muted ellipsis' }, 'Next: ', cando.text),
-      pct != null && h('span', { class: 'progress thin' }, h('span', { style: { width: `${pct}%` } }))),
-    h('b', { class: 'small', style: { whiteSpace: 'nowrap' } }, 'Goals ›'));
 
   // Due in the next 7 days.
   const week = q.dueByDay(store, id, now);
@@ -285,7 +299,7 @@ export function today(app, { lang: id }) {
   return {
     el: screen({
       wide: true,
-      body: [head, goalLine, h('div', { class: 'today-grid' }, planCard, h('div', { class: 'today-side' }, wordsCard, goalsCard, dueCard, quickCard))],
+      body: [head, h('div', { class: 'today-grid' }, planCard, h('div', { class: 'today-side' }, wordsCard, goalsCard, dueCard, quickCard))],
       nav: langNav(id, 'today', () => addSheet(app, l)),
     }),
   };
