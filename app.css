@@ -1844,6 +1844,36 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
 }
 .tc-past-item.just-sealed { animation: done-rise .38s var(--ease-spring); border-color: rgba(95, 175, 191, .45); background: #F4FBFD; }
 
+/* ── Synonym collision cue, retry nudge, and candidate bar ────────────────────────────────── */
+.cue-line {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px; border-radius: 999px;
+  background: var(--soft); border: 1px solid rgba(24, 34, 38, .08);
+  font-size: 13px; color: var(--slate); font-weight: 600;
+}
+.alt-nudge {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 11px 13px; border-radius: 14px;
+  background: #fff; border: 1px solid var(--active-bd);
+  color: var(--ink);
+  animation: verdict-pop .24s var(--ease-spring);
+}
+.cand-bar {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 11px 13px; border-radius: 14px;
+  background: #fff; border: 1px solid rgba(95, 175, 191, .45);
+  color: var(--ink);
+}
+.verdict.cued { background: #fff; border: 1px solid rgba(95, 175, 191, .45); color: var(--ink); }
+.typed.nudge { animation: typed-nudge .32s var(--ease-out); border-color: var(--active-bd); }
+@keyframes typed-nudge {
+  0%, 100% { transform: none; }
+  22% { transform: translateX(-6px); }
+  52% { transform: translateX(5px); }
+  78% { transform: translateX(-2px); }
+}
+
 /* Respect OS reduced-motion preference everywhere */
 @media (prefers-reduced-motion: reduce) {
   .btn-coral, .btn-sky, .btn-rose, .btn-ghost, .btn-glass, .btn-small, .btn-soft,
@@ -1857,7 +1887,8 @@ body.kb-open .navbar, body.kb-open .study-these { display: none; }
   .rcard.enter-rise, .rcard.enter-undo, .rcard.exit-good, .rcard.exit-easy, .rcard.exit-hard, .rcard.exit-again,
   .rpanel.just-revealed > *, .verdict.right, .stage-up-toast, .done-card,
   .plan-item .plan-dot.just-ticked, .plan-item .plan-dot.just-ticked svg path, .today-all-done,
-  .tok.just-saved, .dtry.just-hit, .dtry.just-hit .dcheck, .tc-studio.recording, .tc-past-item.just-sealed {
+  .tok.just-saved, .dtry.just-hit, .dtry.just-hit .dcheck, .tc-studio.recording, .tc-past-item.just-sealed,
+  .alt-nudge, .typed.nudge {
     animation: none !important;
   }
 }

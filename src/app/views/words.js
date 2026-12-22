@@ -17,6 +17,7 @@ import { verbSection } from './conjugation.js';
 import { patternSheet, patternsSection } from './patterns.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
 import { matchFromName, PATTERN_Q } from '../../model/patterns.js';
+import { findOverlapCandidates } from '../../model/synonyms.js';
 import * as feel from '../feel.js';
 
 /** Estimated share of running text she knows, from the list's ranks (Zipf: a word's share ∝ 1/rank). */
@@ -664,11 +665,12 @@ export function wordView(app, { lang: id, lemma: raw }, query = {}) {
 function editWordSheet(app, l, w) {
   const meaning = input({ value: w.meaning || '', placeholder: 'meaning' });
   const pos = input({ value: w.pos || '', placeholder: 'noun, f. · verb, -ar…' });
+  const contrast = input({ value: w.contrast || '', placeholder: 'e.g. trozo leans neat slice; pedazo leans chunk (or interchangeable)' });
   const notes = textarea({ value: w.notes || '', placeholder: 'Notes: register, where it is used, a mnemonic…', style: { minHeight: '90px' } });
   const s = sheet(h('div', { class: 'stack' },
     h('div', { class: 'sheet-head' }, h('h2', null, l.signed ? w.lemma.toUpperCase() : w.lemma), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
-    field('Meaning', meaning), field('Kind of word', pos), field('Notes', notes),
-    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), notes: notes.value, ...(meaning.value.trim() !== x.meaning ? { meaningFrom: null } : {}) })); s.close(); } })), { label: 'Edit word' });
+    field('Meaning', meaning), field('Kind of word', pos), field('Contrast / nuance (optional)', contrast), field('Notes', notes),
+    roseButton('Save', { onclick: () => { app.store.update(`word:${l.id}:${w.lemma}`, (x) => ({ ...x, meaning: meaning.value.trim(), pos: pos.value.trim(), contrast: contrast.value.trim(), notes: notes.value, ...(meaning.value.trim() !== x.meaning ? { meaningFrom: null } : {}) })); s.close(); } })), { label: 'Edit word' });
 }
 
 /** One word, whole: its stages and next step, forms, where she met it, its cards. */
@@ -684,6 +686,7 @@ function wordPane(app, l, w) {
   const freq = q.frequencyList(store, id)?.words || [];
   const rankI = freq.findIndex((x) => lem(x) === lemma);
   const known = w.stage === 5;
+  const similar = !l.signed ? findOverlapCandidates(w, q.words(store, id)) : [];
 
   const tiles = h('div', { class: 'stage-tiles' }, STAGE.slice(1, 5).map((st, i) => {
     const k = i + 1;
@@ -722,7 +725,11 @@ function wordPane(app, l, w) {
       h('div', { class: 'row', style: { gap: '8px', flex: 'none' } },
         practice && h('a', { class: 'btn-outline', href: practice }, 'Study this word'),
         h('button', { class: 'btn-outline', onclick: () => editWordSheet(app, l, w) }, 'Edit'))),
+    w.contrast && h('p', { class: 'small', style: { margin: 0 } }, h('b', null, 'Contrast: '), w.contrast),
     w.notes && h('p', { class: 'small', style: { margin: 0, whiteSpace: 'pre-wrap' } }, w.notes),
+    similar.length > 0 && h('div', { class: 'row wrap small muted', style: { gap: '6px' } },
+      h('span', null, 'Similar in your bank:'),
+      similar.slice(0, 4).map((x) => h('a', { class: 'pill', href: wideScreen() ? `#/l/${id}/words?w=${encodeURIComponent(x.word.lemma)}` : `#/l/${id}/word/${encodeURIComponent(x.word.lemma)}`, style: { fontWeight: 700, textDecoration: 'none' } }, x.word.lemma))),
     known
       ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
       : [tiles, startRow(app, l, w), nextStep(app, l, w)],

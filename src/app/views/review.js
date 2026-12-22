@@ -2,8 +2,9 @@
 // or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
 
-import { h, fitText, deepNav, screen, roseButton, ghostButton, icon, marked, toast } from '../ui.js';
+import { h, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold } from '../../model/text.js';
+import { findOverlapCandidates, classifyAnswer } from '../../model/synonyms.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
 import { exampleFor, clozeParts } from '../../model/capture.js';
@@ -53,7 +54,15 @@ export function reviewView(app, params, query) {
   const l = langId ? q.lang(store, langId) : null;
   // Practice (from Study): a fixed set of cards; grading doesn't move their schedule.
   const practice = query.practice ? q.practiceCards(store, langId, { mix: query.mix, ids: query.ids, patterns: query.patterns, src: query.src, stage: query.stage, kind: query.kind, word: query.word, hardest: query.hardest === '1', recent: Number(query.recent) || 0, limit: Number(query.limit) || (query.mix || query.ids ? 9999 : 20) }) : null;
-  const queueNow = () => (practice ? practice : q.dueQueue(store, langId));
+  const skippedThisRun = new Set(); // card ids skipped ungraded (said/typed a valid synonym)
+  const deferredSiblings = new Set(); // wordKeys spaced to the end of this session after a sibling appeared
+  const queueNow = () => {
+    const raw = (practice ? practice : q.dueQueue(store, langId)).filter((c) => !skippedThisRun.has(c.id));
+    if (!deferredSiblings.size || raw.length < 2) return raw;
+    const front = raw.filter((c) => !deferredSiblings.has(c.wordKey));
+    const back = raw.filter((c) => deferredSiblings.has(c.wordKey));
+    return [...front, ...back];
+  };
   const total0 = queueNow().length;
   let done = 0;
   let shown = false;
@@ -66,7 +75,11 @@ export function reviewView(app, params, query) {
   let speechErr = '';
   let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
   let hint = false;
-  let typed = null; // { text, right } once she checks a typed answer
+  let typed = null; // { text, right, alt?, candidate? } once she checks a typed answer
+  let retryNote = null; // { kind: 'alt' | 'wrong-form', matched?, message, showFirstLetter? }
+  let altCount = 0;
+  let altReveal = null; // { matched } when revealing after a confirmed alternative retry
+  let candHit = null; // { word, shared, resolved: null | 'accepted' | 'dismissed' }
   let streak = 0; // consecutive Good/Easy grades for gentle ascending marimba pitch
   let enterAnim = null; // 'rise' | 'undo' | null
   let justRevealed = false;
@@ -92,6 +105,10 @@ export function reviewView(app, params, query) {
     context = false;
     hint = false;
     typed = null;
+    retryNote = null;
+    altCount = 0;
+    altReveal = null;
+    candHit = null;
     clipPlayed = false;
     clipPending = false;
     speechErr = '';
@@ -173,13 +190,16 @@ export function reviewView(app, params, query) {
       if (cap?.sentence && !shown) front.push(context ? exampleBox(cap) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { context = true; draw(); } }, 'Need context? Show the sentence'));
     } else if (card.kind === 'produce' && pic) {
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('img', { class: 'cue-pic', src: pic.thumb || pic.url, alt: 'What is this?', style: shown ? { maxHeight: '120px' } : {} }),
+        card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue),
         shown ? h('span', { class: 'small muted' }, meaning) : h('details', { class: 'small muted' }, h('summary', null, 'Show the English'), meaning || '—'));
     } else if (card.kind === 'produce') {
-      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, card.front || meaning || '(no meaning yet: add one on the word page)'));
+      front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, card.front || meaning || '(no meaning yet: add one on the word page)'),
+        card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue));
     } else if (card.kind === 'cloze') {
       const parts = cap && clozeParts(cap);
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
         parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : ' '), parts.after) : fitText(h('h1', { class: 'prompt fit' }, word.lemma), { lang: cl.code }),
+        card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue),
         meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
       // No autoplay with sound (phones block it): prepare the player quietly and start from her tap.
@@ -226,7 +246,8 @@ export function reviewView(app, params, query) {
         const sub = [cap?.text && word.lemma !== cap.text && card.kind !== 'produce' ? word.lemma : '', word.pos, card.kind === 'produce' ? '' : meaning].filter(Boolean).join(' · ');
         const said = card.back || (cap?.text && card.kind !== 'produce' ? cap.text : word.lemma);
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), say(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
-          card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar));
+          card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar),
+          (card.kind === 'produce' || card.kind === 'cloze') && word.contrast && h('p', { class: 'small muted', style: { margin: 0 } }, h('b', { style: { color: 'var(--ink)' } }, 'Contrast: '), word.contrast));
       }
       if (card.kind !== 'cloze' && !pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
       const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
@@ -240,14 +261,121 @@ export function reviewView(app, params, query) {
     // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
     const canType = typing() && ['produce', 'cloze', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
     const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
+    const isSynKind = (card.kind === 'produce' || card.kind === 'cloze') && !pat && !!word.lemma;
+    const candidates = isSynKind ? findOverlapCandidates(word, q.words(store, card.lang), card.dismissAlts || []) : [];
     const rights = pat ? [pex.text, ...(pex.alts || [])] : card.kind === 'conj' ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[conjPerson(card)]] : card.kind === 'fix' ? [mistake.right] : card.kind === 'cloze' ? [parts?.answer, word.lemma, card.back] : [card.back, word.lemma, ...caps.map((c) => c.text)];
+    const targetWord = (card.kind === 'cloze' ? parts?.answer : card.back) || word.lemma || '';
     let field = null;
     if (canType) {
-      field = h('input', { class: 'inp typed', value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
+      field = h('input', { class: `inp typed${retryNote ? ' nudge' : ''}`, value: typed?.text || '', placeholder: card.kind === 'fix' ? 'Type the right version' : retryNote?.kind === 'alt' ? 'Try the other word…' : 'Type it (accents optional)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: cl.code || null, 'aria-label': 'Your answer', disabled: shown || null,
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } } });
+    }
+    function openCueSheet() {
+      const firstChar = targetWord.trim().slice(0, 1);
+      const cueInp = uiInput({ value: card.cue || '', placeholder: firstChar ? `e.g. "neat slice" or "starts with ${firstChar}"` : 'Short cue shown under the prompt' });
+      const s = sheet(h('div', { class: 'stack' },
+        h('div', { class: 'sheet-head' }, h('h2', null, 'Edit cue'), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+        h('p', { class: 'small muted', style: { margin: 0 } }, 'Shown quietly under the prompt so you know this card wants ', h('b', { style: { color: 'var(--ink)' } }, targetWord || word.lemma), '.'),
+        uiField('Cue', cueInp),
+        firstChar && h('div', { class: 'row wrap', style: { gap: '8px' } },
+          smallButton(`Use “starts with ${firstChar}”`, { class: 'btn-small plain', onclick: () => { cueInp.value = `starts with ${firstChar}`; cueInp.focus(); } }),
+          card.cue && smallButton('Clear cue', { class: 'btn-small plain', onclick: () => { cueInp.value = ''; } })),
+        roseButton('Save cue', {
+          onclick: () => {
+            const nextCue = cueInp.value.trim() || null;
+            store.update(`card:${card.id}`, (x) => x && { ...x, cue: nextCue });
+            card = { ...card, cue: nextCue };
+            feel.check(store);
+            s.close();
+            draw();
+            toast(nextCue ? 'Cue saved.' : 'Cue cleared.');
+          },
+        })), { label: 'Edit cue' });
+      requestAnimationFrame(() => cueInp.focus());
+    }
+    function skipUngraded() {
+      if (grading) return;
+      skippedThisRun.add(card.id);
+      if (practice) practice.shift();
+      feel.flip(store);
+      toast('Skipped for now — schedule untouched.');
+      enterAnim = 'rise';
+      next();
     }
     function check() {
       if (!field) return;
+      if (isSynKind) {
+        const res = classifyAnswer({
+          typed: field.value,
+          rights,
+          kind: card.kind,
+          word,
+          clozeAnswer: parts?.answer,
+          acceptAlso: card.acceptAlso || [],
+          candidates,
+          lemmatizer: q.lemmatizer(store, card.lang),
+        });
+        if (res.status === 'target') {
+          typed = { text: field.value, right: true };
+          retryNote = null;
+          feel.check(store);
+          shown = true;
+          justRevealed = true;
+          draw();
+          return;
+        }
+        if (res.status === 'wrong-form' && retryNote?.kind !== 'wrong-form') {
+          feel.tap(store);
+          typed = { text: field.value, right: false };
+          retryNote = { kind: 'wrong-form', message: 'Right word — match the form in the sentence.' };
+          draw();
+          return;
+        }
+        if (res.status === 'alt') {
+          deferredSiblings.add(`word:${card.lang}:${fold(res.matched)}`);
+          if (altCount === 0) {
+            altCount = 1;
+            feel.tap(store);
+            typed = null;
+            retryNote = {
+              kind: 'alt',
+              matched: res.matched,
+              message: card.kind === 'cloze'
+                ? `“${res.matched}” fits here too — your source used another word.`
+                : `Yes, “${res.matched}” fits — try the other word.`,
+              showFirstLetter: false,
+            };
+            draw();
+            return;
+          }
+          altReveal = { matched: res.matched };
+          typed = { text: field.value, right: false, alt: res.matched };
+          retryNote = null;
+          feel.flip(store);
+          shown = true;
+          justRevealed = true;
+          draw();
+          return;
+        }
+        if (res.status === 'candidate') {
+          deferredSiblings.add(`word:${card.lang}:${res.word.lemma}`);
+          candHit = { word: res.word, shared: res.shared, resolved: null };
+          typed = { text: field.value, right: false, candidate: res.word.lemma };
+          retryNote = null;
+          feel.flip(store);
+          shown = true;
+          justRevealed = true;
+          draw();
+          return;
+        }
+        typed = { text: field.value, right: false };
+        retryNote = null;
+        feel.flip(store);
+        shown = true;
+        justRevealed = true;
+        draw();
+        return;
+      }
       typed = { text: field.value, right: answerMatches(field.value, rights) };
       // A pattern card: her own sentence counts if it uses the pattern (there's more than one right way).
       if (pat && !typed.right && pat.match && q.patternSpan(store, card.lang, pat, field.value)) typed.close = true;
@@ -259,6 +387,8 @@ export function reviewView(app, params, query) {
     }
     function reveal() {
       if (shown) return;
+      if (retryNote?.kind === 'alt') altReveal = { matched: retryNote.matched };
+      retryNote = null;
       feel.flip(store);
       shown = true;
       justRevealed = true;
@@ -306,16 +436,62 @@ export function reviewView(app, params, query) {
       } else finish();
     };
     const labels = [['Again', 'again'], ['Hard', 'hard'], ['Good', 'is-good'], ['Easy', 'easy']];
-    // A typed answer suggests a grade (Good when right, Again when not); Enter takes it.
+    // A typed answer suggests a grade (Good when right, Again when missed); Enter takes it.
     const suggested = typed ? (typed.right || typed.close ? 3 : 1) : 3;
     const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) }, h('b', null, name), h('span', null, whenLabel(opts[i + 1].due, now)), h('i', { class: 'gkey' }, String(i + 1)))));
-    const verdict = typed && h('div', { class: `verdict${typed.right || typed.close ? ' right' : ''}` }, typed.close ? [h('b', null, 'You used the pattern'), ' · compare with the sentence below'] : typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '');
+    const verdict = (typed || altReveal) && (
+      (typed?.alt || altReveal)
+        ? h('div', { class: 'verdict cued' }, h('b', null, `You wrote “${typed?.alt || altReveal.matched}”`), ' · it fits this cue too')
+        : typed?.candidate
+          ? h('div', { class: 'verdict cued' }, h('b', null, `You wrote “${typed.candidate}”`), ' · another word for this in your bank')
+          : h('div', { class: `verdict${typed.right || typed.close ? ' right' : ''}` }, typed.close ? [h('b', null, 'You used the pattern'), ' · compare with the sentence below'] : typed.right ? h('b', null, 'Right') : [h('b', null, 'Not quite'), typed.text.trim() ? [' · you wrote ', h('i', null, typed.text.trim())] : ''], typed.right ? ' · accents never count' : '')
+    );
+    const nudgeBox = !shown && retryNote && h('div', { class: 'alt-nudge', role: 'status' },
+      h('span', { class: 'small' }, h('b', null, retryNote.message)),
+      retryNote.kind === 'alt' && h('div', { class: 'row wrap', style: { gap: '8px' } },
+        retryNote.showFirstLetter
+          ? h('span', { class: 'tiny muted' }, 'Starts with ', h('b', { style: { color: 'var(--ink)' } }, targetWord.slice(0, 1).toUpperCase()))
+          : targetWord && smallButton('First letter', { class: 'btn-small plain', onclick: () => { retryNote = { ...retryNote, showFirstLetter: true }; feel.tap(store); draw(); } }),
+        smallButton('Show answer', { class: 'btn-small plain', onclick: reveal })));
+    const candBar = shown && candHit && !candHit.resolved && h('div', { class: 'cand-bar' },
+      h('span', { class: 'small' }, h('b', null, candHit.word.lemma), ` also means “${candHit.shared}”. Accept it as an alternative for this card next time?`),
+      h('div', { class: 'row wrap', style: { gap: '6px' } },
+        smallButton('Yes, next time', {
+          class: 'btn-small solid',
+          onclick: () => {
+            const alts = [...new Set([...(card.acceptAlso || []), candHit.word.lemma])];
+            store.update(`card:${card.id}`, (x) => x && { ...x, acceptAlso: alts });
+            card = { ...card, acceptAlso: alts };
+            candHit = { ...candHit, resolved: 'accepted' };
+            feel.check(store);
+            draw();
+            toast(`Next time “${candHit.word.lemma}” will nudge you to try the other word.`);
+          },
+        }),
+        smallButton('Edit cue', { class: 'btn-small plain', onclick: openCueSheet }),
+        h('button', {
+          class: 'btn-link tiny', style: { color: 'var(--muted)', marginLeft: '4px' },
+          onclick: () => {
+            const dis = [...new Set([...(card.dismissAlts || []), candHit.word.lemma])];
+            store.update(`card:${card.id}`, (x) => x && { ...x, dismissAlts: dis });
+            card = { ...card, dismissAlts: dis };
+            candHit = { ...candHit, resolved: 'dismissed' };
+            feel.tap(store);
+            draw();
+          },
+        }, 'No')));
+    const showCollisionTools = shown && isSynKind && (altReveal || candHit || card.cue || card.acceptAlso?.length > 0 || candidates.length > 0 || !typed);
+    const collisionBar = showCollisionTools && h('div', { class: 'row wrap between', style: { gap: '8px', marginTop: '2px' } },
+      (altReveal || candHit?.resolved === 'accepted' || !typed)
+        ? h('button', { class: 'btn-link small', style: { color: 'var(--slate)' }, onclick: skipUngraded }, !typed ? 'I said another valid word (skip)' : 'Skip for now (ungraded)')
+        : h('span'),
+      h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: openCueSheet }, card.cue ? 'Edit cue' : '+ Add cue'));
     const panel = h('section', { class: `rpanel${justRevealed ? ' just-revealed' : ''}` },
       shown
-        ? [verdict, ...answer.filter(Boolean), leechNote, grades]
-        : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
+        ? [verdict, ...answer.filter(Boolean), candBar, leechNote, grades, collisionBar]
+        : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, nudgeBox, !nudgeBox && h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : reveal()) }),
-          canType && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: reveal }, "I don't know: show me"),
+          canType && !nudgeBox && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: reveal }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
     justRevealed = false;
     const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
@@ -366,6 +542,10 @@ export function reviewView(app, params, query) {
     speechErr = '';
     clipBox = h('div', { class: 'clip' });
     shown = false;
+    retryNote = null;
+    altCount = 0;
+    altReveal = null;
+    candHit = null;
     enterAnim = 'undo';
     lastStageUp = null;
     feel.flip(store);
@@ -421,7 +601,7 @@ export function reviewView(app, params, query) {
   }
 
   const onKey = (e) => {
-    if (!card || grading || e.target.closest('input, textarea')) return;
+    if (!card || grading || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
     if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed')) {
       e.preventDefault();
       feel.flip(store);

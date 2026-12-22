@@ -27,7 +27,7 @@ This project has its own look: don't bring in other projects' styles or rules.
 ## Layout
 - `index.html`, `app.css`, `sw.js` (network first, cache when offline; bump VERSION on every deploy), `manifest.webmanifest`, `icons/`.
 - `src/model/`: pure logic, no DOM.
-  - text, transcript (srt/vtt/YouTube panel/plain), lemma (her fixes, the forms she filed, the bundled Spanish form table, then a suffix guesser), fsrs (FSRS-5), capture (captures, then cards), stages (computed, never stored).
+  - text, synonyms (whole-phrase gloss overlap detection and 3-state answer classification for Recall/Cloze synonym collisions like trozo/pedazo; confirmed acceptance is card-scoped via `card.acceptAlso`, with `card.cue`, `card.dismissAlts`, and optional `word.contrast`), transcript (srt/vtt/YouTube panel/plain), lemma (her fixes, the forms she filed, the bundled Spanish form table, then a suffix guesser), fsrs (FSRS-5), capture (captures, then cards), stages (computed, never stored).
   - conjugate (Spanish verbs by rule; stem changes confirmed against the form table; no vosotros), mistakes (which word a mistake is about).
   - patterns (structures with their own two cards, the common Spanish starters, and the match steps that find one in the diario for Use).
   - media (links), arrival (captures from the extension/phone), importer, claude (prompts and reply parsers).

@@ -206,6 +206,9 @@ export function cardEditor(app, c, done = () => {}) {
   const autoBack = { recognize: w?.meaning, produce: lemma, cloze: lemma, 'sign-recognize': lemma.toUpperCase(), 'sign-produce': lemma.toUpperCase(), listen: lemma }[c.kind] || '';
   const front = input({ value: c.front || '', placeholder: autoFront || 'as it is', disabled: c.kind === 'cloze' || c.kind === 'listen' || c.kind === 'sign-recognize' || c.kind === 'fix' || null });
   const back = input({ value: c.back || '', placeholder: autoBack || 'as it is', disabled: c.kind === 'fix' || null });
+  const isSynKind = c.kind === 'produce' || c.kind === 'cloze';
+  const cue = isSynKind && input({ value: c.cue || '', placeholder: 'e.g. "neat slice" or "starts with t"' });
+  const acceptAlso = isSynKind && input({ value: (c.acceptAlso || []).join(', '), placeholder: 'e.g. pedazo, parte (triggers a retry nudge)' });
   let capId = c.captureId || '';
   const sentenceList = caps.length > 0 && h('div', { class: 'stack s' }, caps.map((x) => h('label', { class: 'pick-sentence' },
     h('input', { type: 'radio', name: 'sentence', checked: x.id === capId || null, onchange: () => (capId = x.id) }),
@@ -218,6 +221,8 @@ export function cardEditor(app, c, done = () => {}) {
     preview,
     field('Front (blank = the word’s own)', front),
     field('Back', back),
+    cue && field('Cue shown under the prompt (optional)', cue),
+    acceptAlso && field('Also accept as synonyms (comma-separated)', acceptAlso),
     sentenceList && field('Shown after answering', sentenceList),
     h('span', { class: 'tiny muted' }, `${plural(c.fsrs.reps || 0, 'review')}${c.fsrs.lapses ? ` · forgotten ${c.fsrs.lapses}×` : ''} · ${cardWhen(c)}${c.fsrs.stability ? ` · holds about ${Math.round(c.fsrs.stability)} days` : ''}`),
     h('div', { class: 'row wrap editor-actions' },
@@ -225,5 +230,20 @@ export function cardEditor(app, c, done = () => {}) {
       h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
       h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted. The word stays.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete'),
       h('span', { class: 'grow' }),
-      h('button', { class: 'btn-outline strong', onclick: () => { store.update(`card:${c.id}`, (x) => x && { ...x, front: front.value.trim() || null, back: back.value.trim() || null, captureId: capId || (x.kind === 'cloze' ? x.captureId : null) }); done(); toast('Saved.'); } }, 'Save')));
+      h('button', {
+        class: 'btn-outline strong',
+        onclick: () => {
+          const alts = acceptAlso ? acceptAlso.value.split(/[,;/]+/).map((s) => s.trim()).filter(Boolean) : undefined;
+          store.update(`card:${c.id}`, (x) => x && {
+            ...x,
+            front: front.value.trim() || null,
+            back: back.value.trim() || null,
+            ...(cue ? { cue: cue.value.trim() || null } : {}),
+            ...(acceptAlso ? { acceptAlso: alts.length ? alts : null } : {}),
+            captureId: capId || (x.kind === 'cloze' ? x.captureId : null),
+          });
+          done();
+          toast('Saved.');
+        },
+      }, 'Save')));
 }

@@ -51,8 +51,8 @@ export const CATEGORY_STATUS = { struggling: 'Me cuesta', improving: 'Mejorando'
 // Where a mistake was made; `where` is what the app shows.
 const SOURCES = { diario: 'Diario', voice: 'Voice chat', chat: 'Chat', class: 'Class', other: 'Other' };
 // Claude's fields it may clear (never her meaning, notes or kind of word).
-const CLEARABLE = ['examples', 'grammar', 'image', 'region'];
-const WORD_FIELDS = ['meaning', 'pos', 'grammar', 'examples', 'image', 'region'];
+const CLEARABLE = ['examples', 'grammar', 'contrast', 'image', 'region'];
+const WORD_FIELDS = ['meaning', 'pos', 'grammar', 'contrast', 'examples', 'image', 'region'];
 
 export const INSTRUCTIONS = `Palabrista is one person's language-learning app (Spanish and ASL so far). These tools read and change her real words.
 
@@ -65,6 +65,7 @@ Filling words (fill_words), the main job:
 - examples: exactly 3 short, natural sentences a native speaker would say (at most ~12 words), everyday topics, intermediate level. Each has "text", an English "en", and "form": the word exactly as written in that sentence.
 - Verbs: the FIRST example uses the form she met (the first entry in met_as, if any); the other two use other common forms (another person or tense), so she sees the pattern. Other words: three different everyday uses.
 - grammar: one or two short lines, only what helps: gender and article for nouns (el/la), irregular or stem-changing forms for verbs, a common set phrase. No grammar lecture.
+- contrast: optional one-line note ONLY when a word collides with a near-synonym or confusable in her bank (e.g. pedir vs preguntar). "No meaningful difference in everyday speech" is completely valid for pairs like trozo/pedazo — never invent fake distinctions.
 - image: only for concrete, picturable nouns (perro, cuchara, playa), never for verbs, adjectives or abstract nouns. Use find_images, pick a clear photo of the thing itself, and pass its url, thumb, credit and page. If nothing clear comes up, leave it out.
 - region: "spain" or "latam" when a word or an example is said mostly in one place (grifo / llave, tarta / pay); leave it out when it is said everywhere. She lives in Texas and visits Madrid, so mention the other region's word in grammar when there is one.
 - Fill meaning or pos only when they are empty (her own are never replaced).
@@ -153,6 +154,7 @@ const TOOLS = [
               lemma: { type: 'string' },
               examples: { type: 'array', items: EXAMPLE },
               grammar: { type: 'string' },
+              contrast: { type: 'string', description: 'Optional one-line contrast with a near-synonym or confusable in her bank. Leave empty if none.' },
               meaning: { type: 'string', description: 'Only used if the word has no meaning yet.' },
               pos: { type: 'string', description: 'Kind of word, e.g. "verb, -er, irregular" or "noun, m.". Only used if empty.' },
               image: IMAGE,
@@ -187,6 +189,7 @@ const TOOLS = [
               pos: { type: 'string', description: 'e.g. "verb, -ar" or "noun, f.".' },
               examples: { type: 'array', items: EXAMPLE },
               grammar: { type: 'string' },
+              contrast: { type: 'string', description: 'Optional one-line contrast with a near-synonym or confusable in her bank. Leave empty if none.' },
               image: IMAGE,
               region: { type: 'string', enum: REGIONS },
               cards: { type: 'array', items: { type: 'string', enum: ['recognize', 'produce', 'conj'] } },
@@ -470,6 +473,7 @@ const describe = (row, cardsBy, capsBy) => {
     pos: w.pos || '',
     her_notes: w.notes || '',
     grammar: w.grammar || '',
+    ...(w.contrast ? { contrast: w.contrast } : {}),
     examples: w.examples || [],
     image: w.image || null,
     region: w.region || undefined,
@@ -611,9 +615,10 @@ function readFill(item, lemma, l) {
 /** Apply a fill to a copy of the word: clear first, then set; meaning and pos only when empty. */
 function applyFill(w, item, { examples, image, region, clear }) {
   const next = { ...w };
-  for (const c of clear) next[c] = c === 'examples' ? [] : c === 'grammar' ? '' : null;
+  for (const c of clear) next[c] = c === 'examples' ? [] : (c === 'grammar' || c === 'contrast') ? '' : null;
   if (examples) next.examples = examples;
   if (item.grammar !== undefined && !clear.has('grammar')) next.grammar = str(item.grammar, 600);
+  if (item.contrast !== undefined && !clear.has('contrast')) next.contrast = str(item.contrast, 300);
   if (image) next.image = image;
   if (region) next.region = region;
   if (str(item.meaning, 300) && !next.meaning) next.meaning = str(item.meaning, 300);
@@ -858,7 +863,7 @@ async function refileWord(db, args) {
   const w = src.value;
 
   // 1. the right word: create it, or fill its empty fields from the old one
-  const KEEP = ['meaning', 'pos', 'notes', 'grammar', 'examples', 'image', 'usedAt', 'stageOverride', 'knownAt'];
+  const KEEP = ['meaning', 'pos', 'notes', 'grammar', 'contrast', 'examples', 'image', 'usedAt', 'stageOverride', 'knownAt'];
   await update(db, toKey, (t) => {
     if (!t) return { ...w, lemma: to, createdAt: w.createdAt || Date.now() };
     const next = { ...t };

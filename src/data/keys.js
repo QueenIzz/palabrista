@@ -7,9 +7,9 @@
 //                                   progress, minutes, notes, createdAt }
 //   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text }] }
 //   capture:<id>                  a word saved in its sentence (model/capture.js)
-//   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, usedAt, stageOverride, createdAt }
+//   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, contrast, usedAt, stageOverride, createdAt }
 //   lemmafix:<lang>:<form>        the person's correction: { lang, form, lemma }
-//   card:<id>                     { id, lang, kind, wordKey, captureId, fsrs, suspended, createdAt }
+//   card:<id>                     { id, lang, kind, wordKey, captureId, cue, acceptAlso, dismissAlts, fsrs, suspended, createdAt }
 //   review:<cardId>:<at>          one review (never edited): { cardId, at, grade, before, device }
 //   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
 //   mistake:<id>                  { id, lang, wrong, right, why, where, captureId, createdAt }
