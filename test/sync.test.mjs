@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, memoryBackend } from '../src/data/store.js';
-import { syncOnce, pendingCount } from '../src/sync/engine.js';
+import { syncOnce, pendingCount, safeSignOut } from '../src/sync/engine.js';
 import { mergeRecord } from '../src/sync/merge.js';
 
 function fakeServer() {
@@ -174,4 +174,36 @@ test('store.flush keeps pending writes if backend.save fails and persists on ret
   const s2 = createStore({ backend: real });
   await s2.load();
   assert.equal(s2.get('word:es:sol')?.lemma, 'sol');
+});
+
+test('safeSignOut preserves dirty local records if sync fails, and clears once synced or forced', async () => {
+  const s = createStore({ backend: memoryBackend(), deviceId: 'dev1' });
+  s.put('word:es:luna', { lemma: 'luna', meaning: 'moon' });
+  let signedOut = 0;
+  let clearedBlobs = 0;
+
+  // Offline / failed sync: must refuse to wipe dirty records
+  const r1 = await safeSignOut({
+    store: s,
+    sync: async () => { /* run() catches internally and leaves records dirty */ },
+    signOutRemote: async () => { signedOut++; },
+    clearLocalBlobs: async () => { clearedBlobs++; },
+  });
+  assert.deepEqual(r1, { ok: false, unsynced: 1 });
+  assert.equal(signedOut, 0);
+  assert.equal(clearedBlobs, 0);
+  assert.equal(s.get('word:es:luna')?.meaning, 'moon');
+
+  // Explicit force: signs out and clears local records & blobs
+  const r2 = await safeSignOut({
+    store: s,
+    sync: async () => {},
+    signOutRemote: async () => { signedOut++; },
+    clearLocalBlobs: async () => { clearedBlobs++; },
+    force: true,
+  });
+  assert.deepEqual(r2, { ok: true, unsynced: 0 });
+  assert.equal(signedOut, 1);
+  assert.equal(clearedBlobs, 1);
+  assert.equal(s.get('word:es:luna'), undefined);
 });

@@ -248,8 +248,30 @@
     return u.toString();
   };
 
+  const hasMedia = () => !!document.querySelector('video') || !!captionNow() || history.length > 0;
+  let pendingTopPicker = null;
+  if (window === window.top) {
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'palabrista-frame-handled' && pendingTopPicker) {
+        clearTimeout(pendingTopPicker);
+        pendingTopPicker = null;
+      }
+    });
+  }
+
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === 'save-caption') showPicker();
+    if (msg.type === 'save-caption') {
+      if (window !== window.top) {
+        if (!hasMedia()) return;
+        try { window.top.postMessage({ type: 'palabrista-frame-handled' }, '*'); } catch {}
+        showPicker();
+      } else if (hasMedia()) {
+        showPicker();
+      } else {
+        clearTimeout(pendingTopPicker);
+        pendingTopPicker = setTimeout(() => { pendingTopPicker = null; showPicker(); }, 50);
+      }
+    }
     if (msg.type === 'save-selection') {
       const item = selectionItem();
       if (item) deliver(item);

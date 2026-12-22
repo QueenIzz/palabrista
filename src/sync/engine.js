@@ -87,3 +87,19 @@ export function resetSync(store) {
   store.meta.cursor = null;
   for (const r of store._records.values()) Object.assign(r, { dirty: true, base: null, baseMtime: null });
 }
+
+/**
+ * Sync before signing out, and refuse to wipe local data if dirty changes failed to push
+ * (e.g. offline) unless `force: true` is passed after confirming with the user.
+ */
+export async function safeSignOut({ store, sync, signOutRemote, clearLocalBlobs, force = false }) {
+  await sync?.().catch(() => {});
+  await store.flush().catch(() => {});
+  const unsynced = pendingCount(store);
+  if (unsynced > 0 && !force) return { ok: false, unsynced };
+  await signOutRemote?.();
+  store.forget();
+  await store.flush().catch(() => {});
+  await clearLocalBlobs?.().catch(() => {});
+  return { ok: true, unsynced: 0 };
+}

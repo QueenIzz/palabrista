@@ -225,3 +225,19 @@ test('sanitizeProducePrompt strips leaked Spanish target without harming English
   assert.equal(sanitizeProducePrompt('idea', 'idea'), 'idea');
   assert.equal(sanitizeProducePrompt('to miss (someone)', 'extrañar'), 'to miss (someone)');
 });
+
+test('findPhrases does not overlap shorter phrases and spans exact token indices for Diario/Reader marking', () => {
+  const lem = makeLemmatizer({ echo: 'echar', di: 'dar' });
+  const text = 'De repente me di cuenta de algo.';
+  const toks = tokenize(text);
+  const hits = findPhrases(text, ['de repente', 'darse cuenta', 'cuenta'], lem);
+  assert.deepEqual(hits.map((h) => [h.phrase, h.startIdx, h.endIdx, text.slice(h.start, h.end)]), [
+    ['de repente', 0, 1, 'De repente'],
+    ['darse cuenta', 2, 4, 'me di cuenta'],
+  ]);
+  // Token indices align with tokenize() so marking loops can skip covered single words cleanly
+  assert.equal(toks[hits[0].startIdx].start, hits[0].start);
+  assert.equal(toks[hits[0].endIdx].end, hits[0].end);
+  assert.equal(toks[hits[1].startIdx].start, hits[1].start);
+  assert.equal(toks[hits[1].endIdx].end, hits[1].end);
+});

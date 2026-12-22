@@ -1703,16 +1703,16 @@ body.kb-open .pick-bar { display: none; }
 /* ── Tactile feel & motion system ─────────────────────────────────────────────────────────── */
 /* Weighted press physics across interactive buttons, chips, nav items, and clickable cards. */
 .btn-coral, .btn-sky, .btn-rose, .btn-ghost, .btn-glass, .btn-small, .btn-soft,
-.chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn,
-.nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .tc-play {
+.chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn, .tchip,
+.nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .sv-tok, .sv-idiom, .sv-soft-cta, .tray-peek-x, .back-top, .tc-play {
   transition: transform .16s var(--ease-spring), box-shadow .16s var(--ease-out), background-color .16s ease, border-color .16s ease;
 }
 .btn-coral:active:not(:disabled), .btn-sky:active:not(:disabled), .btn-rose:active:not(:disabled),
 .btn-ghost:active:not(:disabled), .btn-glass:active:not(:disabled), .btn-small:active:not(:disabled),
 .btn-soft:active:not(:disabled), .chip-s:active:not(:disabled), .chip-p:active:not(:disabled),
 .tog:active:not(:disabled), .seg-pill-b:active:not(:disabled), .slot-chip:active:not(:disabled),
-.qchip:active, .pill-btn:active:not(:disabled), .nav-i:active, .hn:active, .add-pill:active,
-.nav-add:active, .round:active, .round-w:active, .x:active, .sv-ans:active, .tc-play:active {
+.qchip:active, .pill-btn:active:not(:disabled), .tchip:active:not(:disabled), .nav-i:active, .hn:active, .add-pill:active,
+.nav-add:active, .round:active, .round-w:active, .x:active, .sv-ans:active, .sv-tok:active, .sv-idiom:active, .sv-soft-cta:active, .tray-peek-x:active, .back-top:active, .tc-play:active {
   transform: translateY(1.5px) scale(.968);
 }
 .btn-coral { box-shadow: 0 2px 0 rgba(164, 78, 62, .22), 0 4px 12px rgba(238, 151, 134, .26); }
@@ -1951,8 +1951,8 @@ body.kb-open .pick-bar { display: none; }
 /* Respect OS reduced-motion preference everywhere */
 @media (prefers-reduced-motion: reduce) {
   .btn-coral, .btn-sky, .btn-rose, .btn-ghost, .btn-glass, .btn-small, .btn-soft,
-  .chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn,
-  .nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .tc-play,
+  .chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn, .tchip,
+  .nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .sv-tok, .sv-idiom, .sv-soft-cta, .tray-peek-x, .back-top, .tc-play,
   .ptile-v2, .mix-row, .src, .lang-card, .pick-cta-row, .more-link, .stage-link, a.t-goals,
   .progress > div, .progress > span, .rcard-plate, .rpanel .grade, .plan-item, .plan-item .plan-dot {
     transition: none !important;

@@ -4,7 +4,7 @@
 
 import { supabaseClient } from '../sync/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY, cloudConfigured } from '../sync/config.js';
-import { syncOnce, pendingCount } from '../sync/engine.js';
+import { syncOnce, pendingCount, safeSignOut } from '../sync/engine.js';
 import { clearBlobs } from '../data/idb.js';
 
 const SESSION_KEY = 'palabrista.session';
@@ -106,15 +106,18 @@ export function createCloud(store, { onSynced, onSyncComplete } = {}) {
     },
     resetPassword: (email) => client.resetPassword(email, location.origin + location.pathname),
     updatePassword: (pw) => client.updatePassword(pw),
-    async signOut() {
-      await run().catch(() => {});
-      await store.flush().catch(() => {});
-      await client.signOut();
-      store.forget();
-      await store.flush().catch(() => {});
-      await clearBlobs().catch(() => {});
+    async signOut({ force = false } = {}) {
+      const res = await safeSignOut({
+        store,
+        sync: run,
+        signOutRemote: () => client.signOut(),
+        clearLocalBlobs: clearBlobs,
+        force,
+      });
+      if (!res.ok) return res;
       localStorage.removeItem('palabrista.lastLang');
       localStorage.removeItem('palabrista.deviceOnly');
+      return res;
     },
   };
 }

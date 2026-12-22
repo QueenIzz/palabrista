@@ -71,7 +71,17 @@ export function settingsView(app, params, query) {
         'The cloud table is not there yet: paste supabase/schema.sql into Supabase → SQL Editor and run it once.'),
       h('div', { class: 'row wrap' },
         smallButton('Sync now', { onclick: () => cloud.syncNow().then(() => app.rerender()) }),
-        smallButton('Sign out', { onclick: () => { recentToken = null; recentLink = null; cloud.signOut().then(() => app.rerender()); } })));
+        smallButton('Sign out', { onclick: async () => {
+          const res = await cloud.signOut();
+          if (res && !res.ok) {
+            const msgText = `${res.unsynced} unsynced ${res.unsynced === 1 ? 'change hasn’t' : 'changes haven’t'} reached the cloud yet. Sign out anyway and discard ${res.unsynced === 1 ? 'it' : 'them'} on this device?`;
+            if (!confirm(msgText)) return toast('Sign out cancelled — your local changes are still safe.');
+            await cloud.signOut({ force: true });
+          }
+          recentToken = null;
+          recentLink = null;
+          app.rerender();
+        } })));
   } else {
     account = h('form', { class: 'stack', onsubmit: (e) => e.preventDefault() },
       h('p', { class: 'small muted', style: { margin: 0 } }, 'Sign in to keep your phone and laptop in step. Same account as Executive Function.'),
