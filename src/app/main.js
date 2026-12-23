@@ -5,14 +5,15 @@
 
 import { createStore } from '../data/store.js';
 import { idbBackend } from '../data/idb.js';
-import { fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
+import { ensureOnlyLang, fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
+import { ONLY_LANG } from '../model/features.js';
 import { ensureConjCards } from './views/conjugation.js';
 import { loadLists, listsReady } from '../data/wordlists.js';
 import { clearSubjCache } from '../model/patterns.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
 import { h, bindApp, closeSheets, closePopMenu } from './ui.js';
-import { signInView, deviceOnly } from './views/signin.js';
+import { signInView, openingView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
 const store = createStore({ backend: idbBackend() });
@@ -64,6 +65,34 @@ function match(hash) {
   return { view: routes[0][1], params: {}, query };
 }
 
+/**
+ * Spanish-only (why: model/features.js): the Spanish record exists, or is made now. False on a
+ * signed-in device that hasn't synced yet: her real one, with its goal and levels, is on its way.
+ */
+function onlyLangReady() {
+  if (langs(store).length) return true;
+  const account = app.cloud?.configured && (app.cloud.user() || localStorage.getItem(SESSION_KEY));
+  if (account && !store.meta.lastSync) return false;
+  if (ensureOnlyLang(store)) fileArrivalsReady();
+  return true;
+}
+
+/** The screen for an address. Spanish-only: any other language's address opens Spanish Today. */
+function viewFor(hash) {
+  const m = match(hash);
+  if (!ONLY_LANG) return m;
+  if (!onlyLangReady()) return hash.startsWith('#/settings') ? m : { ...m, view: openingView, params: {} };
+  const id = langs(store)[0].id;
+  localStorage.setItem('palabrista.lastLang', id); // a device last left on a hidden language comes back
+  if (hash.startsWith('#/capture')) return { ...m, query: { ...m.query, lang: id } };
+  const asked = m.params.lang || m.query.lang;
+  if ((asked && asked !== id) || hash.startsWith('#/languages')) {
+    history.replaceState(null, '', `#/l/${id}`);
+    return match(`#/l/${id}`);
+  }
+  return m;
+}
+
 function draw() {
   const root = document.getElementById('app');
   cancelAnimationFrame(raf);
@@ -72,10 +101,14 @@ function draw() {
   drawing = true;
   try {
     const h0 = location.hash || '#/';
-    const { view, params, query } = match(h0);
-    const langNow = params.lang || query.lang;
-    if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
-    current = needsSignIn(h0) || (h0.startsWith('#/signin') && !app.cloud?.user()) ? signInView(app, query) : h0.startsWith('#/reset') && app.cloud?.user() ? signInView(app, { mode: 'reset' }) : view(app, params, query);
+    if (needsSignIn(h0) || (h0.startsWith('#/signin') && !app.cloud?.user())) current = signInView(app, match(h0).query);
+    else if (h0.startsWith('#/reset') && app.cloud?.user()) current = signInView(app, { mode: 'reset' });
+    else {
+      const { view, params, query } = viewFor(h0);
+      const langNow = params.lang || query.lang;
+      if (langNow) localStorage.setItem('palabrista.lastLang', langNow);
+      current = view(app, params, query);
+    }
   } catch (e) {
     console.error(e);
     current = { el: h('div', { class: 'col' }, h('div', { class: 'card pad' }, h('h2', null, 'Something broke on this screen'), h('p', { class: 'muted' }, String(e.message || e)), h('a', { href: localStorage.getItem('palabrista.lastLang') ? `#/l/${localStorage.getItem('palabrista.lastLang')}` : '#/' }, 'Back to Today'))) };
@@ -137,6 +170,7 @@ async function boot() {
     onSynced: () => fileArrivalsReady(),
     onSyncComplete: () => {
       syncedOnce = true;
+      if (!langs(store).length) draw(); // a new account: nothing came down, so Spanish is made now
       maybeSyncBundledMeanings();
     },
   });

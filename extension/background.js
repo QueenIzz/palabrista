@@ -4,8 +4,9 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 async function settings() {
-  const s = await chrome.storage.local.get(['token', 'lang']);
-  return { token: s.token || '', lang: s.lang || 'es' };
+  // Spanish only for now (why: src/model/features.js): a language saved by an older popup is ignored.
+  const s = await chrome.storage.local.get(['token']);
+  return { token: s.token || '', lang: 'es' };
 }
 
 async function send(item) {

@@ -129,7 +129,7 @@ export function captureLinkView(app, params, query) {
         query.text && h('p', { style: { margin: 0, fontSize: '18px' } }, '“', query.text, '”'),
         query.word && h('p', { style: { margin: 0 } }, 'Word: ', h('b', null, query.word)),
         m && h('p', { class: 'small muted', style: { margin: 0 } }, query.title || m.url),
-        h('div', { class: 'row wrap' }, ls.map((x) => smallButton(x.name, { class: `btn-small${x.id === l.id ? ' solid' : ''}`, href: `#/capture?${new URLSearchParams({ ...query, lang: x.id })}` })))),
+        ls.length > 1 && h('div', { class: 'row wrap' }, ls.map((x) => smallButton(x.name, { class: `btn-small${x.id === l.id ? ' solid' : ''}`, href: `#/capture?${new URLSearchParams({ ...query, lang: x.id })}` })))),
       foot: roseButton('Save to inbox', { onclick: done }),
     }),
   };

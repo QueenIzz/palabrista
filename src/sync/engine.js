@@ -34,8 +34,10 @@ export function applyRemote(store, rows, now = Date.now()) {
       continue;
     }
     // Both sides changed it since they last agreed. On a device's very first pull its settings
-    // are fresh defaults: the account's copy wins.
-    const localNewer = !(row.key === 'settings' && firstPull) && mine.mtime >= theirs.mtime;
+    // are fresh defaults, and so is a language the app made by itself (`auto`, see ensureOnlyLang in
+    // data/queries.js): the account's copy wins.
+    const freshDefault = firstPull && (row.key === 'settings' || (row.key.startsWith('lang:') && !!mine.value?.auto));
+    const localNewer = !freshDefault && mine.mtime >= theirs.mtime;
     if (mine.deleted || theirs.deleted || immutable(row.key)) {
       if (localNewer) Object.assign(mine, agreed);
       else {

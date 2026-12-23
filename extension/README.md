@@ -17,7 +17,7 @@ Everything lands in Palabrista → Library → **Inbox**.
 2. Click **Load unpacked** and pick this `extension` folder.
 3. Pin it: puzzle-piece icon → pin **Palabrista**.
 4. Click the Palabrista button and paste your capture token (Palabrista → Settings → Make a capture
-   token). Choose the language you're saving to.
+   token). Everything saves to Spanish for now (why: `src/model/features.js`).
 
 To change the shortcut: `chrome://extensions/shortcuts`.
 

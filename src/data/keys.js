@@ -2,7 +2,9 @@
 // the server all work on these, one record at a time.
 //
 //   settings                      synced settings
-//   lang:<id>                     a language: { id, name, code, signed, goal, order, createdAt }
+//   lang:<id>                     a language: { id, name, code, signed, goal, order, createdAt, auto? }
+//                                 (auto: made by the app, not her; the account's copy wins on a first sync.
+//                                  Only Spanish is shown for now, other languages stay stored: model/features.js)
 //   source:<id>                   a Library item: { id, lang, type, title, url, youtubeId, status,
 //                                   progress, minutes, notes, createdAt }
 //   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text }] }

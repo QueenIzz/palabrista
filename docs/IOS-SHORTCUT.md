@@ -28,7 +28,7 @@ Open **Shortcuts** → **+** → name it **Save to Palabrista**.
    - Request Body: **JSON**, with these fields:
      - `p_token` (Text) = your **token**
      - `p_item` (Dictionary), containing:
-       - `lang` (Text) = `es` (or `asl`: the ids are in your note's *languages* line)
+       - `lang` (Text) = `es` (the **lang** line in your note; the app is Spanish only for now)
        - `heard` (Text) = the **Text** from step 3
        - `word` (Text) = **Provided Input** from step 4
        - `url` (Text) = the **URLs** from step 2

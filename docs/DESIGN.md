@@ -79,13 +79,14 @@ Palabrista is a calm, airy, personal language-learning hub built around a daylig
   - `--shadow-pop`: `0 16px 40px rgba(30, 80, 96, .18)`
 
 ## 5. Layout & Responsive Architecture
+- **Spanish only for now (2026-12-23)**: no language switcher, picker or language settings on any screen, until Isabel asks for them back. Boards that still show the switcher are older. Why: `src/model/features.js`.
 - **Primary breakpoint**: `900px` (secondary wide grid breakpoint at `1100px`–`1180px`)
 - **Desktop (`>= 900px`)**:
-  - Centered glass header (`.apphead`, `max-width: 1360px`) containing brand mark, language switcher pill, 6 inline navigation tabs (`Today`, `Words`, `Study`, `Diario`, `Library`, `Goals`), `+ Add ▾` button, `?` help button, and gear Settings button.
+  - Centered glass header (`.apphead`, `max-width: 1360px`) containing brand mark, 6 inline navigation tabs (`Today`, `Words`, `Study`, `Diario`, `Library`, `Goals`), `+ Add ▾` button, `?` help button, and gear Settings button.
   - Wide screens (`.screen.wide .col`) expand up to `1440px` (`40px` horizontal padding) with multi-column layouts: 2-column Today grid, master-detail Words split view, 3-column Diario (calendar/past entries, writing page, hints), 3-column Book Reader (contents/saved/timer, white reading page, learning words), 2-column Goals layout, and 3-column Common Words deck.
   - Narrow utility/form views remain centered in a `560px` column.
 - **Mobile (`< 900px`)**:
-  - Top bar simplifies to frosted-glass language switcher on the left and a frosted-glass `Goals` pill (`.goals-quick`, target icon + "Goals") plus `?` + Settings circular buttons on the right.
+  - Top bar simplifies to a frosted-glass `Goals` pill (`.goals-quick`, target icon + "Goals") plus `?` + Settings circular buttons, all on the right; the left stays empty.
   - Floating bottom frosted-glass `.navbar` with 5 equal tabs (`Today`, `Words`, `Study`, `Diario`, `Library`) plus a detached `62px` circular `+` button. `Goals` is reached from the top-bar `Goals` pill (no Goals banner on Today).
   - Single-column `.col` (`22px` horizontal padding) with generous bottom safe-area clearance above the tab bar.
 

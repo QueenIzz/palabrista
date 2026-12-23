@@ -136,6 +136,7 @@ h3 { margin: 0; font-size: 16px; font-weight: 700; }
 /* the ▾ drawn as a chevron (the glyph showed as a dot) */
 .lang-sw .caret, .add-pill .caret { font-size: 0; width: 7px; height: 7px; border-right: 1.75px solid var(--muted); border-bottom: 1.75px solid var(--muted); transform: translateY(-2px) rotate(45deg); margin-left: 2px; }
 .apphead-nav { display: flex; gap: 2px; flex: 1; min-width: 0; }
+.brand + .apphead-nav { margin-left: 10px; } /* no language switcher between them (Spanish only) */
 .hn { padding: 9px 16px; border-radius: 12px; text-decoration: none; font-weight: 500; }
 .hn.on { background: #fff; font-weight: 650; box-shadow: var(--shadow-chip); }
 .add-pill { height: 40px; padding: 0 16px; border-radius: 12px; border: none; background: #fff; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; box-shadow: var(--shadow-chip); flex: none; }
@@ -143,10 +144,14 @@ h3 { margin: 0; font-size: 16px; font-weight: 700; }
 .round-w { width: 40px; height: 40px; border-radius: 999px; border: none; background: #fff; display: inline-flex; align-items: center; justify-content: center; color: var(--slate); flex: none; padding: 0; text-decoration: none; }
 .round-w:hover, .add-pill:hover { color: var(--ink); filter: brightness(.98); }
 .apphead + .col { padding-top: 22px; }
+/* a new device waiting for its first sync */
+.opening { min-height: 88vh; min-height: 88dvh; display: flex; align-items: center; justify-content: center; }
+.opening-card { width: min(360px, 100%); align-items: center; text-align: center; gap: 10px; }
+.opening-brand { display: inline-flex; align-items: center; gap: 7px; font-family: var(--title); font-weight: 750; font-size: 19px; letter-spacing: -.03em; }
 @media (max-width: 899px) {
   /* phones: no mark on the bare sky (coral never touches it); the language, ? and settings as glass */
   .apphead-nav, .add-pill, .brand { display: none; }
-  .apphead { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding-left: 10px; }
+  .apphead { justify-content: flex-end; background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding-left: 10px; }
   .apphead .round-w { width: 44px; height: 44px; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-glass); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); }
   .apphead .lang-sw { margin-right: auto; }
   .apphead + .col { padding-top: 14px; }

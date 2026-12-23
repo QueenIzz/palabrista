@@ -3,6 +3,7 @@
 import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon, plural } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { DEFAULT_PRACTICE } from '../../model/capture.js';
+import { ONLY_LANG } from '../../model/features.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../sync/config.js';
@@ -26,7 +27,8 @@ function randomToken() {
   return 'pal_' + btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => ({ '+': 'x', '/': 'y', '=': '' })[c]);
 }
 
-const SECTIONS = [['you', 'You'], ['languages', 'Languages'], ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
+// Spanish-only hides everything about choosing a language (why: model/features.js).
+const SECTIONS = [['you', 'You'], ...(ONLY_LANG ? [] : [['languages', 'Languages']]), ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
 const stepRow = (n, text, action) => h('div', { class: 'set-step' }, h('span', { class: 'help-n s' }, n), h('span', { class: 'grow' }, text), action);
 
 // Keep newly minted one-time secrets visible across background sync rerenders while the user copies them.
@@ -192,7 +194,7 @@ export function settingsView(app, params, query) {
   const syncText = synced && cloud.status?.lastSync
     ? `Synced · ${Math.max(1, Math.round((Date.now() - cloud.status.lastSync) / 60000))} min ago`
     : synced ? 'Synced' : 'On this device';
-  const langSelect = ls.length > 0 && h('select', {
+  const langSelect = !ONLY_LANG && ls.length > 0 && h('select', {
     class: 'inp',
     onchange: (e) => {
       localStorage.setItem('palabrista.lastLang', e.target.value);
@@ -219,17 +221,17 @@ export function settingsView(app, params, query) {
         field('Daily target', dailyTarget))),
     h('section', { class: 'card pad set-card set-summary' },
       h('div', { class: 'stack', style: { gap: '2px' } },
-        h('b', null, 'Your languages & data'),
-        h('span', { class: 'small muted' }, `${plural(ls.length, 'active language')}${curLang ? ` · ${curWords.toLocaleString()} ${curLang.name} ${curLang.signed ? 'signs' : 'words'}` : ''}`)),
+        h('b', null, ONLY_LANG ? 'Your data' : 'Your languages & data'),
+        h('span', { class: 'small muted' }, ONLY_LANG ? plural(curWords, 'word') : `${plural(ls.length, 'active language')}${curLang ? ` · ${curWords.toLocaleString()} ${curLang.name} ${curLang.signed ? 'signs' : 'words'}` : ''}`)),
       h('div', { class: 'row wrap', style: { gap: '8px' } },
-        smallButton('Manage languages', { class: 'btn-small solid', href: '#/settings?s=languages' }),
+        !ONLY_LANG && smallButton('Manage languages', { class: 'btn-small solid', href: '#/settings?s=languages' }),
         smallButton('Export JSON', { onclick: () => downloadBackup(store) }))));
 
   const cards = {
     you: youCards,
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
-      field('New words per day, per language', perDay, 'Brand-new words introduced each day. Follow-ups unlock once you remember them; due reviews are never capped.'),
-      field('New patterns per day, per language', patPerDay, 'Separate from your daily new words so patterns show up even with a word backlog. Set to 0 to turn off.'),
+      field(`New words per day${ONLY_LANG ? '' : ', per language'}`, perDay, 'Brand-new words introduced each day. Follow-ups unlock once you remember them; due reviews are never capped.'),
+      field(`New patterns per day${ONLY_LANG ? '' : ', per language'}`, patPerDay, 'Separate from your daily new words so patterns show up even with a word backlog. Set to 0 to turn off.'),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', {
         type: 'checkbox', class: 'tick', checked: s.sounds !== false || null,
@@ -257,7 +259,7 @@ export function settingsView(app, params, query) {
             h('span', { class: 'stack', style: { gap: '0' } }, h('b', null, label), h('span', { class: 'tiny muted' }, sub)))));
       })()),
     account: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Account & sync'), account),
-    languages: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Languages'),
+    languages: !ONLY_LANG && h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Languages'),
       q.langs(store).map((l) => h('div', { class: 'row between lang-row' },
         h('span', null, h('b', null, l.name), l.goal ? h('span', { class: 'small muted' }, ` · ${l.goal}`) : ''),
         h('span', { class: 'row', style: { gap: '6px' } },
@@ -302,7 +304,7 @@ function shortcutSettings(token, langs) {
     `URL: ${SUPABASE_URL}/rest/v1/rpc/palabrista_capture`,
     `apikey header: ${SUPABASE_KEY}`,
     `token: ${token}`,
-    `languages: ${langs.map((l) => `${l.name} = ${l.id}`).join(', ')}`,
+    ONLY_LANG ? `lang: ${langs[0]?.id || ONLY_LANG}` : `languages: ${langs.map((l) => `${l.name} = ${l.id}`).join(', ')}`,
   ].join('\n');
 }
 

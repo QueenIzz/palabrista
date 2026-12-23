@@ -1,6 +1,7 @@
 // The full-screen sign-in: the first thing on a new device, so her words are in her account from
 // the start. Sign in, create an account, a reset link, a new password, or try it on this device
-// first (words stay here until she signs in). Then the first run: pick a language.
+// first (words stay here until she signs in). Then Today; the "pick a language" first run is parked
+// while the app is Spanish only (why: model/features.js).
 
 import { h, fill, input, icon, MARK, clouds, toast } from '../ui.js';
 import * as q from '../../data/queries.js';
@@ -58,7 +59,8 @@ export function signInView(app, query = {}) {
   const pw = input({ type: 'password', autocomplete: 'current-password', placeholder: '••••••••', 'aria-label': 'Password' });
   const npw = input({ type: 'password', autocomplete: 'new-password', placeholder: '••••••••', 'aria-label': 'New password' });
   const showNpw = h('input', { type: 'checkbox', class: 'tick', onchange: (e) => (npw.type = e.target.checked ? 'text' : 'password') });
-  const localWords = () => q.langs(store).reduce((a, l) => a.concat(q.words(store, l.id)), []);
+  // every language, hidden ones too: "leave them out" clears them from this device
+  const localWords = () => q.allLangs(store).reduce((a, l) => a.concat(q.words(store, l.id)), []);
 
   const label = (t, el, hint) => h('label', { class: 'si-field' }, h('b', null, t), el, hint);
   const busyText = { 'Sign in': 'Signing in', 'Create account': 'Creating your account', 'Send reset link': 'Sending', 'Save and sign in': 'Saving', 'Add them to my account': 'Signing in' };
@@ -174,7 +176,23 @@ export function signInView(app, query = {}) {
   return { el: frame(root), destroy: () => { removeEventListener('online', redraw); removeEventListener('offline', redraw); } };
 }
 
-/** First run: what is she learning? One tap, then Today. */
+/** Signed in on a new device, before the first sync has brought her words down. */
+export function openingView(app) {
+  const { cloud } = app;
+  const card = h('section', { class: 'card pad stack opening-card', role: 'status' });
+  const draw = () => {
+    const stuck = ['offline', 'error'].includes(cloud.status.state);
+    fill(card,
+      h('div', { class: 'opening-brand' }, h('span', { class: 'ic', html: MARK }), h('span', null, 'palabrista')),
+      h('h2', null, stuck ? 'Your words aren’t here yet' : 'Getting your words…'),
+      h('p', { class: 'small muted', style: { margin: 0 } }, cloud.status.state === 'offline' ? 'You’re offline. Connect once to load them on this device.' : stuck ? 'Sync had trouble. Your words are safe in your account.' : 'This only happens the first time on a device.'),
+      stuck && h('button', { type: 'button', class: 'btn-small solid', onclick: () => cloud.syncNow() }, 'Try again'));
+  };
+  draw();
+  return { el: h('div', { class: 'screen' }, clouds(), h('main', { class: 'col opening' }, card)), destroy: cloud.onStatus(draw) };
+}
+
+/** First run: what is she learning? One tap, then Today. Parked while the app is Spanish only. */
 export function firstRunView(app) {
   const { cloud } = app;
   let pick = 'es';

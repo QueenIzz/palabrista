@@ -1,6 +1,6 @@
 # Palabrista
 
-Isabel's language-learning hub (Spanish and ASL to start):
+Isabel's language-learning hub (**Spanish only for now**; ASL is parked, see below):
 - a Library of media;
 - words saved in the sentence they were met in;
 - FSRS-5 review;
@@ -13,6 +13,15 @@ Isabel's language-learning hub (Spanish and ASL to start):
 - **Keep `docs/DESIGN.md` synced** whenever Stitch `DESIGN.md` is updated. Always use `:root` CSS custom properties from `app.css` (e.g., `--coral`, `--active-bg`, `--sky1`) rather than hardcoding hex colors.
 - Older Claude canvases ("Palabrista desktop layouts", "Palabrista design system", "mockups in your design system", "UI directions, round 1", "flashcards") are history only.
 - This project has its own look: don't bring in other projects' styles or rules.
+
+## Spanish Only for Now (ASL and Other Languages Are Parked)
+- **What:** the app shows one language. No language switcher, picker, "Add a language", Languages settings or "pick a language" first run. One setting controls it: `ONLY_LANG` in `src/model/features.js`.
+- **Why (Isabel, 2026-12-23):** she wants Spanish polished before she returns to ASL. In her words the ASL side is waiting on that "and it shows", so she asked for the app to be "spanish only for now, hiding the language switcher entirely".
+- **Parked, not deleted:** keep the `signed` branches, sign cards, sign screen, `data/asl/` and the languages screens. Don't remove them as dead code, and don't extend or polish them.
+- **Don't re-add** a switcher or language choice, and don't suggest ASL work, unless she brings it up.
+- **Never touch hidden languages' records.** They still sync and are in backups. Screens use `langs()`; only data-safety code uses `allLangs()`. Captures tagged with a hidden language wait unfiled rather than becoming Spanish words.
+- **The Spanish record is made by the app** (`ensureOnlyLang`), on a signed-in device only after its first sync, and marked `auto` so it can't overwrite her goal and levels.
+- **To bring languages back:** follow "Bring languages back" in `ISSUES.md`.
 
 ## Commands
 - `npm run dev` → `http://localhost:5190`. Static files, no build step.

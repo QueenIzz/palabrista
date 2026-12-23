@@ -1,6 +1,7 @@
 // Tiny DOM helpers (no framework): h() builds elements, plus the few pieces every screen shares.
 
 import { withUndo } from '../data/queries.js';
+import { ONLY_LANG } from '../model/features.js';
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) {
@@ -138,11 +139,12 @@ export function popMenu(anchor, items, { rich = false, align = 'left' } = {}) {
 
 const openHelp = () => document.dispatchEvent(new CustomEvent('palabrista:help'));
 
-/** The header on every language screen: mark, language switcher, the nav (desktop), Add, help, settings. */
+/** The header on every language screen: mark, the nav (desktop), Add, help, settings. The language
+ *  switcher is hidden while the app is Spanish only (why: model/features.js). */
 function appHeader(langId, active, onAdd) {
   const langs = APP ? APP.store.list('lang:').sort((a, b) => a.createdAt - b.createdAt) : [];
   const cur = langs.find((l) => l.id === langId);
-  const sw = h('button', { class: 'lang-sw glass', 'aria-haspopup': 'menu', onclick: () => popMenu(sw, [
+  const sw = !ONLY_LANG && h('button', { class: 'lang-sw glass', 'aria-haspopup': 'menu', onclick: () => popMenu(sw, [
     ...langs.map((l) => ({ label: l.name, href: `#/l/${l.id}`, on: l.id === langId })),
     { label: 'All languages', href: '#/languages' },
   ]) }, h('span', { class: 'lsw-name' }, cur?.name || 'Languages'), cur && h('span', { class: 'lsw-code', 'aria-hidden': 'true' }, (cur.code || cur.id).toUpperCase()), h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾'));

@@ -21,16 +21,7 @@
 <main>
   <h1>Palabrista</h1>
   <div class="card">
-    <label>Saving to
-      <select id="lang">
-        <option value="es">Español</option>
-        <option value="asl">ASL</option>
-        <option value="other">Another (type its id)</option>
-      </select>
-    </label>
-    <label id="otherWrap" hidden>Language id (as in the app's address: #/l/<b>id</b>)
-      <input id="other" placeholder="it">
-    </label>
+    <!-- No language picker while the app is Spanish only. Why: src/model/features.js -->
     <label>Capture token (Palabrista → Settings → Make a capture token)
       <input id="token" type="password" placeholder="pal_…" autocomplete="off">
     </label>

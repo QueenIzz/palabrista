@@ -1449,7 +1449,7 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
       `data/<lang>/readings/<slug>.json`, prints a ready-to-paste `discover.js` snippet; supports
       `--chapters` slicing, `--level`, `--to`, `--cando`, `--source`, `--license`). App-side
       `discover.js` lazy-fetch / UI wiring still waits for the Goals "try it" mocks and her OK.
-  - **ASL deferred:** Ignore the ASL side for now—she'll come back to ASL once Spanish is polished.
+  - **ASL deferred:** Ignore the ASL side for now—she'll come back to ASL once Spanish is polished. (Since sw v90 it's hidden: see "Spanish only for now" at the end.)
 - Order: 1. diario prompt link + writing prompts; 2. tag discover items, add the reading list;
   3. the row action and sheet on Goals; 4. PDF upload. Mocks first; one deploy each, with tests
   for the logic and a sw.js VERSION bump.
@@ -1607,3 +1607,14 @@ Diagnosed 4-day new-word drought and ~962-card backlog (324 unreviewed per-tense
   - Safe post-sync + post-wordlists migration collapses legacy per-tense `conj` cards into fixed-ID `card:conj-<lang>-<lemma>` cards (preserving strongest FSRS schedule, per-tense reps/misses, manual pauses, and `mix.cardIds`; never deleting reviewed history for known or unclassified verbs; never creating `conj` cards for untouched Common Words verbs). Legacy per-tense cards are permanently ignored in queues and Study.
   - Strict round-robin picks the verb's least-recently-practised active tense with global tie-breaking across all verbs, pins `activeTense` across `Again`/`Hard` learning steps (and on card entry/Undo so animations & background sync never flip tense), cycles person from per-tense `tenseReps` (fixing 5-tense lockstep), and uses `tenseMisses` to steer Study `Hardest 20` / `Conjugation` practice.
   - Updated and deployed `palabrista-mcp` (`src/connector/logic.js` + rebuilt `app/`) to Supabase (`jeuxbniuedtwdazlhysw`) on 2026-12-23.
+
+## Spanish only for now (2026-12-23, sw v90)
+- [x] (Isabel) **Hide ASL and everything about choosing a language.** Her words: the ASL side is waiting on more Spanish polish "and it shows"; she wants "the app to be spanish only for now, hiding the language switcher entirely". Mocked on Stitch (bottom row, "Spanish only" boards, desktop + phone) and approved 2026-12-23.
+  - Hidden, not deleted: `ONLY_LANG` in `src/model/features.js` (the reasons and rules for agents are there and in `AGENTS.md`). Hidden languages' records stay stored, synced and backed up.
+  - Not changed: the Claude connector (`get_overview` can still list ASL); that needs its own deploy.
+- [ ] **Bring languages back** (only when she asks):
+  1. Set `ONLY_LANG` to `null` in `src/model/features.js`. The switcher, first run, Languages settings and sign screens return, and waiting captures get filed.
+  2. Put `data/asl/frequency.json` back in `FILES` in `sw.js`, and bump `VERSION`.
+  3. Restore the language picker in `extension/popup.html` / `popup.js`, and the saved `lang` in `background.js` (git history before sw v90).
+  4. Update `docs/IOS-SHORTCUT.md`, `extension/README.md` and `AGENTS.md`.
+  5. Mock first: the switcher and first run predate later redesigns.

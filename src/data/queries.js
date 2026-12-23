@@ -10,6 +10,7 @@ import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
 import { nameFinder } from '../model/names.js';
 import { newId } from './keys.js';
+import { ONLY_LANG, matchesLang } from '../model/features.js';
 import { builtInForms, builtInFrequency, builtInAmbiguous } from './wordlists.js';
 
 const DAY = 86_400_000;
@@ -46,7 +47,21 @@ function cached(store, name, fn) {
 
 export const settings = (store) => ({ name: '', newPerDay: 15, newPatternsPerDay: 1, dailyMinutes: 20, ...(store.get('settings') || {}) });
 
-export const langs = (store) => cached(store, 'langs', () => store.list('lang:').sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)));
+/** Every language with records here, hidden ones too. For data safety only: screens use `langs`. */
+export const allLangs = (store) => cached(store, 'allLangs', () => store.list('lang:').sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)));
+/** The languages the app shows: just Spanish while `ONLY_LANG` is set (why: model/features.js). */
+export const langs = (store, only = ONLY_LANG) => (only ? cached(store, `langs:${only}`, () => allLangs(store).filter((l) => matchesLang(l, only)).slice(0, 1)) : allLangs(store));
+
+/**
+ * Spanish-only: make the Spanish record if there is none, since nobody picks a language any more.
+ * On a signed-in device call it only after a first sync. `auto` marks it as a blank default, so the
+ * account's own copy (goal, levels) wins if they ever meet (sync/engine.js).
+ */
+export function ensureOnlyLang(store, now = Date.now()) {
+  if (!ONLY_LANG || langs(store).length) return false;
+  store.put(`lang:${ONLY_LANG}`, { id: ONLY_LANG, name: 'Español', code: ONLY_LANG, signed: false, band: '#5FAFBF', order: 0, createdAt: now, auto: true });
+  return true;
+}
 export const lang = (store, id) => store.get(`lang:${id}`);
 
 /** Form → lemma for a language: her fixes, then every form she has already filed a capture under. */
@@ -1282,14 +1297,18 @@ export function recordReview(store, card, grade, now = Date.now(), { tense = nul
   return next;
 }
 
-/** File captures that arrived from the extension or the phone. Returns how many. */
-export function fileArrivals(store, now = Date.now()) {
-  const ids = langs(store).map((l) => l.id);
+/**
+ * File captures that arrived from the extension or the phone. Returns how many.
+ * One tagged with a hidden language waits as it is: filing it would turn a sign into a Spanish word.
+ */
+export function fileArrivals(store, now = Date.now(), only = ONLY_LANG) {
+  const ids = langs(store, only).map((l) => l.id);
   if (!ids.length) return 0;
+  const parked = new Set(only ? ['asl', ...allLangs(store).map((l) => l.id)].filter((id) => !ids.includes(id)) : []);
   let n = 0;
   for (const key of store.keys('capture:')) {
     const raw = store.get(key);
-    if (!raw?.arrived) continue;
+    if (!raw?.arrived || parked.has(raw.lang)) continue;
     const langId = ids.includes(raw.lang) ? raw.lang : ids[0];
     const { capture, source } = normalizeArrival(raw, { lemmatize: lemmatizer(store, langId), langs: ids, fallbackLang: ids[0], now });
     if (source && !store.has(`source:${source.id}`)) store.put(`source:${source.id}`, source);
