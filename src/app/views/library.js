@@ -836,6 +836,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   let open = false; // "change": the filed-under box
   let edited = false; // user manually edited the lemma field
   let meaningEdited = false; // user manually edited the meaning field
+  let startAt = null; // { lemma, stage } she picked for a word she's about to learn; another word starts fresh
   const tapped = () => seg.text.slice(a, b);
   const inRange = () => toks.filter((t) => t.start >= a && t.end <= b);
   const ctxGuess = () => (inRange().length === 1 ? q.suggestLemmaInContext(store, l.id, tapped(), seg.text, a) : { lemma: fold(tapped()), pos: '', options: null });
@@ -855,9 +856,11 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   const meaning = input({ value: word()?.meaning || '', placeholder: meaningPlaceholder() });
   const hasTime = seg.t != null && !!src.youtubeId;
   const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small sv-lookup' }, 'look it up', icon('external', 13));
+  // The stage a new (or known) word starts at: her pick, never below what it has already earned.
+  const target = () => fold(lemma.value.trim() || tapped());
+  const startStage = () => Math.max(1, startAt?.lemma === target() ? startAt.stage : 1, q.earnedStage(store, l.id, target()));
   const chosen = () => {
-    const w = word();
-    const st = w ? q.stageMap(store, l.id).get(w.lemma) ?? 0 : 0;
+    const st = startStage();
     return defaultPracticeKinds({ signed: l.signed, hasSentence: !!seg.text.trim(), hasTime, stage: st, prefs: q.settings(store).practice });
   };
 
@@ -998,6 +1001,19 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
         },
       }, h('span', null, 'Select phrase ', h('b', null, `“${idiom.phrase}”`)), h('span', { class: 'sv-idiom-arr', 'aria-hidden': 'true' }, '→')));
 
+    const earned = q.earnedStage(store, l.id, w?.lemma || curLemma);
+    // Seen, Recognize or Recall. Nothing below `min` can be picked; at Recall there's nothing left to pick.
+    const stagePick = (label, cur, min, onPick, hint) => min < 3 && h('div', { class: 'stack s sv-stage' },
+      h('span', { class: 'field-l' }, label),
+      h('div', { class: 'seg-pill', role: 'group', 'aria-label': label }, [1, 2, 3].map((k) => h('button', {
+        type: 'button', class: `seg-pill-b${k === cur ? ' on' : ''}`, 'aria-pressed': String(k === cur), disabled: k < min || null,
+        onclick: () => { if (k !== cur) onPick(k); },
+      }, STAGE[k].name))),
+      h('span', { class: 'tiny muted' }, hint));
+    const startPick = () => stagePick('Start it at', startStage(), earned, (k) => { startAt = { lemma: target(), stage: k }; feel.tap(store); drawBody(); },
+      startStage() > 1 ? 'Skips word → meaning practice. Reviews can still move it up.' : 'Practises it from the beginning.');
+    const movePick = () => stagePick('Move it up to', stage, stage, moveTo, 'Skips word → meaning practice.'); // up only: her decision
+
     const wordHref = `#/l/${l.id}/word/${encodeURIComponent(w?.lemma || curLemma)}`;
     const openWordLink = h('a', { class: 'btn-link small sv-open-link', href: wordHref, onclick: () => s.close() }, 'Open word page →');
 
@@ -1006,6 +1022,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
         h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: keepLine },
           h('b', null, `Add this line to “${w.lemma}”`),
           h('span', { class: 'sv-sub' }, 'saves this sentence as an extra example · no new cards')),
+        movePick(),
         openWordLink);
     } else if (inLearning && lineSaved) {
       fill(actionsBox,
@@ -1016,19 +1033,22 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
           : h('a', { class: 'sv-ans sv-soft-cta', href: wordHref, onclick: () => s.close() },
             h('b', null, `Open “${w.lemma}” →`),
             h('span', { class: 'sv-sub' }, 'view stages, forms and cards')),
+        movePick(),
         h('span', { class: 'tiny muted', style: { textAlign: 'center' } }, `This sentence is already saved on “${w.lemma}”.`));
     } else if (isKnown) {
       fill(actionsBox,
+        startPick(),
         h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: learnAgain },
           h('b', null, 'Learn it after all'),
           h('span', { class: 'sv-sub' }, 'brings it back into review, with this sentence')),
         openWordLink);
     } else {
-      const sub = chosen().length
+      const sub = chosen().length || startStage() > 1
         ? `saves ${isPhrase ? 'this phrase' : 'the word'}, with this sentence, to practise`
         : 'saved to your Inbox, to practise later';
       fill(actionsBox,
-        h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: save }, h('b', null, 'Learn it'), h('span', { class: 'sv-sub' }, sub)),
+        startPick(),
+        h('button', { type: 'button', class: 'sv-ans sv-learn', onclick: () => save() }, h('b', null, 'Learn it'), h('span', { class: 'sv-sub' }, sub)),
         h('button', { type: 'button', class: 'sv-ans glass', onclick: markKnown }, h('b', null, 'I know it'), h('span', { class: 'sv-sub' }, 'counts as known · out of review')));
     }
   }
@@ -1091,13 +1111,25 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
     s.close();
     toast(['Updated ', h('b', null, curLemma), '.']);
   }
-  function learnAgain() {
+  // Move a word she's already learning up, at once, with Undo. Its cards keep their schedules.
+  function moveTo(stage) {
     const curLemma = fold(lemma.value.trim() || tapped());
-    const key = `word:${l.id}:${curLemma}`;
-    if (store.get(key)) store.update(key, (x) => ({ ...x, knownAt: null, stageOverride: null }));
-    save();
+    const trimmed = meaning.value.trim();
+    feel.tap(store);
+    // before closing, so the text behind repaints with the new stage
+    undoToast([h('b', null, curLemma), ` moved to ${STAGE[stage].name}.`], store, () => {
+      const key = `word:${l.id}:${curLemma}`;
+      if (meaningEdited && trimmed && trimmed !== (store.get(key)?.meaning || '').trim()) store.update(key, (x) => ({ ...x, meaning: trimmed, meaningFrom: null }));
+      q.setWordStage(store, l.id, curLemma, stage);
+    });
+    onSaved?.(curLemma);
+    s.close();
   }
-  function save() {
+  function learnAgain() {
+    save({ again: true });
+  }
+  function save({ again = false } = {}) {
+    const stage = startStage();
     const capture = newCapture(true);
     const key = `word:${l.id}:${capture.lemma}`;
     const trimmed = meaning.value.trim();
@@ -1106,11 +1138,15 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
     if (trimmed && store.get(key) && trimmed !== (store.get(key).meaning || '').trim()) {
       store.update(key, (x) => ({ ...x, meaning: trimmed, meaningFrom: null }));
     }
-    if (!ways.length) store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: true }));
+    // Past Seen (or back from Known) the word is placed, which also gives it a card if it has none.
+    const placed = stage > 1 || again;
+    if (placed) q.setWordStage(store, l.id, capture.lemma, stage);
+    const practised = placed || ways.length > 0;
+    store.update(`capture:${capture.id}`, (c) => ({ ...c, inbox: !practised }));
     feel.check(store);
     onSaved?.(fold(capture.lemma));
     s.close();
-    toast(ways.length ? ['Saved ', h('b', null, capture.lemma), ', with this sentence, to practise.'] : ['Saved ', h('b', null, capture.lemma), ' to your Inbox.']);
+    toast(practised ? ['Saved ', h('b', null, capture.lemma), stage > 1 ? ` at ${STAGE[stage].name}, with this sentence, to practise.` : ', with this sentence, to practise.'] : ['Saved ', h('b', null, capture.lemma), ' to your Inbox.']);
   }
   function markKnown() {
     const lm = lemma.value.trim() || tapped();

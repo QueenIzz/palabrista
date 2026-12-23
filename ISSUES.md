@@ -592,7 +592,7 @@ is step 3, the frequency-list source.
     - Tick boxes: the muted grey (#64747A) with a white tick, not black.
   - Test: "I know it" makes no cards; "Learn it" with no cards ticked lands in the Inbox, and
     the button says so.
-- [ ] **Set a word's stage from the Library (Isabel, 2026-12-19; decided 2026-12-21).** While reading or
+- [x] **Set a word's stage from the Library (Isabel, 2026-12-19; decided 2026-12-21).** While reading or
   watching, she wants to mark a word she meets as Seen, Recognize, Recall (and so on) right
   there, not only "Learn it" or "I know it".
   - **Decided (2026-12-21):**
@@ -602,7 +602,10 @@ is step 3, the frequency-list source.
     - Lives inside the save sheet (no long-press gesture on the text).
     - Moving a word down clears `stageFloor`/`knownAt` and restores practice cards, backed by
       `undoToast` (`withUndo`).
-  - Mock it on the main canvas (phone and desktop) before building.
+  - Mock it on the main canvas (phone and desktop) before building. (Isabel waived the mock for this one, 2026-12-23.)
+  - **Live in sw v91 (2026-12-23).** The save sheet has Seen · Recognize · Recall: "Start it at" for a new or known word, "Move it up to" (at once, with Undo) for one she's learning.
+  - **Up only (Isabel, 2026-12-23, replaces "moving a word down" above):** a word she's learning can't be moved down. Undo takes back a mis-tap; a word marked known can start again at any stage.
+  - How practice stays safe (`setWordStage` in `queries.js`, tests in `test/set-stage.test.mjs`): the word gets `stageFloor` + `skipEarlier`, and its Recognize card *rests* (worked out, never paused, reset or deleted) while it has an unpaused recall or fill-in card. A skipped card must never gate unlocks, or a half-started word would vanish from review. An unstarted Recognize card doesn't wait for a harder card to settle (found in the Neon review). Words placed in Common words have no `skipEarlier`, so their practice didn't change.
 - [x] **FIGURE IT OUT (Isabel, 2026-12-19): names shouldn't show up as new words.** (Done, sw v75: `model/names.js`, `q.namesIn`, tests in `test/names.test.mjs`. A capital met mid-sentence is a name everywhere in that text, and a capitalized word the frequency list, form table and her words don't know is a likely name; both step back if the word also appears in lower case. All-caps is never a name. Still open below: the "It's a name" button.) Today a capital
   letter mid-sentence counts as a name (`isName` in library.js), but a name at the start of a
   sentence ("Marta abrió…") still shows as new, and so do names the heuristic misses. Ideas to try:

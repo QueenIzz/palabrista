@@ -2,9 +2,9 @@
 // Pure apart from the store, so the tests run it against the memory store.
 
 import { makeLemmatizer, wordKey, fixesFrom, disambiguateInSentence } from '../model/lemma.js';
-import { stageOf, usedInEntry, patternStage } from '../model/stages.js';
+import { stageOf, usedInEntry, patternStage, KNOWN } from '../model/stages.js';
 import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../model/patterns.js';
-import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
+import { cardsFromCapture, defaultPracticeKinds, WORD_KINDS, PRODUCTION } from '../model/capture.js';
 import { review as fsrsReview, newSchedule, W as FSRS_W } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
@@ -482,8 +482,17 @@ export function migrateConjCards(store, langId, isVerbFn = null, now = Date.now(
   return { made, migrated, removedLegacy };
 }
 
-/** Set of wordKeys whose `recognize` (or `sign-recognize`) card rests because its production card is settled. */
-function restingRecognizeSets(allCards) {
+const isRecognize = (c) => c.kind === 'recognize' || c.kind === 'sign-recognize';
+/** She set this word past Seen (setWordStage), and it has a harder card to practise instead. */
+const skipsRecognize = (store, c) => PRODUCTION.has(c.kind) && !c.suspended && !!c.wordKey && !!store.get(c.wordKey)?.skipEarlier;
+
+/**
+ * Set of wordKeys whose `recognize` (or `sign-recognize`) card rests: because its production card is
+ * settled, or (`skipped`) because she set the word past Seen. Worked out, never stored on the card,
+ * so its schedule is untouched and it comes back if her recall and fill-in cards are paused.
+ */
+function restingRecognizeSets(store, allCards) {
+  const skipped = new Set(allCards.filter((c) => skipsRecognize(store, c)).map((c) => c.wordKey));
   const spoken = new Set();
   const signed = new Set();
   for (const c of allCards) {
@@ -491,21 +500,22 @@ function restingRecognizeSets(allCards) {
     if (c.kind === 'produce') spoken.add(c.wordKey);
     else if (c.kind === 'sign-produce') signed.add(c.wordKey);
   }
-  return { spoken, signed };
+  return { spoken, signed, skipped };
 }
 
 function isRestingIn(c, sets) {
   if (!c?.wordKey) return false;
+  if (isRecognize(c) && sets.skipped.has(c.wordKey)) return true;
   if (c.kind === 'recognize') return sets.spoken.has(c.wordKey);
   if (c.kind === 'sign-recognize') return sets.signed.has(c.wordKey);
   return false;
 }
 
-/** True when a word's Recognize card is resting automatically because its Recall card is settled. */
+/** True when a word's Recognize card is resting: its Recall card is settled, or she set the word past Seen. */
 export function isCardResting(store, card) {
   if (!card?.wordKey || (card.kind !== 'recognize' && card.kind !== 'sign-recognize')) return false;
   const prodKind = card.kind === 'sign-recognize' ? 'sign-produce' : 'produce';
-  return cards(store, card.lang).some((c) => c.wordKey === card.wordKey && c.kind === prodKind && isSettled(c));
+  return cards(store, card.lang).some((c) => c.wordKey === card.wordKey && ((c.kind === prodKind && isSettled(c)) || skipsRecognize(store, c)));
 }
 
 function inferReviewSlot(store, r) {
@@ -583,7 +593,7 @@ export function newWordLine(store, langId, now = Date.now()) {
   const known = knownKeys(store, langId);
   const from = startOfDay(now);
   const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
-  const restSets = restingRecognizeSets(allLang);
+  const restSets = restingRecognizeSets(store, allLang);
 
   // A word is "started" once any of its vocab cards has left `new` (excluding conj & fix).
   const startedVocab = new Set();
@@ -702,7 +712,7 @@ function buildQueue(store, langId, now = Date.now()) {
 
   for (const id of ids) {
     const rawLang = cards(store, id).filter((c) => !isLegacyConj(c));
-    const restSets = restingRecognizeSets(rawLang);
+    const restSets = restingRecognizeSets(store, rawLang);
     const active = rawLang.filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && !isRestingIn(c, restSets));
     const slots = todaySlots(store, id, now);
     totalDueDone += slots.dueReviewDone;
@@ -865,10 +875,15 @@ function buildQueue(store, langId, now = Date.now()) {
         // Next vocab follow-up card (listen / cloze / produce): requires the furthest active started vocab card
         // to be settled, OR lets the next card through when every started vocab card has been paused.
         const unstartedVocab = vocab.filter((c) => c.fsrs.state === 'new').sort((a, b) => KIND_ORDER(a) - KIND_ORDER(b) || (a.createdAt || 0) - (b.createdAt || 0));
-        const activeStartedVocab = startedVocab.filter((c) => !c.suspended).sort((a, b) => KIND_ORDER(b) - KIND_ORDER(a));
+        // A Recognize card she skipped doesn't gate anything: it rests, so it would never settle.
+        const skippedRec = (c) => isRecognize(c) && restSets.skipped.has(wk);
+        const activeStartedVocab = startedVocab.filter((c) => !c.suspended && !skippedRec(c)).sort((a, b) => KIND_ORDER(b) - KIND_ORDER(a));
         let vocabCand = null;
         if (unstartedVocab.length) {
-          if (activeStartedVocab.length && isSettled(activeStartedVocab[0])) {
+          // An unstarted Recognize card doesn't wait for a harder one (a known word she starts again at
+          // Seen): once that one settled, Recognize would rest, and never be shown at all.
+          // Only Recognize: a new fill-in or listening card still waits its turn.
+          if (activeStartedVocab.length && (isSettled(activeStartedVocab[0]) || isRecognize(unstartedVocab[0]))) {
             vocabCand = { card: unstartedVocab[0], since: activeStartedVocab[0].fsrs.last || 0 };
           } else if (!activeStartedVocab.length) {
             vocabCand = { card: unstartedVocab[0], since: Math.max(...startedVocab.map((c) => c.fsrs.last || c.createdAt || 0)) };
@@ -879,7 +894,7 @@ function buildQueue(store, langId, now = Date.now()) {
         let conjCand = null;
         const conjNew = hasDrilledTenses ? list.find((c) => c.kind === 'conj' && !c.suspended && c.fsrs.state === 'new') : null;
         if (conjNew) {
-          const recCard = list.find((c) => c.kind === 'recognize' && !c.suspended);
+          const recCard = list.find((c) => c.kind === 'recognize' && !c.suspended && !skippedRec(c));
           const prodCard = list.find((c) => c.kind === 'produce' && !c.suspended);
           const gate = recCard
             ? (isSettled(recCard) ? recCard : (isSettled(prodCard) ? prodCard : null))
@@ -977,7 +992,7 @@ export function reviewStatus(store, langId, now = Date.now()) {
   const reviewedToday = store.list('review:').some((r) => (!langId || r.lang === langId) && r.at >= from);
   const known = knownKeys(store, langId);
   const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
-  const restSets = restingRecognizeSets(allLang);
+  const restSets = restingRecognizeSets(store, allLang);
   const tomorrow = from + DAY;
   const upcoming = [
     ...allLang
@@ -1004,7 +1019,7 @@ export function whenText(at, now = Date.now()) {
 export const laterToday = (store, langId, now = Date.now()) => {
   const known = knownKeys(store, langId);
   const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
-  const restSets = restingRecognizeSets(allLang);
+  const restSets = restingRecognizeSets(store, allLang);
   return allLang.filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && !isRestingIn(c, restSets) && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
 };
 
@@ -1135,6 +1150,39 @@ export function addWordCards(store, langId, lemma, kinds, now = Date.now()) {
 export function markKnown(store, langId, lemma, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
   store.update(key, (w) => ({ ...w, stageOverride: null, knownAt: now }));
+}
+
+/** The stage a word has earned by itself (cards holding, diario, "I've used it"), whatever she set by hand. */
+export function earnedStage(store, langId, lemma) {
+  const w = words(store, langId).find((x) => x.key === wordKey(langId, lemma));
+  return w ? stageOf({ ...w, stageFloor: null, stageOverride: null, knownAt: null }, w.cards, usedLemmas(store, langId).has(w.lemma)) : 0;
+}
+
+/**
+ * She says where a word is: 1 Seen, 2 Recognize, 3 Recall (the Library's save sheet). It's a floor, so
+ * reviews and the diario still take it higher. Past Seen, its Recognize card rests; no card is paused,
+ * reset or deleted. Up only (her decision, 2026-12-23): a word she's learning never moves down, and only
+ * Undo takes a move back. A word marked known can start again at any stage. A card is only added when
+ * the word would have nothing to practise at that stage, and never to a word whose cards she paused.
+ */
+export function setWordStage(store, langId, lemma, stage, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  const at = stageMap(store, langId).get(store.get(key).lemma) ?? 1;
+  if (at < KNOWN && stage < at) return;
+  store.update(key, (w) => ({ ...w, stageFloor: stage > 1 ? stage : null, skipEarlier: stage > 1, stageOverride: null, knownAt: null }));
+  const mine = cards(store, langId).filter((c) => c.wordKey === key && VOCAB_KINDS.has(c.kind));
+  if (mine.length && mine.every((c) => c.suspended)) return;
+  const signed = !!store.get(`lang:${langId}`)?.signed;
+  const [rec, prod] = signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce'];
+  const askable = signed || !!store.get(key).meaning;
+  let add = [];
+  if (stage > 1) {
+    if (!mine.some((c) => PRODUCTION.has(c.kind))) add = askable ? [prod] : mine.length ? [] : [rec];
+  } else {
+    add = defaultPracticeKinds({ signed, stage, prefs: settings(store).practice }).filter((k) => k === rec || (k === prod && askable));
+    if (!add.length && !mine.length) add = [rec];
+  }
+  addWordCards(store, langId, lemma, add, now);
 }
 
 export const LATER_DAYS = 60;
@@ -1447,7 +1495,7 @@ export function dueByDay(store, langId, now = Date.now(), days = 7) {
   out[0].n = queue.length;
   if (days > 1) out[1].n += heldDue.length;
   const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
-  const restSets = restingRecognizeSets(allLang);
+  const restSets = restingRecognizeSets(store, allLang);
   for (const c of allLang) {
     if (c.suspended || (c.wordKey && known.has(c.wordKey)) || isRestingIn(c, restSets) || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
     const i = Math.floor((c.fsrs.due - from) / DAY);

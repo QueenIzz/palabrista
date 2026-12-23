@@ -1555,6 +1555,9 @@ body.kb-open .pick-bar { display: none; }
 .sv-idiom:hover { filter: brightness(.97); }
 .sv-idiom-arr { font-weight: 700; color: var(--sky1); }
 .sv-lookup { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.sv-stage .seg-pill { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--soft); box-shadow: none; }
+.sv-stage .seg-pill-b { padding: 8px 6px; border: 1px solid transparent; }
+.sv-stage .seg-pill-b:disabled { opacity: .45; cursor: default; }
 .sv-open-link { align-self: center; text-decoration: none; color: var(--slate); padding: 4px 8px; }
 .sv-open-link:hover { color: var(--ink); text-decoration: underline; }
 .sv-soft-cta { background: var(--active-bg); border-color: var(--active-bd); color: var(--active-ink); text-decoration: none; }
