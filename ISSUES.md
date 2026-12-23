@@ -435,6 +435,7 @@ is step 3, the frequency-list source.
 - [x] (Claude) Words that keep failing (leeches) are never flagged or handled.
 - [x] (Claude) The review screen gives no feedback after a session: no count of right/wrong,
   no words to look at again.
+- [x] **(Isabel, 2026-12-21) Clicking "I don't know: show me" counts as a right answer.** (Fixed 2026-12-23, sw v88: `reveal(true)` marks `gaveUp = true` in `review.js`, so **Again** is suggested and focused instead of **Good**, and the spoken-only skip link stays hidden.)
 
 ## Mistake bank
 - [x] Doesn't feel part of the app: it's under More and a small tile on Today.

@@ -77,6 +77,7 @@ export function reviewView(app, params, query) {
   let context = false; // Recognize: the sentence stays hidden until she asks for it (or answers)
   let hint = false;
   let typed = null; // { text, right, alt?, candidate? } once she checks a typed answer
+  let gaveUp = false; // true when she clicked "I don't know: show me" on a typed card
   let draft = ''; // live typed input preserved across hint/error redraws
   let retryNote = null; // { kind: 'alt' | 'wrong-form', matched?, message, showFirstLetter? }
   let altCount = 0;
@@ -118,6 +119,7 @@ export function reviewView(app, params, query) {
     context = false;
     hint = false;
     typed = null;
+    gaveUp = false;
     retryNote = null;
     altCount = 0;
     altReveal = null;
@@ -432,8 +434,9 @@ export function reviewView(app, params, query) {
       justRevealed = true;
       draw();
     }
-    function reveal() {
+    function reveal(asGiveUp = false) {
       if (shown) return;
+      if (asGiveUp === true) gaveUp = true;
       if (retryNote?.kind === 'alt') altReveal = { matched: retryNote.matched };
       retryNote = null;
       feel.flip(store);
@@ -486,8 +489,8 @@ export function reviewView(app, params, query) {
       } else finish();
     };
     const labels = [['Again', 'again'], ['Hard', 'hard'], ['Good', 'is-good'], ['Easy', 'easy']];
-    // A typed answer suggests a grade (Good when right, Again when missed); Enter takes it.
-    const suggested = typed ? (typed.right || typed.close ? 3 : 1) : 3;
+    // A typed answer suggests a grade (Good when right, Again when missed); "I don't know: show me" suggests Again. Enter takes it.
+    const suggested = typed ? (typed.right || typed.close ? 3 : 1) : gaveUp ? 1 : 3;
     const grades = h('div', { class: 'grades' }, labels.map(([name, cls], i) => h('button', { class: `grade ${cls}${i + 1 === suggested ? ' good' : ''}`, onclick: () => grade(i + 1) },
       h('b', null, name),
       h('span', null, practice ? (i === 0 ? 'come back' : 'done') : whenLabel(opts[i + 1].due, now)),
@@ -533,9 +536,9 @@ export function reviewView(app, params, query) {
             draw();
           },
         }, 'No')));
-    const showCollisionTools = shown && isSynKind && (altReveal || candHit || card.cue || card.acceptAlso?.length > 0 || candidates.length > 0 || !typed);
+    const showCollisionTools = shown && isSynKind && (altReveal || candHit || card.cue || card.acceptAlso?.length > 0 || candidates.length > 0 || (!typed && !gaveUp));
     const collisionBar = showCollisionTools && h('div', { class: 'row wrap between', style: { gap: '8px', marginTop: '2px' } },
-      (altReveal || candHit?.resolved === 'accepted' || !typed)
+      (altReveal || candHit?.resolved === 'accepted' || (!typed && !gaveUp))
         ? h('button', { class: 'btn-link small', style: { color: 'var(--slate)' }, onclick: skipUngraded }, !typed ? 'I said another valid word (skip)' : 'Skip for now (ungraded)')
         : h('span'),
       h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: openCueSheet }, card.cue ? 'Edit cue' : '+ Add cue'));
@@ -544,7 +547,7 @@ export function reviewView(app, params, query) {
         ? [verdict, ...answer.filter(Boolean), candBar, leechNote, grades, collisionBar]
         : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, nudgeBox, !nudgeBox && h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : reveal()) }),
-          canType && !nudgeBox && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: reveal }, "I don't know: show me"),
+          canType && !nudgeBox && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => reveal(true) }, "I don't know: show me"),
           h('span', { class: 'tiny muted keys-hint' }, canType ? 'Enter to check' : 'Space to show')]);
     justRevealed = false;
     const speechNote = speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr);
