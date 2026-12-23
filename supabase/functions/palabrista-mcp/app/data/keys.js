@@ -12,7 +12,7 @@
 //   wordhide:<lang>:<lemma>       hidden from Common Words ("Not useful"): { lang, lemma, at }
 //   wordflag:<lang>:<lemma>       flagged bundled definition: { lang, lemma, meaning, note, at }
 //   card:<id>                     { id, lang, kind, wordKey, captureId, cue, acceptAlso, dismissAlts, fsrs, suspended, createdAt }
-//   review:<cardId>:<at>          one review (never edited): { cardId, at, grade, before, device }
+//   review:<cardId>:<at>          one review (never edited): { cardId, lang, at, grade, before, kind, slot?, tier?, tense?, device }
 //   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
 //   mistake:<id>                  { id, lang, wrong, right, why, where, captureId, createdAt }
 //                                 from the connector also: lemma, category, source ('diario' | 'voice' |
@@ -24,7 +24,9 @@
 //   freq:<lang>                   her frequency list: { lang, words: [most common first], at }
 //   capsule:<lang>:<yyyy-mm>      a month's time-capsule recording (the recording itself stays on the device)
 //   conjdrill:<lang>              the tenses she drills: { lang, tenses: ['pres', 'pret', …] }
-//                                 (conj cards: { …card, kind: 'conj', tense }; mistakes may carry `lemma`)
+//                                 (conj cards: 1 per verb `card:conj-<lang>-<lemma>`, { …card, kind: 'conj',
+//                                   activeTense, tenseLast, tenseReps, tenseMisses }; legacy per-tense cards
+//                                   carried `tense` and are migrated/ignored; mistakes may carry `lemma`)
 //   pattern:<lang>:<id>           a structure to practise (model/patterns.js): { id, lang, name, meaning,
 //                                   hint, match, examples [{ text, en, alts }], starter, usedAt, createdAt }
 //                                 (its cards: { …card, kind: 'pattern-recognize' | 'pattern-produce', patternKey, wordKey: null })

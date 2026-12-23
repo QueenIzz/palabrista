@@ -28,7 +28,7 @@ export function studyView(app, { lang: id }) {
   const { store } = app;
   const l = q.lang(store, id);
   if (!l) return { el: screen({ back: { href: '#/languages', label: 'Languages' }, body: h('p', null, 'Language not found.') }) };
-  ensureConjCards(store, l, Date.now());
+  if (!app.canMigrate || app.canMigrate(l)) ensureConjCards(store, l, Date.now());
 
   const practiceHref = (f) => `#/review?${new URLSearchParams({ lang: id, practice: '1', from: 'study', ...f })}`;
   const count = (f, now = Date.now()) => q.practiceCards(store, id, { ...f, limit: 9999 }, now).length;
@@ -39,10 +39,19 @@ export function studyView(app, { lang: id }) {
     const now = Date.now();
     const rs = q.reviewStatus(store, id, now);
     const due = rs.due.length;
-    const newN = rs.due.filter((c) => c.fsrs.state === 'new').length;
-    const revN = Math.max(0, due - newN);
+    const bd = rs.breakdown || {};
+    const newW = bd.newWords || 0;
+    const otherNew = (bd.unlocks || 0) + (bd.patterns || 0) + (bd.fixes || 0);
+    const revN = bd.due ?? Math.max(0, due - newW - otherNew);
+    const parts = [
+      `≈ ${Math.max(1, Math.round(due * 0.4))} min`,
+      newW ? `${plural(newW, 'new word')}` : '',
+      otherNew ? `${otherNew} follow-up` : '',
+      revN ? `${revN} due` : '',
+      'moves your schedule',
+    ].filter(Boolean);
     const heroSub = due
-      ? `≈ ${Math.max(1, Math.round(due * 0.4))} min${newN ? ` · ${plural(newN, 'new word')}` : ''}${revN ? ` · ${revN} due` : ''} · moves your schedule`
+      ? parts.join(' · ')
       : rs.next
         ? `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`
         : 'Save words from your Library or Words to make cards';
@@ -159,7 +168,7 @@ export function studyView(app, { lang: id }) {
   const kindsBox = h('div');
   const drawKinds = () => {
     const known = q.knownKeys(store, id);
-    const activeCards = q.cards(store, id).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
+    const activeCards = q.cards(store, id).filter((c) => !c.suspended && !q.isLegacyConj(c) && !(c.wordKey && known.has(c.wordKey)));
     const kinds = Object.entries(KIND_NAME).filter(([k]) => !k.startsWith('pattern-') && activeCards.some((c) => c.kind === k));
     fill(kindsBox, kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)));
   };

@@ -45,7 +45,7 @@ export function pickCardsView(app, { lang: id }, query) {
 
   const existing = query.mix ? store.get(`mix:${query.mix}`) : null;
   const known = q.knownKeys(store, id);
-  const all = q.cards(store, id).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
+  const all = q.cards(store, id).filter((c) => !c.suspended && !q.isLegacyConj(c) && !(c.wordKey && known.has(c.wordKey)));
   const allCaps = q.captures(store, id);
   const caps = new Map(allCaps.map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));

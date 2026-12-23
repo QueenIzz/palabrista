@@ -51,12 +51,12 @@ export function cardsView(app, { lang: id }, query) {
   const caps = new Map(q.captures(store, id).map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));
   const fromSource = f.src ? new Set(q.captures(store, id).filter((c) => c.sourceId === f.src).map((c) => `word:${id}:${c.lemma}`)) : null;
-  const all = q.cards(store, id);
+  const all = q.cards(store, id).filter((c) => !q.isLegacyConj(c));
   const match = (c) => {
     const lemma = lemmaOf(c);
     if (f.kind && !f.kind.split(',').includes(c.kind)) return false;
     if (fromSource && !fromSource.has(c.wordKey)) return false;
-    if (f.state === 'due' && (c.suspended || c.fsrs.state === 'new' || c.fsrs.due > now)) return false;
+    if (f.state === 'due' && (c.suspended || q.isCardResting(store, c) || c.fsrs.state === 'new' || c.fsrs.due > now)) return false;
     if (f.state === 'paused' && !c.suspended) return false;
     if (f.state === 'slipping' && (c.fsrs.lapses || 0) < 4) return false;
     if (['new', 'learning', 'review'].includes(f.state) && (c.suspended || (f.state === 'learning' ? !/learning/.test(c.fsrs.state) : c.fsrs.state !== f.state))) return false;
@@ -102,7 +102,7 @@ export function cardsView(app, { lang: id }, query) {
   drawBar();
   const tick = (c) => h('input', { type: 'checkbox', class: 'tick', 'aria-label': `Pick ${lemmaOf(c)}`, checked: selected.has(c.id) || null, onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? selected.add(c.id) : selected.delete(c.id); drawBar(); } });
   const open = (c) => (wide ? (history.replaceState(null, '', `#/l/${id}/cards?${params({ c: c.id })}`), app.rerender()) : editCard(app, c));
-  const dueText = (c) => (c.suspended ? 'Paused' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
+  const dueText = (c) => (c.suspended ? 'Paused' : q.isCardResting(store, c) ? 'Resting' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
 
   // Marks before the front instead of words: ⚑ forgotten 4+ times, pause icon for paused. A legend explains them.
   const slipping = (c) => (c.fsrs.lapses || 0) >= 4;

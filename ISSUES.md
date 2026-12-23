@@ -1592,3 +1592,17 @@ Built on `fix_mobile_transcription_scroll` and merged onto `main` in `sw v86`.
 - **Note for Claude:**
   - Keep original `#5FAFBF` and `#E37D72` contrast colors (Isabel's explicit preference).
   - `palabrista-mcp` Edge Function was rebuilt and **deployed to Supabase (`jeuxbniuedtwdazlhysw`) on 2026-12-22**.
+
+## Daily Practice Queue & Conjugation Overhaul (2026-12-23, sw v89 — COMPLETED)
+Diagnosed 4-day new-word drought and ~962-card backlog (324 unreviewed per-tense `conj` cards + multi-card `produce` follow-ups consuming `newPerDay` slots + FIFO hiding fresh captures behind 3 months of backlog).
+- [x] **Word-based daily budget & `settled` follow-up gate** (`src/data/queries.js`, `home.js`, `study.js`, `settings.js`, `words.js`, `cards.js`, `common.js`):
+  - `newPerDay` now counts brand-new **words** introduced (`slot: 'word'`), not follow-up cards (`slot: 'unlock'`), `Start today` promises (`slot: 'startNow'`), patterns (`slot: 'pattern'`, separate `newPatternsPerDay` defaulting to `1`), or diario mistakes (`slot: 'fix'`, max `1/day` outside word budget).
+  - Follow-up cards (`listen`, `cloze`, `produce`, `pattern-produce`) unlock automatically once the previous card is `settled` (`state === 'review' && stability >= W[2] + 0.01`, or when all started cards are paused), capped at `newPerDay` as a burst guard. `conj` unlocks as soon as `recognize` is `settled`.
+  - **Resting `recognize`:** automatically rests once `produce` is `settled` (computed, never mutated — wakes back up if `produce` lapses), cutting ~25% of redundant reviews.
+  - **Fresh vs. backlog alternation (`newWordLine()`):** alternates newest captured words (by latest `capture:` `createdAt`, so re-tapping an old word in Library/Reader promotes it) with oldest backlog words using normal-tier intro parity; feeds `dueQueue`, `wordStart`, and `newCardsStart` from one source of truth (handling `newPerDay === 0`).
+  - **Due-sibling holding & session interleaving:** holds lower-priority due siblings until tomorrow (reflected in `reviewStatus.next` and `dueByDay[1]`), puts returning learning steps first, and spreads fresh cards evenly through due reviews with grade/Undo invariance.
+  - Accurate `Today` and `Study` new-word labels (never counting follow-ups as "new words").
+- [x] **1 Conjugation card per verb with strict round-robin & per-tense miss tally** (`queries.js`, `conjugation.js`, `review.js`, `main.js`, `pick.js`, `connector/logic.js`):
+  - Safe post-sync + post-wordlists migration collapses legacy per-tense `conj` cards into fixed-ID `card:conj-<lang>-<lemma>` cards (preserving strongest FSRS schedule, per-tense reps/misses, manual pauses, and `mix.cardIds`; never deleting reviewed history for known or unclassified verbs; never creating `conj` cards for untouched Common Words verbs). Legacy per-tense cards are permanently ignored in queues and Study.
+  - Strict round-robin picks the verb's least-recently-practised active tense with global tie-breaking across all verbs, pins `activeTense` across `Again`/`Hard` learning steps (and on card entry/Undo so animations & background sync never flip tense), cycles person from per-tense `tenseReps` (fixing 5-tense lockstep), and uses `tenseMisses` to steer Study `Hardest 20` / `Conjugation` practice.
+  - Updated and deployed `palabrista-mcp` (`src/connector/logic.js` + rebuilt `app/`) to Supabase (`jeuxbniuedtwdazlhysw`) on 2026-12-23.

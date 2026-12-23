@@ -139,13 +139,15 @@ function sourceRow(store, l, src, now) {
 
 /** The Review row on Today: done once the day's due cards are reviewed (cards coming back later
  *  stay a small line instead of unticking it); when nothing is due, when the next ones come. */
-function reviewRow(rs, id, now, mins, newWords) {
+function reviewRow(rs, id, now, mins) {
   const href = rs.due.length ? `#/review?lang=${id}` : null;
   if (rs.done) {
     const meta = rs.again ? `Done · ${rs.again} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
     return { title: 'Review', meta, done: true, href };
   }
-  if (rs.due.length) return { title: `${rs.fresh.length || rs.due.length} to review`, meta: `≈ ${Math.max(1, mins)} min${newWords ? ` · ${newWords} new` : ''}`, done: false, href };
+  const bd = rs.breakdown || {};
+  const newN = (bd.newWords || 0) + (bd.patterns || 0);
+  if (rs.due.length) return { title: `${rs.fresh.length || rs.due.length} to review`, meta: `≈ ${Math.max(1, mins)} min${newN ? ` · ${newN} new` : ''}`, done: false, href };
   if (rs.next) return { title: 'Review', meta: `Nothing due · next: ${rs.nextCount} ${q.whenText(rs.next, now)}`, done: true, quiet: true, href: null };
   return null;
 }
@@ -211,14 +213,13 @@ export function today(app, { lang: id }) {
   const since = q.startOfDay(now);
   const diaryToday = !l.signed && q.entries(store, id).some((e) => e.createdAt >= since);
   const rs = q.reviewStatus(store, id, now);
-  const newWords = due.filter((c) => c.fsrs.state === 'new').length;
   const cando = nextCanDo(store, l);
   const tickedToday = store.list('goal:').some((g) => g.lang === id && g.done && g.doneAt >= since);
   const capsule = store.get(`capsule:${id}:${monthKey()}`);
   const monthName = new Date().toLocaleDateString('en', { month: 'long' });
 
   const plan = [
-    reviewRow(rs, id, now, mins, newWords),
+    reviewRow(rs, id, now, mins),
     !total && { title: l.signed ? 'Save your first sign' : 'Find words in your Library', meta: l.signed ? 'Mark a moment in a video and add the gloss' : 'Tap any word in a transcript to save it', done: false, href: l.signed ? `#/l/${id}/sign` : `#/l/${id}/library` },
     !l.signed && { title: 'Write in your diario', meta: diaryToday ? 'Written today' : '≈ 5 min · use words you are learning', done: diaryToday, href: `#/l/${id}/diario/new` },
     using[0] && sourceRow(store, l, using[0], now),

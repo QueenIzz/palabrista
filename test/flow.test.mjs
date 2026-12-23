@@ -106,14 +106,19 @@ test('a sloppy browser selection snaps to whole words', () => {
   assert.equal(t.slice(...snapToWords(t, at, t.indexOf('guayaba') + 3)), 'tejocotes, guayaba');
 });
 
-test('new cards: one per word per day, recognition first', () => {
+test('new cards: one per word per day, recognition first; produce unlocks once recognize is settled', () => {
   const store = setup();
   q.addWordCards(store, 'es', 'lograr', ['produce', 'recognize'], T0);
   const queue = q.dueQueue(store, 'es', T0);
   assert.deepEqual(queue.map((c) => c.kind), ['recognize']);
   q.recordReview(store, queue[0], 3, T0);
-  assert.equal(q.dueQueue(store, 'es', T0 + 1000).length, 0, 'the reverse card waits for tomorrow');
-  assert.equal(q.dueQueue(store, 'es', T0 + DAY).filter((c) => c.kind === 'produce').length, 1);
+  assert.equal(q.dueQueue(store, 'es', T0 + 1000).length, 0, 'the reverse card waits for another day');
+  assert.equal(q.dueQueue(store, 'es', T0 + DAY).filter((c) => c.kind === 'produce').length, 0, 'Day-1 Good is not settled yet');
+  // Pass recognize again when due (3+ days later) -> now settled -> produce unlocks the next day
+  const rec = store.get(`card:${queue[0].id}`);
+  const dueAt = rec.fsrs.due + 1000;
+  q.recordReview(store, rec, 3, dueAt);
+  assert.equal(q.dueQueue(store, 'es', dueAt + DAY).filter((c) => c.kind === 'produce').length, 1);
 });
 
 test('links', () => {
@@ -267,10 +272,10 @@ test('measured time adds up per day and activity, and skips a few seconds', () =
 test('pacing: new cards wait behind the ones already queued, one slot per word a day', () => {
   const store = setup();
   store.put('settings', { newPerDay: 5 });
-  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 0, offset: 0 });
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 0, offset: 0, paused: false });
   for (let i = 0; i < 12; i++) q.addWordCards(store, 'es', `palabra${i}`, ['recognize', 'produce'], T0);
   // 12 words waiting, 5 a day: today takes 5, tomorrow 5, the day after 2, so new ones start in 2 days.
-  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 12, offset: 2 });
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 12, offset: 2, paused: false });
   assert.equal(q.dayText(0, T0), 'today');
   assert.equal(q.dayText(1, T0), 'tomorrow');
   const week = q.dueByDay(store, 'es', T0);

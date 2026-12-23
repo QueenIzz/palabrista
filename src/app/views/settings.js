@@ -228,8 +228,8 @@ export function settingsView(app, params, query) {
   const cards = {
     you: youCards,
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
-      field('New words per day, per language', perDay, 'Reviews of words you already started are never capped.'),
-      field('New patterns per day, per language', patPerDay, 'Reserved from your daily new cards so patterns show up even with a word backlog. Set to 0 to turn off.'),
+      field('New words per day, per language', perDay, 'Brand-new words introduced each day. Follow-ups unlock once you remember them; due reviews are never capped.'),
+      field('New patterns per day, per language', patPerDay, 'Separate from your daily new words so patterns show up even with a word backlog. Set to 0 to turn off.'),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', {
         type: 'checkbox', class: 'tick', checked: s.sounds !== false || null,

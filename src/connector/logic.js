@@ -76,7 +76,7 @@ Filling words (fill_words), the main job:
 
 Adding words and cards, when she asks to learn something new or "put it in the app":
 - add_words makes new words (with meaning, pos, examples, grammar) and, by default, a recognize and a produce card each. Pass cards: [] for a word with no cards. A word that already exists is skipped: use fill_words and add_cards on it.
-- add_cards gives an existing word cards: recognize (word → meaning), produce (meaning → word), conj (conjugation: a verb whose pos says "verb"; tenses from pres, pret, impf, fut, cond, subj, default the tenses she drills).
+- add_cards gives an existing word cards: recognize (word → meaning), produce (meaning → word), conj (one conjugation card per verb, rotating through her active tenses).
 - New cards join her new-card line (a few new words a day), so tell her they start soon, not today.
 
 Status (set_status): known, learning or paused, for up to 100 words at once. learning on a known word takes it back into review and gives it a recognize and a produce card if it has none. paused pauses its cards; known keeps its cards out of review. Ask her which words before changing more than a handful.
@@ -194,8 +194,7 @@ const TOOLS = [
               contrast: { type: 'string', description: 'Optional one-line contrast with a near-synonym or confusable in her bank. Leave empty if none.' },
               image: IMAGE,
               region: { type: 'string', enum: REGIONS },
-              cards: { type: 'array', items: { type: 'string', enum: ['recognize', 'produce', 'conj'] } },
-              tenses: { type: 'array', items: { type: 'string', enum: TENSE_IDS }, description: 'For conj cards.' },
+              cards: { type: 'array', items: { type: 'string', enum: ['recognize', 'produce', 'conj'] }, description: 'Default recognize and produce. conj makes one rotating conjugation card per verb (enters daily review after the verb is started and at least one tense is active in Study).' },
             },
             required: ['lemma', 'meaning'],
           },
@@ -209,7 +208,7 @@ const TOOLS = [
   {
     name: 'add_cards',
     title: 'Add cards',
-    description: 'Give existing words review cards: recognize (word → meaning), produce (meaning → word), conj (conjugation, verbs only, per tense). Cards a word already has are not made twice.',
+    description: 'Give existing words review cards: recognize (word → meaning), produce (meaning → word), conj (one conjugation card per verb, rotating through her active tenses). Cards a word already has are not made twice.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -220,8 +219,7 @@ const TOOLS = [
             type: 'object',
             properties: {
               lemma: { type: 'string' },
-              kinds: { type: 'array', items: { type: 'string', enum: ['recognize', 'produce', 'conj'] } },
-              tenses: { type: 'array', items: { type: 'string', enum: TENSE_IDS }, description: 'For conj: default the tenses she drills, else pres.' },
+              kinds: { type: 'array', items: { type: 'string', enum: ['recognize', 'produce', 'conj'] }, description: 'conj makes one rotating conjugation card per verb (enters daily review once the verb is started and at least one tense is active in Study).' },
             },
             required: ['lemma', 'kinds'],
           },
@@ -671,22 +669,22 @@ async function fillWords(db, args) {
 
 /* ── new words and cards ─────────────────────────────────────────────────────────────────── */
 
-/** `${wordKey}|${kind}` for her word cards and `${wordKey}|conj|${tense}` for conjugation cards. */
+/** `${wordKey}|${kind}` for her word cards and `${wordKey}|conj` for unified conjugation cards. */
 async function cardIndex(db, lang) {
   const have = new Set();
   for (const r of await db.list('card:')) {
     const c = r.value;
     if (!c || c.lang !== lang || !c.wordKey) continue;
     if (WORD_KINDS.has(c.kind)) have.add(`${c.wordKey}|${c.kind}`);
-    if (c.kind === 'conj') have.add(`${c.wordKey}|conj|${c.tense}`);
+    if (c.kind === 'conj' && !c.tense) have.add(`${c.wordKey}|conj`);
   }
   return have;
 }
 
 const defaultKinds = (l) => (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']);
-const cardLabel = (s) => (s.tense ? `conj (${s.tense})` : s.kind);
+const cardLabel = (s) => s.kind;
 
-/** The cards asked for, checked: [{ kind, tense? }]. Conjugation cards need a verb whose pos says so. */
+/** The cards asked for, checked: [{ kind }]. Conjugation cards need a verb whose pos says so (1 card per verb). */
 function cardSpecs(l, lemma, pos, kinds, tenses) {
   if (!Array.isArray(kinds)) throw new ToolError(`"${lemma}": cards must be a list of kinds.`);
   const out = [];
@@ -699,11 +697,12 @@ function cardSpecs(l, lemma, pos, kinds, tenses) {
     } else if (k === 'recognize' || k === 'produce') out.push({ kind: k });
     else if (k === 'conj') {
       if (!/(ar|er|ir|ír)$/.test(lemma) || primaryPos(pos) !== 'verb') throw new ToolError(`"${lemma}": conj cards are for verbs, and the word's pos must say "verb" (set it with fill_words pos, e.g. "verb, -ar"; it only fills an empty pos).`);
-      const ts = (Array.isArray(tenses) && tenses.length ? tenses : ['pres']).map((t) => str(t, 8));
-      for (const t of ts) {
-        if (!TENSE_IDS.includes(t)) throw new ToolError(`"${lemma}": tense "${t}" isn't one of ${TENSE_IDS.join(', ')}.`);
-        out.push({ kind: 'conj', tense: t });
+      if (Array.isArray(tenses)) {
+        for (const t of tenses.map((x) => str(x, 8))) {
+          if (!TENSE_IDS.includes(t)) throw new ToolError(`"${lemma}": tense "${t}" isn't one of ${TENSE_IDS.join(', ')}.`);
+        }
       }
+      out.push({ kind: 'conj' });
     } else throw new ToolError(`"${lemma}": card kinds are recognize (word → meaning), produce (meaning → word) and conj (conjugation).`);
   }
   return out;
@@ -714,11 +713,12 @@ async function makeCards(db, lang, lemma, specs, have, now, dry) {
   const wk = `word:${lang}:${lemma}`;
   const made = [], had = [];
   for (const s of specs) {
-    const sig = s.kind === 'conj' ? `${wk}|conj|${s.tense}` : `${wk}|${s.kind}`;
+    const sig = `${wk}|${s.kind}`;
     if (have.has(sig)) { had.push(cardLabel(s)); continue; }
     have.add(sig);
-    const id = s.kind === 'conj' ? `conj-${lemma}-${s.tense}-${now.toString(36)}` : newId(now);
-    const card = { id, lang, kind: s.kind, wordKey: wk, ...(s.tense ? { tense: s.tense } : {}), captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now, via: 'connector' };
+    const id = s.kind === 'conj' ? `conj-${lang}-${lemma}` : newId(now);
+    const extra = s.kind === 'conj' ? { activeTense: null, tenseLast: {}, tenseReps: {}, tenseMisses: {} } : {};
+    const card = { id, lang, kind: s.kind, wordKey: wk, captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now, via: 'connector', ...extra };
     await update(db, `card:${id}`, (c) => c || card, dry);
     made.push(cardLabel(s));
   }
@@ -749,6 +749,9 @@ async function addWords(db, args) {
   }
   const have = await cardIndex(db, lang);
   const added = [], skipped = [];
+  const notes = [];
+  let madeConj = false;
+  let conjOnly = false;
   for (const { item, lemma, fill, specs, filedFrom } of items) {
     let existed = null;
     const saved = await update(db, `word:${lang}:${lemma}`, (w) => {
@@ -758,13 +761,21 @@ async function addWords(db, args) {
     }, dry);
     if (existed) { skipped.push({ lemma, why: 'already there: fill_words adds to it, add_cards gives it cards, set_status changes its status' }); continue; }
     const { made } = await makeCards(db, lang, lemma, specs, have, now, dry);
+    if (made.includes('conj')) {
+      madeConj = true;
+      if (!specs.some((s) => s.kind !== 'conj')) conjOnly = true;
+    }
     added.push({ lemma, ...(filedFrom ? { filed_from: filedFrom } : {}), fields: diff(null, saved, WORD_FIELDS), cards: made });
   }
+  if (dry) notes.push(dryNote);
+  else if (added.length) notes.push('New words join her daily new-word line, so they may not come up today.');
+  if (madeConj && !drilled?.length) notes.push('Conjugation cards wait until at least one tense is turned on in Study → Conjugation tenses.');
+  if (conjOnly) notes.push('A verb with only a conj card needs a recognize or produce card to enter daily review.');
   return {
     ...(dry ? { dry_run: true } : {}),
     added,
     skipped: skipped.length ? skipped : undefined,
-    note: dry ? dryNote : added.length ? 'New cards join her new-card line (a few new words a day), so they may not come up today.' : undefined,
+    note: notes.join(' ') || undefined,
   };
 }
 
@@ -789,16 +800,31 @@ async function addCards(db, args) {
   }
   const have = await cardIndex(db, lang);
   const out = [];
+  let madeConj = false;
+  let conjWithoutVocab = false;
   for (const { r, lemma, specs } of items) {
     const { made, had } = await makeCards(db, lang, lemma, specs, have, now, dry);
-    const status = statusOf(r.value, cardsBy.get(r.key) || []);
+    const existing = cardsBy.get(r.key) || [];
+    const status = statusOf(r.value, existing);
+    const hasVocab = existing.some((c) => WORD_KINDS.has(c.kind) || c.kind === 'cloze' || c.kind === 'listen')
+      || made.some((k) => k === 'recognize' || k === 'produce' || k === 'sign-recognize' || k === 'sign-produce');
+    if (made.includes('conj')) {
+      madeConj = true;
+      if (!hasVocab) conjWithoutVocab = true;
+    }
     out.push({ lemma, made, ...(had.length ? { already_had: had } : {}), ...(status === 'known' && made.length ? { note: 'marked known, so these stay out of review until set_status learning' } : {}) });
   }
+  const notes = [
+    dry && dryNote,
+    missing.length && 'Words not found: add them with add_words.',
+    madeConj && !drilled?.length && 'Conjugation cards wait until at least one tense is turned on in Study → Conjugation tenses.',
+    conjWithoutVocab && 'A verb with only a conj card needs a recognize or produce card to enter daily review.',
+  ].filter(Boolean);
   return {
     ...(dry ? { dry_run: true } : {}),
     words: out,
     not_found: missing.length ? missing : undefined,
-    note: [dry && dryNote, missing.length && 'Words not found: add them with add_words.'].filter(Boolean).join(' ') || undefined,
+    note: notes.join(' ') || undefined,
   };
 }
 
@@ -827,7 +853,7 @@ async function setStatus(db, args) {
     const did = [];
     const setCards = async (paused) => {
       const list = cards.filter((c) => !!c.suspended !== paused);
-      for (const c of list) await update(db, `card:${c.id}`, (x) => x && { ...x, suspended: paused }, dry);
+      for (const c of list) await update(db, `card:${c.id}`, (x) => x && { ...x, suspended: paused, pausedByDrill: false }, dry);
       if (list.length) did.push(`${list.length} card${list.length > 1 ? 's' : ''} ${paused ? 'paused' : 'resumed'}`);
       cards = cards.map((c) => ({ ...c, suspended: paused }));
     };
@@ -888,23 +914,57 @@ async function refileWord(db, args) {
 
   // 2. cards: move, and merge any duplicate word or conjugation card that the right word already has
   const cards = (await db.list('card:')).filter((r) => r.value && r.value.lang === lang);
-  const cardSig = (c) => (c.kind === 'conj' ? `conj|${c.tense}` : WORD_KINDS.has(c.kind) ? c.kind : null);
+  const cardSig = (c) => (c.kind === 'conj' ? (c.tense ? `conj|${c.tense}` : 'conj') : WORD_KINDS.has(c.kind) ? c.kind : null);
   const there = new Map();
   for (const r of cards) {
     if (r.value.wordKey !== toKey) continue;
     const sig = cardSig(r.value);
     if (sig) there.set(sig, r);
   }
+  const mergeConjStats = (a, b) => {
+    const tenseLast = { ...(a.tenseLast || {}) };
+    const tenseReps = { ...(a.tenseReps || {}) };
+    const tenseMisses = { ...(a.tenseMisses || {}) };
+    for (const [t, at] of Object.entries(b.tenseLast || {})) tenseLast[t] = Math.max(tenseLast[t] || 0, at);
+    for (const [t, n] of Object.entries(b.tenseReps || {})) tenseReps[t] = (tenseReps[t] || 0) + n;
+    for (const [t, n] of Object.entries(b.tenseMisses || {})) tenseMisses[t] = (tenseMisses[t] || 0) + n;
+    return { tenseLast, tenseReps, tenseMisses };
+  };
   let moved = 0;
   let merged = 0;
   for (const r of cards.filter((x) => x.value.wordKey === fromKey)) {
     const sig = cardSig(r.value);
     const dup = sig ? there.get(sig) : null;
+    const isUnifiedConj = r.value.kind === 'conj' && !r.value.tense;
     if (dup) {
       const keepMine = (r.value.fsrs?.reps || 0) > (dup.value.fsrs?.reps || 0);
+      if (isUnifiedConj) {
+        const winner = keepMine ? r.value : dup.value;
+        const loser = keepMine ? dup.value : r.value;
+        const targetId = `conj-${lang}-${to}`;
+        const targetKey = `card:${targetId}`;
+        const combined = { ...winner, id: targetId, wordKey: toKey, ...mergeConjStats(winner, loser) };
+        await update(db, targetKey, () => combined);
+        if (r.key !== targetKey) await remove(db, r.key);
+        if (dup.key !== targetKey) await remove(db, dup.key);
+        there.set(sig, { key: targetKey, value: combined });
+        merged++;
+        if (keepMine) moved++;
+        continue;
+      }
       await remove(db, keepMine ? dup.key : r.key);
       merged++;
       if (!keepMine) continue;
+    }
+    if (isUnifiedConj) {
+      const targetId = `conj-${lang}-${to}`;
+      const targetKey = `card:${targetId}`;
+      const movedCard = { ...r.value, id: targetId, wordKey: toKey };
+      await update(db, targetKey, () => movedCard);
+      if (r.key !== targetKey) await remove(db, r.key);
+      if (sig) there.set(sig, { key: targetKey, value: movedCard });
+      moved++;
+      continue;
     }
     await update(db, r.key, (c) => (c ? { ...c, wordKey: toKey } : undefined));
     if (sig) there.set(sig, { ...r, value: { ...r.value, wordKey: toKey } });

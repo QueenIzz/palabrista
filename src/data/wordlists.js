@@ -32,6 +32,9 @@ export function loadLists(l, fetcher = globalThis.fetch) {
   return loading.get(folder);
 }
 
+/** True once any bundled word list for `l` has loaded (or immediately when `l` has no bundled list). */
+export const listsReady = (l) => !folderFor(l) || lists.has(folderFor(l));
+
 /** The bundled frequency list ({ name, credit, words, ranked? }), if loaded. */
 export const builtInFrequency = (l) => lists.get(folderFor(l))?.frequency || null;
 

@@ -166,7 +166,7 @@ test('add_words: new words with cards; existing ones skipped; her fixes followed
   const g = db.rows.get('word:es:grifo').value;
   assert.deepEqual([g.meaning, g.region, g.addedVia], ['tap, faucet', 'spain', 'connector']);
   assert.deepEqual(cardsOf(db, 'word:es:grifo').map((c) => c.kind).sort(), ['produce', 'recognize']);
-  assert.deepEqual(cardsOf(db, 'word:es:aprovechar').map((c) => c.tense || c.kind).sort(), ['pres', 'pret', 'recognize']);
+  assert.deepEqual(cardsOf(db, 'word:es:aprovechar').map((c) => c.tense || c.kind).sort(), ['conj', 'recognize']);
   assert.equal(cardsOf(db, 'word:es:aprovechar')[0].fsrs.state, 'new');
   await assert.rejects(callTool(db, 'add_words', { lang: 'es', words: [{ lemma: 'mesa', meaning: 'table', pos: 'noun', cards: ['conj'] }] }), /verbs/);
   assert.equal(db.rows.get('word:es:mesa'), undefined, 'checked before writing');
@@ -175,12 +175,18 @@ test('add_words: new words with cards; existing ones skipped; her fixes followed
 test('add_cards: makes only the cards a word lacks; dry run makes none', async () => {
   const db = fakeDb({ ...seed(), 'word:es:tener': { lang: 'es', lemma: 'tener', pos: 'verb, -er', createdAt: 5 }, 'conjdrill:es': { lang: 'es', tenses: ['impf'] } });
   const dry = await callTool(db, 'add_cards', { lang: 'es', dry_run: true, words: [{ lemma: 'tener', kinds: ['recognize', 'produce', 'conj'] }] });
-  assert.deepEqual(dry.words[0], { lemma: 'tener', made: ['produce', 'conj (impf)'], already_had: ['recognize'] });
+  assert.deepEqual(dry.words[0], { lemma: 'tener', made: ['produce', 'conj'], already_had: ['recognize'] });
   assert.equal(cardsOf(db, 'word:es:tener').length, 1);
   await callTool(db, 'add_cards', { lang: 'es', words: [{ lemma: 'tener', kinds: ['recognize', 'produce', 'conj'] }] });
   assert.equal(cardsOf(db, 'word:es:tener').length, 3);
   const again = await callTool(db, 'add_cards', { lang: 'es', words: [{ lemma: 'tener', kinds: ['produce'] }, { lemma: 'nada', kinds: ['produce'] }] });
   assert.deepEqual([again.words[0].made, again.not_found], [[], ['nada']]);
+
+  // conj with no drilled tenses and conj-only verb both surface clear notes
+  const db2 = fakeDb({ ...seed(), 'word:es:hablar': { lang: 'es', lemma: 'hablar', pos: 'verb, -ar', createdAt: 5 } });
+  const conjRes = await callTool(db2, 'add_cards', { lang: 'es', words: [{ lemma: 'hablar', kinds: ['conj'] }] });
+  assert.match(conjRes.note, /Conjugation tenses/);
+  assert.match(conjRes.note, /recognize or produce/);
 });
 
 test('set_status: learning brings a known word back with cards; paused and known', async () => {

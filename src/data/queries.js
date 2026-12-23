@@ -5,7 +5,7 @@ import { makeLemmatizer, wordKey, fixesFrom, disambiguateInSentence } from '../m
 import { stageOf, usedInEntry, patternStage } from '../model/stages.js';
 import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../model/patterns.js';
 import { cardsFromCapture, WORD_KINDS } from '../model/capture.js';
-import { review as fsrsReview, newSchedule } from '../model/fsrs.js';
+import { review as fsrsReview, newSchedule, W as FSRS_W } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
 import { fold } from '../model/text.js';
 import { nameFinder } from '../model/names.js';
@@ -13,11 +13,25 @@ import { newId } from './keys.js';
 import { builtInForms, builtInFrequency, builtInAmbiguous } from './wordlists.js';
 
 const DAY = 86_400_000;
-// Easier kinds first: recognizing a word before producing it.
-const KINDS_EASY_FIRST = ['recognize', 'sign-recognize', 'pattern-recognize', 'listen', 'cloze', 'produce', 'sign-produce', 'pattern-produce', 'fix'];
+// Easier kinds first: recognizing a word before producing it; conjugation after vocab, mistakes last.
+const KINDS_EASY_FIRST = ['recognize', 'sign-recognize', 'pattern-recognize', 'listen', 'cloze', 'produce', 'sign-produce', 'pattern-produce', 'conj', 'fix'];
+const VOCAB_KINDS = new Set(['recognize', 'sign-recognize', 'listen', 'cloze', 'produce', 'sign-produce']);
 // Cards of one word (or one pattern) are siblings: one a day, so one doesn't give the other away.
 const sib = (c) => c.wordKey || c.patternKey || null;
-const KIND_ORDER = (c) => KINDS_EASY_FIRST.indexOf(c.kind);
+const KIND_ORDER = (c) => {
+  const i = KINDS_EASY_FIRST.indexOf(c.kind);
+  return i < 0 ? 99 : i;
+};
+
+// A card is "settled" once passed on a later day (or graded Easy on Day 1):
+// FSRS-5's Day-1 Good gives exactly W[2] (~3.173), so requiring > W[2] + epsilon avoids unlocking
+// follow-ups after a single first-day Good while still unlocking immediately on Day-1 Easy.
+export const SETTLED_S = FSRS_W[2] + 0.01;
+export const isSettled = (c) => !!c && !c.suspended && c.fsrs?.state === 'review' && (c.fsrs.stability || 0) >= SETTLED_S;
+export const isLegacyConj = (c) => c?.kind === 'conj' && !!c.tense;
+export const conjCardId = (langId, lemma) => `conj-${langId}-${fold(lemma)}`;
+export const drilledTenses = (store, langId) => store.get(`conjdrill:${langId}`)?.tenses || [];
+const totalTenseMisses = (c) => Object.values(c?.tenseMisses || {}).reduce((a, b) => a + (Number(b) || 0), 0);
 
 // Everything below is computed from the records; cache it until the store changes.
 function cached(store, name, fn) {
@@ -30,7 +44,7 @@ function cached(store, name, fn) {
   return c.v.get(name);
 }
 
-export const settings = (store) => ({ name: '', newPerDay: 15, newPatternsPerDay: 2, dailyMinutes: 20, ...(store.get('settings') || {}) });
+export const settings = (store) => ({ name: '', newPerDay: 15, newPatternsPerDay: 1, dailyMinutes: 20, ...(store.get('settings') || {}) });
 
 export const langs = (store) => cached(store, 'langs', () => store.list('lang:').sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)));
 export const lang = (store, id) => store.get(`lang:${id}`);
@@ -261,72 +275,677 @@ const startOfDay = (now) => {
   return d.getTime();
 };
 
-/** New cards already started today (they count against the daily limit). */
-export function newStartedToday(store, langId, now) {
-  const from = startOfDay(now);
-  return store.list('review:').filter((r) => r.at >= from && r.before === 'new' && (!langId || r.lang === langId)).length;
+/**
+ * Pick which active tense a unified per-verb `conj` card asks next:
+ * - 'review': keeps `activeTense` pinned while in learning/relearning so Again asks the same tense;
+ *   otherwise picks the verb's least-recently-practised active tense, breaking ties by the
+ *   least-recently-practised tense across ALL verbs so no tense starves across sessions.
+ * - 'hardest': prioritizes the tenses missed most on this verb.
+ * - 'practice': prioritizes missed active tenses first, then cycles through all active tenses.
+ */
+export function pickConjTense(store, card, { mode = 'review', offset = 0 } = {}) {
+  if (card?.tense) return card.tense;
+  const active = drilledTenses(store, card?.lang);
+  const pool = active.length ? active : ['pres'];
+  if (mode === 'review') {
+    if (card?.activeTense && pool.includes(card.activeTense)) return card.activeTense;
+    const globalLast = {};
+    for (const c of cards(store, card?.lang)) {
+      if (c.kind !== 'conj' || isLegacyConj(c) || !c.tenseLast) continue;
+      for (const [t, at] of Object.entries(c.tenseLast)) {
+        if ((at || 0) > (globalLast[t] || 0)) globalLast[t] = at;
+      }
+    }
+    let h = 0;
+    const idStr = String(card?.id || '');
+    for (let i = 0; i < idStr.length; i++) h = (h * 31 + idStr.charCodeAt(i)) >>> 0;
+    const ranked = [...pool].sort((a, b) =>
+      (card?.tenseLast?.[a] || 0) - (card?.tenseLast?.[b] || 0)
+      || (globalLast[a] || 0) - (globalLast[b] || 0)
+      || ((pool.indexOf(a) + h) % pool.length) - ((pool.indexOf(b) + h) % pool.length));
+    return ranked[0];
+  }
+  const misses = (t) => card?.tenseMisses?.[t] || 0;
+  if (mode === 'hardest') {
+    const missed = pool.filter((t) => misses(t) > 0).sort((a, b) => misses(b) - misses(a) || (card?.tenseLast?.[a] || 0) - (card?.tenseLast?.[b] || 0));
+    const list = missed.length ? missed : pool;
+    return list[offset % list.length];
+  }
+  const ordered = [...pool].sort((a, b) => misses(b) - misses(a) || (card?.tenseLast?.[a] || 0) - (card?.tenseLast?.[b] || 0));
+  return ordered[offset % ordered.length];
 }
 
-/** New pattern cards already started today. */
-export function newPatternsStartedToday(store, langId, now) {
-  const from = startOfDay(now);
-  return store.list('review:').filter((r) => r.at >= from && r.before === 'new' && (!langId || r.lang === langId) && store.get(`card:${r.cardId}`)?.patternKey).length;
+/** Which person (0..4) a Conjugation card asks: uses per-tense rep count so 5 active tenses never lock to 1 person. */
+export function conjPersonFor(card, tense, offset = 0) {
+  const reps = (tense && card?.tenseReps?.[tense]) || 0;
+  const tSeed = tense ? tense.charCodeAt(0) + tense.charCodeAt(tense.length - 1) : 0;
+  return (reps * 2 + String(card?.id || '').length + tSeed + offset) % 5;
 }
 
 /**
- * Today's review queue for one language (or all when `langId` is null): due cards first, the most
- * overdue first, then new cards up to the daily limit, in the order they were made (with a small
- * daily slice reserved for new patterns so a word backlog doesn't starve them).
+ * Migrate legacy per-tense `conj` cards to 1 unified card per verb (`conj-<lang>-<lemma>`) and
+ * create missing unified `conj` cards ONLY for verbs that have actually been reviewed at least once.
+ * Safe and idempotent across devices.
  */
+export function migrateConjCards(store, langId, isVerbFn = null, now = Date.now()) {
+  const tenses = drilledTenses(store, langId);
+  const allLangCards = cards(store, langId);
+  const known = knownKeys(store, langId);
+  const legacyByWord = new Map();
+  const unifiedByWord = new Map();
+  const reviewedWords = new Set();
+
+  for (const c of allLangCards) {
+    if (!c.wordKey) continue;
+    if (c.kind === 'conj') {
+      if (isLegacyConj(c)) {
+        if (!legacyByWord.has(c.wordKey)) legacyByWord.set(c.wordKey, []);
+        legacyByWord.get(c.wordKey).push(c);
+        if ((c.fsrs?.reps || 0) > 0 || c.fsrs?.state !== 'new') reviewedWords.add(c.wordKey);
+      } else {
+        unifiedByWord.set(c.wordKey, c);
+      }
+    } else if (VOCAB_KINDS.has(c.kind) && ((c.fsrs?.reps || 0) > 0 || c.fsrs?.state !== 'new')) {
+      reviewedWords.add(c.wordKey);
+    }
+  }
+
+  let migrated = 0;
+  let removedLegacy = 0;
+  const remap = new Map();
+  const hasLegacyHistory = (lc) => (lc.fsrs?.reps || 0) > 0 || lc.fsrs?.state !== 'new';
+
+  for (const [wk, legList] of legacyByWord) {
+    const w = store.get(wk);
+    const lemma = w?.lemma || wk.split(':').slice(2).join(':');
+    const uid = conjCardId(langId, lemma);
+    let unified = unifiedByWord.get(wk) || store.get(`card:${uid}`);
+    const isKnownWord = known.has(wk);
+    const eligible = !!w && !isKnownWord && reviewedWords.has(wk) && (!isVerbFn || isVerbFn(w));
+
+    const best = [...legList].sort((a, b) =>
+      (b.fsrs?.reps || 0) - (a.fsrs?.reps || 0)
+      || (b.fsrs?.stability || 0) - (a.fsrs?.stability || 0)
+      || (a.createdAt || 0) - (b.createdAt || 0))[0];
+    const legTenseLast = {};
+    const legTenseReps = {};
+    const legTenseMisses = {};
+    for (const lc of legList) {
+      if (!lc.tense) continue;
+      if ((lc.fsrs?.reps || 0) > 0) legTenseReps[lc.tense] = (legTenseReps[lc.tense] || 0) + lc.fsrs.reps;
+      if (lc.fsrs?.last) legTenseLast[lc.tense] = Math.max(legTenseLast[lc.tense] || 0, lc.fsrs.last);
+      if ((lc.fsrs?.lapses || 0) > 0) legTenseMisses[lc.tense] = (legTenseMisses[lc.tense] || 0) + lc.fsrs.lapses;
+    }
+    const allManuallyPaused = legList.every((c) => c.suspended && c.pausedByDrill !== true);
+    const allDrillPaused = !allManuallyPaused && !tenses.length && legList.every((c) => c.suspended && c.pausedByDrill === true);
+    const earliestCreated = Math.min(...legList.map((c) => c.createdAt || now));
+
+    if (eligible && !unified) {
+      unified = {
+        id: uid, lang: langId, kind: 'conj', wordKey: wk, captureId: null,
+        fsrs: best?.fsrs?.state && best.fsrs.state !== 'new' ? { ...best.fsrs } : newSchedule(now),
+        suspended: allManuallyPaused || allDrillPaused,
+        ...(allManuallyPaused ? { pausedByDrill: false } : allDrillPaused ? { pausedByDrill: true } : {}),
+        createdAt: earliestCreated,
+        activeTense: null, tenseLast: legTenseLast, tenseReps: legTenseReps, tenseMisses: legTenseMisses,
+      };
+      store.put(`card:${uid}`, unified);
+      unifiedByWord.set(wk, unified);
+      migrated++;
+    } else if (unified && legList.some(hasLegacyHistory)) {
+      // Merge reviewed legacy stats into an existing unified card (e.g., blank card made by connector).
+      const mergedLast = { ...(unified.tenseLast || {}) };
+      const mergedReps = { ...(unified.tenseReps || {}) };
+      const mergedMisses = { ...(unified.tenseMisses || {}) };
+      for (const [t, at] of Object.entries(legTenseLast)) mergedLast[t] = Math.max(mergedLast[t] || 0, at);
+      for (const [t, n] of Object.entries(legTenseReps)) mergedReps[t] = (mergedReps[t] || 0) + n;
+      for (const [t, n] of Object.entries(legTenseMisses)) mergedMisses[t] = (mergedMisses[t] || 0) + n;
+      const adoptSchedule = best?.fsrs?.state && best.fsrs.state !== 'new'
+        && (unified.fsrs?.state === 'new' || (best.fsrs.reps || 0) > (unified.fsrs?.reps || 0));
+      const nextUnified = {
+        ...unified,
+        ...(adoptSchedule ? { fsrs: { ...best.fsrs } } : {}),
+        ...(unified.fsrs?.state === 'new' && allManuallyPaused ? { suspended: true, pausedByDrill: false } : {}),
+        createdAt: Math.min(unified.createdAt || now, earliestCreated),
+        tenseLast: mergedLast,
+        tenseReps: mergedReps,
+        tenseMisses: mergedMisses,
+      };
+      store.put(`card:${unified.id}`, nextUnified);
+      unified = nextUnified;
+      unifiedByWord.set(wk, unified);
+      migrated++;
+    }
+
+    if (unified) {
+      for (const lc of legList) remap.set(lc.id, unified.id);
+    }
+    // Never delete a reviewed legacy card unless it was actually migrated/merged into a unified card.
+    for (const lc of legList) {
+      if (!unified && hasLegacyHistory(lc)) continue;
+      store.remove(`card:${lc.id}`);
+      removedLegacy++;
+    }
+  }
+
+  if (remap.size > 0) {
+    for (const m of store.list('mix:').filter((x) => x.lang === langId && Array.isArray(x.cardIds))) {
+      let changed = false;
+      const nextIds = [];
+      const seen = new Set();
+      for (const cid of m.cardIds) {
+        const mapped = remap.get(cid) || cid;
+        if (mapped !== cid) changed = true;
+        if (!seen.has(mapped)) {
+          seen.add(mapped);
+          nextIds.push(mapped);
+        } else {
+          changed = true;
+        }
+      }
+      if (changed) store.put(`mix:${m.id}`, { ...m, cardIds: nextIds, updatedAt: now });
+    }
+  }
+
+  let made = 0;
+  if (tenses.length > 0) {
+    for (const w of words(store, langId)) {
+      if (known.has(w.key) || w.stage === 5 || !reviewedWords.has(w.key)) continue;
+      if (isVerbFn && !isVerbFn(w)) continue;
+      if (unifiedByWord.has(w.key)) continue;
+      const uid = conjCardId(langId, w.lemma);
+      if (store.get(`card:${uid}`)) continue;
+      store.put(`card:${uid}`, {
+        id: uid, lang: langId, kind: 'conj', wordKey: w.key, captureId: null,
+        fsrs: newSchedule(now), suspended: false, createdAt: now,
+        activeTense: null, tenseLast: {}, tenseReps: {}, tenseMisses: {},
+      });
+      made++;
+    }
+  }
+
+  return { made, migrated, removedLegacy };
+}
+
+/** Set of wordKeys whose `recognize` (or `sign-recognize`) card rests because its production card is settled. */
+function restingRecognizeSets(allCards) {
+  const spoken = new Set();
+  const signed = new Set();
+  for (const c of allCards) {
+    if (!c.wordKey || !isSettled(c)) continue;
+    if (c.kind === 'produce') spoken.add(c.wordKey);
+    else if (c.kind === 'sign-produce') signed.add(c.wordKey);
+  }
+  return { spoken, signed };
+}
+
+function isRestingIn(c, sets) {
+  if (!c?.wordKey) return false;
+  if (c.kind === 'recognize') return sets.spoken.has(c.wordKey);
+  if (c.kind === 'sign-recognize') return sets.signed.has(c.wordKey);
+  return false;
+}
+
+/** True when a word's Recognize card is resting automatically because its Recall card is settled. */
+export function isCardResting(store, card) {
+  if (!card?.wordKey || (card.kind !== 'recognize' && card.kind !== 'sign-recognize')) return false;
+  const prodKind = card.kind === 'sign-recognize' ? 'sign-produce' : 'produce';
+  return cards(store, card.lang).some((c) => c.wordKey === card.wordKey && c.kind === prodKind && isSettled(c));
+}
+
+function inferReviewSlot(store, r) {
+  if (r.slot) return r.slot;
+  const c = store.get(`card:${r.cardId}`);
+  if (!c) {
+    const cid = String(r.cardId || '');
+    if (cid.startsWith('conj-')) return 'unlock';
+    if (cid.startsWith('fix-')) return 'fix';
+    return 'word';
+  }
+  if (c.kind === 'fix') return 'fix';
+  if (c.kind === 'conj') return 'unlock';
+  if (c.patternKey) return c.kind === 'pattern-recognize' ? 'pattern' : 'unlock';
+  if (c.kind === 'recognize' || c.kind === 'sign-recognize') return 'word';
+  if (c.wordKey && VOCAB_KINDS.has(c.kind)) {
+    const easier = cards(store, c.lang).some((o) =>
+      o.wordKey === c.wordKey && !o.suspended && VOCAB_KINDS.has(o.kind) && KIND_ORDER(o) < KIND_ORDER(c));
+    return easier ? 'unlock' : 'word';
+  }
+  return 'word';
+}
+
+function inferWordTier(store, r) {
+  if (r.tier) return r.tier;
+  const c = store.get(`card:${r.cardId}`);
+  const w = c?.wordKey ? store.get(c.wordKey) : null;
+  if (!w) return 'normal';
+  if (w.priority === 'first') return 'first';
+  if (w.priority === 'later') return 'later';
+  return 'normal';
+}
+
+/** Breakdown of today's completed reviews for one language (or all when langId is null). */
+export function todaySlots(store, langId, now = Date.now()) {
+  const from = startOfDay(now);
+  const out = { word: 0, normalWord: 0, startNow: 0, pattern: 0, unlock: 0, fix: 0, dueReviewDone: 0, freshDone: 0 };
+  for (const r of store.list('review:')) {
+    if (r.at < from || (langId && r.lang !== langId)) continue;
+    if (r.before === 'new') {
+      const slot = inferReviewSlot(store, r);
+      if (slot === 'startNow') {
+        out.startNow++;
+      } else if (slot === 'word') {
+        out.word++;
+        if (inferWordTier(store, r) === 'normal') out.normalWord++;
+      } else if (slot in out) {
+        out[slot]++;
+      }
+      out.freshDone++;
+    } else if (r.before === 'review') {
+      out.dueReviewDone++;
+    }
+  }
+  return out;
+}
+
+/** New words already started today (they count against `newPerDay`). */
+export function newStartedToday(store, langId, now) {
+  return todaySlots(store, langId, now).word;
+}
+
+/** New patterns already started today (they count against `newPatternsPerDay`). */
+export function newPatternsStartedToday(store, langId, now) {
+  return todaySlots(store, langId, now).pattern;
+}
+
+/**
+ * Single source of truth for the untouched-word introduction line for one language:
+ * `startOn` ("Start today") → `priority: 'first'` → normal words alternating between
+ * most-recently-met captures and longest-waiting backlog words → expired `later` words.
+ * Each entry: `{ wordKey, card, tier, fresh, createdAt }`.
+ */
+export function newWordLine(store, langId, now = Date.now()) {
+  const known = knownKeys(store, langId);
+  const from = startOfDay(now);
+  const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
+  const restSets = restingRecognizeSets(allLang);
+
+  // A word is "started" once any of its vocab cards has left `new` (excluding conj & fix).
+  const startedVocab = new Set();
+  const vocabByWord = new Map();
+  for (const c of allLang) {
+    if (!c.wordKey || !VOCAB_KINDS.has(c.kind)) continue;
+    if (c.fsrs.state !== 'new') startedVocab.add(c.wordKey);
+    if (c.suspended || known.has(c.wordKey) || isRestingIn(c, restSets)) continue;
+    if (!vocabByWord.has(c.wordKey)) vocabByWord.set(c.wordKey, []);
+    vocabByWord.get(c.wordKey).push(c);
+  }
+
+  const latestCap = new Map();
+  for (const cap of captures(store, langId)) {
+    if (!cap.lemma) continue;
+    const wk = wordKey(langId, cap.lemma);
+    const at = cap.createdAt || 0;
+    if (at > (latestCap.get(wk) || 0)) latestCap.set(wk, at);
+  }
+
+  const startNowList = [];
+  const firstList = [];
+  const normalItems = [];
+  const laterList = [];
+
+  for (const [wk, list] of vocabByWord) {
+    if (startedVocab.has(wk)) continue;
+    const newCards = list.filter((c) => c.fsrs.state === 'new');
+    if (!newCards.length) continue;
+    const w = store.get(wk) || {};
+    if (w.priority === 'later' && (w.laterUntil || 0) > now) continue;
+    newCards.sort((a, b) => KIND_ORDER(a) - KIND_ORDER(b) || (a.createdAt || 0) - (b.createdAt || 0));
+    const entryCard = newCards[0];
+    const createdAt = Math.min(...newCards.map((c) => c.createdAt || 0));
+    const capAt = latestCap.get(wk) || 0;
+    const item = { wordKey: wk, card: entryCard, createdAt, capAt };
+    if (w.startOn && w.startOn <= from) startNowList.push({ ...item, tier: 'startNow', fresh: capAt > 0 });
+    else if (w.priority === 'first') firstList.push({ ...item, tier: 'first', fresh: capAt > 0 });
+    else if (w.priority === 'later') laterList.push({ ...item, tier: 'later', fresh: capAt > 0 });
+    else normalItems.push(item);
+  }
+
+  const byOldest = (a, b) => a.createdAt - b.createdAt;
+  startNowList.sort(byOldest);
+  firstList.sort(byOldest);
+  laterList.sort(byOldest);
+
+  const freshPool = normalItems.filter((x) => x.capAt > 0).sort((a, b) => b.capAt - a.capAt);
+  const backlogPool = [...normalItems].sort(byOldest);
+  const picked = new Set();
+  const normalMixed = [];
+  let fi = 0;
+  let bi = 0;
+  const normalWordsDone = todaySlots(store, langId, now).normalWord;
+  // Alternate fresh capture vs. oldest backlog using ONLY normal-tier introductions so grading
+  // Start-today or First-priority words never flips normal fresh/backlog parity mid-session.
+  let side = (Math.floor(from / DAY) + normalWordsDone) % 2;
+
+  while (normalMixed.length < normalItems.length) {
+    const takeFresh = () => {
+      while (fi < freshPool.length && picked.has(freshPool[fi].wordKey)) fi++;
+      if (fi >= freshPool.length) return false;
+      const it = freshPool[fi++];
+      picked.add(it.wordKey);
+      normalMixed.push({ ...it, tier: 'normal', fresh: true });
+      return true;
+    };
+    const takeBacklog = () => {
+      while (bi < backlogPool.length && picked.has(backlogPool[bi].wordKey)) bi++;
+      if (bi >= backlogPool.length) return false;
+      const it = backlogPool[bi++];
+      picked.add(it.wordKey);
+      normalMixed.push({ ...it, tier: 'normal', fresh: false });
+      return true;
+    };
+    const ok = side === 0 ? (takeFresh() || takeBacklog()) : (takeBacklog() || takeFresh());
+    if (!ok) break;
+    side = 1 - side;
+  }
+
+  return [...startNowList, ...firstList, ...normalMixed, ...laterList];
+}
+
 export function knownKeys(store, langId) {
   return new Set(store.list('word:').filter((w) => (w.knownAt || w.stageOverride === 5) && (!langId || w.lang === langId)).map((w) => wordKey(w.lang, w.lemma)));
 }
 
-export function dueQueue(store, langId, now = Date.now()) {
-  // Words she marked as already known stay out of review (their cards wait, untouched).
+/**
+ * Internal queue builder for one language (or all languages when langId is null):
+ * 1. Due learning/relearning cards come first (never buried by themselves).
+ * 2. Due review cards (one per word/pattern per day; lower-stability card wins, siblings held for tomorrow).
+ * 3. Fresh lanes (all respecting 1 card per word/pattern per day):
+ *    - Start-today promises (past the daily cap)
+ *    - Fix (diario mistakes): max 1/day, outside word budget, newest first
+ *    - Pattern introductions: up to `newPatternsPerDay` (default 1), separate from `newPerDay`
+ *    - Word introductions: up to `newPerDay` from `newWordLine` (alternating fresh capture & oldest backlog)
+ *    - Unlocks: next ladder card of already-started words/patterns once gating card is `settled`,
+ *      capped at `newPerDay` as a burst guard (`conj` unlocks once `recognize` is settled).
+ * 4. Fresh cards are interleaved evenly through `dueReview` using today's completed counts so
+ *    stopping early still delivers new words and grading/Undo causes zero jitter.
+ */
+function buildQueue(store, langId, now = Date.now()) {
   const known = knownKeys(store, langId);
-  const all = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)));
-  const due = all.filter((c) => c.fsrs.state !== 'new' && c.fsrs.due <= now).sort((a, b) => a.fsrs.due - b.fsrs.due);
   const ids = langId ? [langId] : langs(store).map((l) => l.id);
   const { newPerDay: limit, newPatternsPerDay: patLimit } = settings(store);
-  // A word's other cards wait for another day once one of them has been seen today, so the
-  // reverse card doesn't give away the answer (Anki calls this burying siblings).
   const from = startOfDay(now);
-  const seenToday = new Set(all.filter((c) => c.fsrs.last && c.fsrs.last >= from && sib(c)).map(sib));
-  const fresh = [];
-  const reserved = new Set();
-  // Priority (word page / Common words): "first" jumps the new-card line; "later" waits behind every
-  // other new card and never before its laterUntil (two months after she chose it).
-  const prio = new Map(store.list('word:').filter((w) => (w.priority || w.startOn) && (!langId || w.lang === langId)).map((w) => [wordKey(w.lang, w.lemma), w]));
-  // "Start today" (startOn, a day stamp) goes before everything and past the daily limit: it's a promise.
-  const startNow = (c) => { const w = prio.get(c.wordKey); return !!w?.startOn && w.startOn <= from; };
-  const rankOf = (c) => (startNow(c) ? -1 : ({ first: 0, later: 2 })[prio.get(c.wordKey)?.priority] ?? 1);
-  const waitingLater = (c) => { const w = prio.get(c.wordKey); return w?.priority === 'later' && (w.laterUntil || 0) > now; };
+
+  const dueLearning = [];
+  const dueReviewAll = [];
+  const heldDue = [];
+  const freshAll = [];
+  const startNowIds = new Set();
+  const breakdown = { due: 0, newWords: 0, patterns: 0, unlocks: 0, fixes: 0 };
+  let totalDueDone = 0;
+  let totalFreshDone = 0;
+
   for (const id of ids) {
-    let left = Math.max(0, limit - newStartedToday(store, id, now));
-    const taken = new Set(seenToday);
-    const candidates = all.filter((c) => c.lang === id && c.fsrs.state === 'new' && !waitingLater(c)).sort((a, b) => rankOf(a) - rankOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b));
-    let patLeft = Math.min(left, Math.max(0, patLimit - newPatternsStartedToday(store, id, now)));
-    for (const c of candidates) {
-      if (patLeft <= 0) break;
-      if (!c.patternKey || taken.has(c.patternKey)) continue;
-      taken.add(c.patternKey);
-      reserved.add(c.id);
-      fresh.push(c);
-      patLeft--;
-      left--;
+    const rawLang = cards(store, id).filter((c) => !isLegacyConj(c));
+    const restSets = restingRecognizeSets(rawLang);
+    const active = rawLang.filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && !isRestingIn(c, restSets));
+    const slots = todaySlots(store, id, now);
+    totalDueDone += slots.dueReviewDone;
+    totalFreshDone += slots.freshDone;
+
+    // Track which card IDs of each word/pattern have already been reviewed today.
+    const seenToday = new Map();
+    for (const c of rawLang) {
+      if (c.fsrs.last && c.fsrs.last >= from && sib(c)) {
+        if (!seenToday.has(sib(c))) seenToday.set(sib(c), new Set());
+        seenToday.get(sib(c)).add(c.id);
+      }
     }
-    for (const c of candidates) {
-      if (reserved.has(c.id)) continue;
-      if (left <= 0 && !startNow(c)) break;
-      if (sib(c) && taken.has(sib(c))) continue;
-      if (sib(c)) taken.add(sib(c));
-      fresh.push(c);
-      left--;
+    const otherSeenToday = (c) => {
+      const k = sib(c);
+      if (!k) return false;
+      const set = seenToday.get(k);
+      if (!set || !set.size) return false;
+      return set.size > 1 || !set.has(c.id);
+    };
+    const anySeenToday = (k) => !!(k && seenToday.get(k)?.size);
+
+    const taken = new Set();
+
+    // 1a. Learning / relearning cards due now (return immediately, never buried by themselves).
+    const learningDue = active
+      .filter((c) => (c.fsrs.state === 'learning' || c.fsrs.state === 'relearning') && c.fsrs.due <= now)
+      .sort((a, b) => a.fsrs.due - b.fsrs.due);
+    for (const c of learningDue) {
+      const k = sib(c);
+      if (k && taken.has(k)) {
+        heldDue.push(c);
+        continue;
+      }
+      if (k) taken.add(k);
+      dueLearning.push(c);
+    }
+
+    // 1b. Review cards due now (one per word/pattern per day; lower stability first; siblings held for tomorrow).
+    const revDue = active.filter((c) => c.fsrs.state === 'review' && c.fsrs.due <= now);
+    const bySib = new Map();
+    for (const c of revDue) {
+      const k = sib(c) || c.id;
+      if (!bySib.has(k)) bySib.set(k, []);
+      bySib.get(k).push(c);
+    }
+    const langDueRev = [];
+    for (const [, group] of bySib) {
+      const k = sib(group[0]);
+      if (k && taken.has(k)) {
+        for (const c of group) heldDue.push(c);
+        continue;
+      }
+      const eligible = [];
+      for (const c of group) {
+        if (otherSeenToday(c)) heldDue.push(c);
+        else eligible.push(c);
+      }
+      if (!eligible.length) continue;
+      eligible.sort((a, b) => (a.fsrs.stability || 0) - (b.fsrs.stability || 0) || a.fsrs.due - b.fsrs.due || KIND_ORDER(a) - KIND_ORDER(b));
+      langDueRev.push(eligible[0]);
+      if (k) taken.add(k);
+      for (let i = 1; i < eligible.length; i++) heldDue.push(eligible[i]);
+    }
+    langDueRev.sort((a, b) => a.fsrs.due - b.fsrs.due);
+    dueReviewAll.push(...langDueRev);
+
+    // Group active cards by wordKey & patternKey for unlock / pattern checks.
+    const byWord = new Map();
+    const byPat = new Map();
+    for (const c of rawLang) {
+      if (c.wordKey && !known.has(c.wordKey)) {
+        if (!byWord.has(c.wordKey)) byWord.set(c.wordKey, []);
+        byWord.get(c.wordKey).push(c);
+      }
+      if (c.patternKey) {
+        if (!byPat.has(c.patternKey)) byPat.set(c.patternKey, []);
+        byPat.get(c.patternKey).push(c);
+      }
+    }
+
+    // 2. Word introductions (from newWordLine — Start-today promises & First-priority words first, then up to `newPerDay`).
+    const line = newWordLine(store, id, now);
+    let wordLeft = Math.max(0, limit - slots.word);
+    const langStartNow = [];
+    const langFirstWords = [];
+    const langWordIntros = [];
+    for (const item of line) {
+      const isStartNow = item.tier === 'startNow';
+      if (!isStartNow && wordLeft <= 0) break;
+      if (taken.has(item.wordKey) || anySeenToday(item.wordKey)) continue;
+      taken.add(item.wordKey);
+      if (isStartNow) {
+        startNowIds.add(item.card.id);
+        langStartNow.push(item.card);
+      } else if (item.tier === 'first') {
+        langFirstWords.push(item.card);
+        wordLeft--;
+      } else {
+        langWordIntros.push(item.card);
+        wordLeft--;
+      }
+      breakdown.newWords++;
+    }
+
+    // 3. Mistakes (`fix`): max 1/day outside word budget, newest first so fresh diario fixes surface immediately.
+    let fixLeft = Math.max(0, 1 - slots.fix);
+    const langFixes = [];
+    if (fixLeft > 0) {
+      const fixCands = active
+        .filter((c) => c.kind === 'fix' && c.fsrs.state === 'new')
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      for (const c of fixCands) {
+        if (fixLeft <= 0) break;
+        const k = sib(c);
+        if (k && (taken.has(k) || anySeenToday(k))) continue;
+        if (k) taken.add(k);
+        langFixes.push(c);
+        fixLeft--;
+        breakdown.fixes++;
+      }
+    }
+
+    // 4. Pattern introductions: up to `newPatternsPerDay` (default 1), separate from `newPerDay`.
+    let patLeft = Math.max(0, patLimit - slots.pattern);
+    const langPats = [];
+    if (patLeft > 0) {
+      const untouchedPats = [];
+      for (const [pk, list] of byPat) {
+        if (taken.has(pk) || anySeenToday(pk)) continue;
+        if (list.some((c) => c.fsrs.state !== 'new')) continue;
+        const avail = list.filter((c) => !c.suspended && c.fsrs.state === 'new').sort((a, b) => KIND_ORDER(a) - KIND_ORDER(b) || (a.createdAt || 0) - (b.createdAt || 0));
+        if (!avail.length) continue;
+        untouchedPats.push({ pk, card: avail[0], createdAt: Math.min(...avail.map((c) => c.createdAt || 0)) });
+      }
+      untouchedPats.sort((a, b) => a.createdAt - b.createdAt || a.pk.localeCompare(b.pk));
+      for (const item of untouchedPats) {
+        if (patLeft <= 0) break;
+        taken.add(item.pk);
+        langPats.push(item.card);
+        patLeft--;
+        breakdown.patterns++;
+      }
+    }
+
+    // 5. Unlocks: next ladder card of already-started words & patterns once gating card is `settled`,
+    // capped at `newPerDay` purely as a burst guard. `conj` unlocks as soon as `recognize` is settled.
+    let unlockLeft = Math.max(0, limit - slots.unlock);
+    const langUnlocks = [];
+    if (unlockLeft > 0) {
+      const unlockCands = [];
+      const hasDrilledTenses = drilledTenses(store, id).length > 0;
+
+      for (const [wk, list] of byWord) {
+        if (taken.has(wk) || anySeenToday(wk)) continue;
+        const vocab = list.filter((c) => VOCAB_KINDS.has(c.kind) && !c.suspended && !isRestingIn(c, restSets));
+        const startedVocab = list.filter((c) => VOCAB_KINDS.has(c.kind) && c.fsrs.state !== 'new');
+        if (!startedVocab.length) continue;
+
+        // Next vocab follow-up card (listen / cloze / produce): requires the furthest active started vocab card
+        // to be settled, OR lets the next card through when every started vocab card has been paused.
+        const unstartedVocab = vocab.filter((c) => c.fsrs.state === 'new').sort((a, b) => KIND_ORDER(a) - KIND_ORDER(b) || (a.createdAt || 0) - (b.createdAt || 0));
+        const activeStartedVocab = startedVocab.filter((c) => !c.suspended).sort((a, b) => KIND_ORDER(b) - KIND_ORDER(a));
+        let vocabCand = null;
+        if (unstartedVocab.length) {
+          if (activeStartedVocab.length && isSettled(activeStartedVocab[0])) {
+            vocabCand = { card: unstartedVocab[0], since: activeStartedVocab[0].fsrs.last || 0 };
+          } else if (!activeStartedVocab.length) {
+            vocabCand = { card: unstartedVocab[0], since: Math.max(...startedVocab.map((c) => c.fsrs.last || c.createdAt || 0)) };
+          }
+        }
+
+        // Conjugation unlock: once `recognize` is settled (or for words without active recognize, once another active started vocab card is settled).
+        let conjCand = null;
+        const conjNew = hasDrilledTenses ? list.find((c) => c.kind === 'conj' && !c.suspended && c.fsrs.state === 'new') : null;
+        if (conjNew) {
+          const recCard = list.find((c) => c.kind === 'recognize' && !c.suspended);
+          const prodCard = list.find((c) => c.kind === 'produce' && !c.suspended);
+          const gate = recCard
+            ? (isSettled(recCard) ? recCard : (isSettled(prodCard) ? prodCard : null))
+            : activeStartedVocab.find((c) => isSettled(c)) || null;
+          if (gate) conjCand = { card: conjNew, since: gate.fsrs.last || 0 };
+        }
+
+        // At most one card per word per day: vocab follow-up goes ahead of conj when both become eligible on the same day.
+        const chosen = vocabCand || conjCand;
+        if (chosen) unlockCands.push({ key: wk, ...chosen });
+      }
+
+      for (const [pk, list] of byPat) {
+        if (taken.has(pk) || anySeenToday(pk)) continue;
+        const started = list.filter((c) => c.fsrs.state !== 'new');
+        if (!started.length) continue;
+        const unstarted = list.filter((c) => !c.suspended && c.fsrs.state === 'new').sort((a, b) => KIND_ORDER(a) - KIND_ORDER(b));
+        if (!unstarted.length) continue;
+        const activeStarted = started.filter((c) => !c.suspended);
+        const gate = activeStarted.find((c) => isSettled(c));
+        if (gate) unlockCands.push({ key: pk, card: unstarted[0], since: gate.fsrs.last || 0 });
+        else if (!activeStarted.length) unlockCands.push({ key: pk, card: unstarted[0], since: Math.max(...started.map((c) => c.fsrs.last || c.createdAt || 0)) });
+      }
+
+      unlockCands.sort((a, b) => a.since - b.since || KIND_ORDER(a.card) - KIND_ORDER(b.card) || (a.card.createdAt || 0) - (b.card.createdAt || 0));
+      for (const u of unlockCands) {
+        if (unlockLeft <= 0) break;
+        if (taken.has(u.key)) continue;
+        taken.add(u.key);
+        langUnlocks.push(u.card);
+        unlockLeft--;
+        breakdown.unlocks++;
+      }
+    }
+
+    freshAll.push(...langStartNow, ...langFirstWords, ...langFixes, ...langPats, ...langWordIntros, ...langUnlocks);
+  }
+
+  dueLearning.sort((a, b) => a.fsrs.due - b.fsrs.due);
+  dueReviewAll.sort((a, b) => a.fsrs.due - b.fsrs.due);
+  breakdown.due = dueLearning.length + dueReviewAll.length;
+
+  // Interleave fresh cards evenly through dueReview using today's completed counts (invariant across grades & Undo).
+  const interleaved = [];
+  const totalDue = totalDueDone + dueReviewAll.length;
+  const totalFresh = totalFreshDone + freshAll.length;
+  let di = 0;
+  let fi = 0;
+  let dDone = totalDueDone;
+  let fDone = totalFreshDone;
+
+  while (di < dueReviewAll.length || fi < freshAll.length) {
+    if (di >= dueReviewAll.length) {
+      interleaved.push(freshAll[fi++]);
+      fDone++;
+    } else if (fi >= freshAll.length) {
+      interleaved.push(dueReviewAll[di++]);
+      dDone++;
+    } else if (startNowIds.has(freshAll[fi].id)) {
+      interleaved.push(freshAll[fi++]);
+      fDone++;
+    } else if ((dDone + 1) / totalDue <= (fDone + 1) / totalFresh) {
+      interleaved.push(dueReviewAll[di++]);
+      dDone++;
+    } else {
+      interleaved.push(freshAll[fi++]);
+      fDone++;
     }
   }
-  const orderOf = (c) => (reserved.has(c.id) ? 0.5 : rankOf(c));
-  return [...due, ...fresh.sort((a, b) => orderOf(a) - orderOf(b) || a.createdAt - b.createdAt || KIND_ORDER(a) - KIND_ORDER(b))];
+
+  return { queue: [...dueLearning, ...interleaved], heldDue, breakdown };
+}
+
+export function dueQueue(store, langId, now = Date.now()) {
+  return buildQueue(store, langId, now).queue;
+}
+
+/** Accurate counts of today's review queue (separating brand-new words from follow-ups, patterns, and mistakes). */
+export function queueSummary(store, langId, now = Date.now()) {
+  const { queue, breakdown } = buildQueue(store, langId, now);
+  return { total: queue.length, ...breakdown };
 }
 
 /**
@@ -337,15 +956,23 @@ export function dueQueue(store, langId, now = Date.now()) {
  */
 export function reviewStatus(store, langId, now = Date.now()) {
   const from = startOfDay(now);
-  const due = dueQueue(store, langId, now);
+  const { queue: due, heldDue, breakdown } = buildQueue(store, langId, now);
   const fresh = due.filter((c) => !(c.fsrs.last && c.fsrs.last >= from));
   const again = due.length - fresh.length;
   const reviewedToday = store.list('review:').some((r) => (!langId || r.lang === langId) && r.at >= from);
   const known = knownKeys(store, langId);
-  const upcoming = cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > now);
-  const next = upcoming.length ? Math.min(...upcoming.map((c) => c.fsrs.due)) : null;
-  const nextCount = next == null ? 0 : upcoming.filter((c) => c.fsrs.due < startOfDay(next) + DAY).length;
-  return { due, fresh, again, reviewedToday, done: reviewedToday && !fresh.length, next, nextCount, later: laterToday(store, langId, now) };
+  const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
+  const restSets = restingRecognizeSets(allLang);
+  const tomorrow = from + DAY;
+  const upcoming = [
+    ...allLang
+      .filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && !isRestingIn(c, restSets) && c.fsrs.state !== 'new' && c.fsrs.due > now)
+      .map((c) => c.fsrs.due),
+    ...heldDue.map(() => tomorrow),
+  ];
+  const next = upcoming.length ? Math.min(...upcoming) : null;
+  const nextCount = next == null ? 0 : upcoming.filter((d) => d < startOfDay(next) + DAY).length;
+  return { due, fresh, again, reviewedToday, done: reviewedToday && !fresh.length, next, nextCount, later: laterToday(store, langId, now), breakdown };
 }
 
 /** "in 3 h", "in 12 min", "tomorrow", "on Fri": when a time comes, in plain words. */
@@ -361,7 +988,9 @@ export function whenText(at, now = Date.now()) {
 /** Cards that come back later today (learning steps), for "3 more in 10 min". */
 export const laterToday = (store, langId, now = Date.now()) => {
   const known = knownKeys(store, langId);
-  return cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
+  const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
+  const restSets = restingRecognizeSets(allLang);
+  return allLang.filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && !isRestingIn(c, restSets) && c.fsrs.state !== 'new' && c.fsrs.due > now && c.fsrs.due < startOfDay(now) + DAY).length;
 };
 
 /** Make sure a word record exists (and fill its meaning if it had none). Returns its key. */
@@ -535,7 +1164,7 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
   const wordsBy = new Map(words(store, langId).map((w) => [w.key, w]));
   const pstage = new Map(patterns(store, langId).map((p) => [p.key, p.stage]));
   let list = cards(store, langId).filter((c) => {
-    if (c.suspended || (c.wordKey && known.has(c.wordKey))) return false;
+    if (c.suspended || isLegacyConj(c) || (c.wordKey && known.has(c.wordKey))) return false;
     if (c.patternKey) {
       if (f.patterns === '0') return false;
       if (f.word || fromSrc) return false;
@@ -549,11 +1178,13 @@ export function practiceCards(store, langId, f = {}, now = Date.now()) {
     const lemma = c.wordKey?.split(':').slice(2).join(':');
     if (stages && !stages.has(String((c.patternKey ? pstage.get(c.patternKey) : stage.get(lemma)) ?? 1))) return false;
     if (since && (wordsBy.get(c.wordKey)?.createdAt || 0) < since) return false;
-    if (f.hardest && c.fsrs.state === 'new') return false;
+    if (f.hardest && c.fsrs.state === 'new' && totalTenseMisses(c) === 0) return false;
     return true;
   });
-  if (f.hardest) list.sort((a, b) => (b.fsrs.lapses || 0) - (a.fsrs.lapses || 0) || b.fsrs.difficulty - a.fsrs.difficulty);
-  else list = shuffle(list);
+  if (f.hardest) {
+    const score = (c) => Math.max(c.fsrs.lapses || 0, totalTenseMisses(c));
+    list.sort((a, b) => score(b) - score(a) || (b.fsrs.difficulty || 0) - (a.fsrs.difficulty || 0));
+  } else list = shuffle(list);
   return list.slice(0, f.limit || 20);
 }
 
@@ -590,13 +1221,64 @@ export function resetCards(store, list, now = Date.now()) {
   patchCards(store, list, () => ({ fsrs: newSchedule(now), suspended: false }));
 }
 
-/** Grade a card: updates its schedule and logs the review. */
-export function recordReview(store, card, grade, now = Date.now()) {
+/** Grade a card: updates its schedule (plus per-tense conjugation stats) and logs the review with its daily slot. */
+export function recordReview(store, card, grade, now = Date.now(), { tense = null } = {}) {
   const next = fsrsReview(card.fsrs, grade, now);
+  const from = startOfDay(now);
+  let slot = null;
+  let tier = null;
+  if (card.fsrs.state === 'new') {
+    if (card.kind === 'fix') slot = 'fix';
+    else if (card.kind === 'conj') slot = 'unlock';
+    else if (card.patternKey) {
+      const patStarted = cards(store, card.lang).some((c) => c.patternKey === card.patternKey && c.id !== card.id && c.fsrs.state !== 'new');
+      slot = patStarted ? 'unlock' : 'pattern';
+    } else if (card.wordKey && VOCAB_KINDS.has(card.kind)) {
+      const wordStarted = cards(store, card.lang).some((c) => c.wordKey === card.wordKey && c.id !== card.id && VOCAB_KINDS.has(c.kind) && c.fsrs.state !== 'new');
+      if (wordStarted) {
+        slot = 'unlock';
+      } else {
+        const w = store.get(card.wordKey) || {};
+        if (w.startOn && w.startOn <= from) {
+          slot = 'startNow';
+          tier = 'startNow';
+        } else {
+          slot = 'word';
+          tier = w.priority === 'first' ? 'first' : w.priority === 'later' ? 'later' : 'normal';
+        }
+      }
+    } else {
+      slot = 'word';
+    }
+  }
   // Its first card has started: "Start today" has done its job.
   if (card.fsrs.state === 'new' && card.wordKey && store.get(card.wordKey)?.startOn) store.update(card.wordKey, (w) => ({ ...w, startOn: null }));
-  store.put(`card:${card.id}`, { ...card, fsrs: next });
-  store.put(`review:${card.id}:${now}`, { cardId: card.id, lang: card.lang, at: now, grade, before: card.fsrs.state, device: store.meta.deviceId });
+
+  let updatedCard = { ...card, fsrs: next };
+  if (card.kind === 'conj' && !card.tense && tense) {
+    const tenseMisses = { ...(card.tenseMisses || {}) };
+    const tenseReps = { ...(card.tenseReps || {}) };
+    const tenseLast = { ...(card.tenseLast || {}) };
+    if (grade === 1) tenseMisses[tense] = (tenseMisses[tense] || 0) + 1;
+    let activeTense = card.activeTense || null;
+    if (next.state === 'review') {
+      // Only advance round-robin once the card graduates / returns to review.
+      tenseLast[tense] = now;
+      tenseReps[tense] = (tenseReps[tense] || 0) + 1;
+      activeTense = null;
+    } else {
+      // Pin the missed/hard tense so its learning step asks the exact same tense minutes later.
+      activeTense = tense;
+    }
+    updatedCard = { ...updatedCard, activeTense, tenseLast, tenseReps, tenseMisses };
+  }
+
+  store.put(`card:${card.id}`, updatedCard);
+  store.put(`review:${card.id}:${now}`, {
+    cardId: card.id, lang: card.lang, at: now, grade, before: card.fsrs.state,
+    kind: card.kind, ...(slot ? { slot } : {}), ...(tier ? { tier } : {}), ...(tense ? { tense } : {}),
+    device: store.meta.deviceId,
+  });
   return next;
 }
 
@@ -676,61 +1358,50 @@ export function weekStart(now = Date.now()) {
 }
 
 /**
- * When `count` new cards made now would start: they wait behind the new cards already queued.
- * Words show one card a day (siblings wait), so the queue is counted in words. Returns
- * { waiting, offset } where offset is days from today (0 = today).
+ * How many untouched words are waiting in line (from `newWordLine`) and around when a newly added
+ * list word (no capture) would start. Captured words join the fresh side and start much sooner.
  */
-export function newCardsStart(store, langId, now = Date.now()) {
-  const perDay = Math.max(1, settings(store).newPerDay);
-  const known = new Set(store.list('word:').filter((w) => w.knownAt && w.lang === langId).map((w) => wordKey(w.lang, w.lemma)));
-  const queued = new Set();
-  const resting = new Set(store.list('word:').filter((w) => w.lang === langId && w.priority === 'later' && (w.laterUntil || 0) > now).map((w) => wordKey(w.lang, w.lemma)));
-  for (const c of cards(store, langId)) {
-    if (c.suspended || c.fsrs.state !== 'new' || (c.wordKey && (known.has(c.wordKey) || resting.has(c.wordKey)))) continue;
-    queued.add(sib(c) || c.id);
-  }
-  // A word with a card already under way isn't waiting as new.
-  for (const c of cards(store, langId)) if (c.fsrs.state !== 'new' && sib(c)) queued.delete(sib(c));
-  const waiting = queued.size;
+export function newCardsStart(store, langId, now = Date.now(), { captured = false } = {}) {
+  const perDay = settings(store).newPerDay;
+  const line = newWordLine(store, langId, now);
+  const waiting = line.length;
+  if (perDay <= 0) return { waiting, offset: Infinity, paused: true };
   const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
-  const offset = waiting < leftToday ? 0 : 1 + Math.floor((waiting - leftToday) / perDay);
-  return { waiting, offset };
+  // A fresh capture jumps to the front of the fresh side (behind only Start-today / First words).
+  const ahead = captured
+    ? line.filter((x) => x.tier === 'startNow' || x.tier === 'first').length
+    : waiting;
+  const offset = ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / perDay);
+  return { waiting, offset, paused: false };
 }
 
 /**
- * One word's place in the new-card line: { n (its new cards), ahead (words before it), offset (days
- * until it starts), today (Start today is set), first (This week: first in line) }, or null when it
- * has no new cards waiting (or one of its cards has started).
+ * One word's place in `newWordLine`: { n (its new vocab cards), ahead (words before it), offset (days
+ * until it starts, or Infinity when newPerDay === 0), paused, today (Start today is set), first (First in line) },
+ * or null when it has no untouched vocab cards waiting (or has already started).
  */
 export function wordStart(store, langId, lemma, now = Date.now()) {
   const key = wordKey(langId, lemma);
-  const mine = cards(store, langId).filter((c) => c.wordKey === key && !c.suspended);
-  if (!mine.length || mine.some((c) => c.fsrs.state !== 'new')) return null;
+  const vocab = cards(store, langId).filter((c) => c.wordKey === key && !c.suspended && VOCAB_KINDS.has(c.kind));
+  if (!vocab.length || vocab.some((c) => c.fsrs.state !== 'new')) return null;
   const w = store.get(key) || {};
   if (w.knownAt || w.stageOverride === 5) return null;
   if (w.priority === 'later' && (w.laterUntil || 0) > now) {
     const restDays = Math.max(1, Math.ceil((w.laterUntil - startOfDay(now)) / DAY));
-    return { n: mine.length, ahead: 0, offset: restDays, today: false, first: false, later: true };
+    return { n: vocab.length, ahead: 0, offset: restDays, today: false, first: false, later: true, paused: false };
   }
   const from = startOfDay(now);
-  const perDay = Math.max(1, settings(store).newPerDay);
-  const words = new Map(store.list('word:').filter((x) => x.lang === langId).map((x) => [wordKey(x.lang, x.lemma), x]));
-  const rank = (k) => { const x = words.get(k) || {}; return x.startOn && x.startOn <= from ? -1 : ({ first: 0, later: 2 })[x.priority] ?? 1; };
-  const firstAt = new Map();
-  const started = new Set();
-  for (const c of cards(store, langId)) {
-    if (!c.wordKey) continue;
-    if (c.fsrs.state !== 'new') { started.add(c.wordKey); continue; }
-    const x = words.get(c.wordKey);
-    if (c.suspended || x?.knownAt || (x?.priority === 'later' && (x.laterUntil || 0) > now)) continue;
-    firstAt.set(c.wordKey, Math.min(firstAt.get(c.wordKey) ?? Infinity, c.createdAt || 0));
-  }
-  const line = [...firstAt.keys()].filter((k) => !started.has(k)).sort((a, b) => rank(a) - rank(b) || firstAt.get(a) - firstAt.get(b));
-  const ahead = Math.max(0, line.indexOf(key));
+  const perDay = settings(store).newPerDay;
+  const line = newWordLine(store, langId, now);
+  const idx = line.findIndex((x) => x.wordKey === key);
+  const ahead = idx >= 0 ? idx : line.length;
   const today = !!w.startOn && w.startOn <= from;
+  if (perDay <= 0 && !today) {
+    return { n: vocab.length, ahead, offset: Infinity, today: false, first: w.priority === 'first', paused: true };
+  }
   const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
-  const offset = today || ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / perDay);
-  return { n: mine.length, ahead, offset, today, first: w.priority === 'first' };
+  const offset = today || ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / Math.max(1, perDay));
+  return { n: vocab.length, ahead, offset, today, first: w.priority === 'first', paused: false };
 }
 
 /** Start a word sooner: 'today' (first today, past the daily limit), 'week' (first in line), or null (undo both). */
@@ -741,30 +1412,37 @@ export function startSooner(store, langId, lemma, when, now = Date.now()) {
 
 /** "today", "tomorrow", "Thursday", "Jan 3": a day `offset` days from now. */
 export function dayText(offset, now = Date.now()) {
+  if (!Number.isFinite(offset)) return 'paused';
   if (offset <= 0) return 'today';
   if (offset === 1) return 'tomorrow';
   const d = new Date(startOfDay(now) + offset * DAY + 12 * 3600_000);
   return offset < 7 ? d.toLocaleDateString('en', { weekday: 'long' }) : d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
 }
 
-/** Cards coming due on each of the next `days` days (today counts everything overdue too). */
+/** Cards coming due on each of the next `days` days (today counts everything overdue too; held due siblings show tomorrow). */
 export function dueByDay(store, langId, now = Date.now(), days = 7) {
   const from = startOfDay(now);
   const known = knownKeys(store, langId);
   const out = Array.from({ length: days }, (_, i) => ({ at: from + i * DAY, n: 0 }));
-  out[0].n = dueQueue(store, langId, now).length;
-  for (const c of cards(store, langId)) {
-    if (c.suspended || (c.wordKey && known.has(c.wordKey)) || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
+  const { queue, heldDue } = buildQueue(store, langId, now);
+  out[0].n = queue.length;
+  if (days > 1) out[1].n += heldDue.length;
+  const allLang = cards(store, langId).filter((c) => !isLegacyConj(c));
+  const restSets = restingRecognizeSets(allLang);
+  for (const c of allLang) {
+    if (c.suspended || (c.wordKey && known.has(c.wordKey)) || isRestingIn(c, restSets) || c.fsrs.state === 'new' || c.fsrs.due <= now) continue;
     const i = Math.floor((c.fsrs.due - from) / DAY);
     if (i >= 0 && i < days) out[i].n++;
   }
   return out;
 }
 
-/** For a toast after adding words: "18 already waiting, so these start Thursday." Call it before adding. */
-export function paceText(store, langId, now = Date.now()) {
-  const { waiting, offset } = newCardsStart(store, langId, now);
+/** For a toast after adding words: "18 already waiting, so these start around Thursday." Call it before adding. */
+export function paceText(store, langId, now = Date.now(), opts = {}) {
+  const { waiting, offset, paused } = newCardsStart(store, langId, now, opts);
+  if (paused) return 'New words per day is set to 0 in Settings.';
   const when = dayText(offset, now);
   if (!waiting) return `They start ${when}, ${settings(store).newPerDay} new a day.`;
-  return `${waiting} already waiting, so these start ${offset ? (offset < 7 ? `on ${when}` : `around ${when}`) : 'today'}.`.replace('on tomorrow', 'tomorrow');
+  if (offset <= 0) return `${waiting} waiting, and these start today.`;
+  return `${waiting} words waiting, so these start ${offset === 1 ? 'tomorrow' : `around ${when}`}.`;
 }

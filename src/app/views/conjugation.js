@@ -4,9 +4,8 @@
 
 import { h, fill, toast } from '../ui.js';
 import * as q from '../../data/queries.js';
-import { builtInForms, builtInFrequency } from '../../data/wordlists.js';
+import { builtInForms, builtInFrequency, listsReady } from '../../data/wordlists.js';
 import { verbTableFor, findForm, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
-import { newSchedule } from '../../model/fsrs.js';
 import { fold } from '../../model/text.js';
 
 const REFL = ['me', 'te', 'se', 'nos', 'se'];
@@ -16,50 +15,46 @@ export function verbTable(l, lemma, pos = '') {
   return verbTableFor(l, lemma, pos, builtInForms(l), builtInFrequency(l)?.pos || null);
 }
 
-export const drilled = (store, langId) => store.get(`conjdrill:${langId}`)?.tenses || [];
+export const drilled = (store, langId) => q.drilledTenses(store, langId);
 
-/** Make the missing Conjugation cards: her verbs (known when she sees them, or further) × the tenses she drills. */
+/**
+ * Migrate any legacy per-tense `conj` cards and create 1 unified `conj` card per verb
+ * (only for verbs she has actually reviewed at least once).
+ */
 export function ensureConjCards(store, l, now = Date.now()) {
-  const tenses = drilled(store, l.id);
-  if (!tenses.length) return 0;
-  const have = new Set(q.cards(store, l.id).filter((c) => c.kind === 'conj').map((c) => `${c.wordKey}|${c.tense}`));
-  let made = 0;
-  for (const w of q.words(store, l.id)) {
-    if (w.stage < 2 || w.stage === 5 || !verbTable(l, w.lemma, w.pos)) continue;
-    for (const tense of tenses) {
-      if (have.has(`${w.key}|${tense}`)) continue;
-      const id = `conj-${w.lemma}-${tense}-${now.toString(36)}`;
-      store.put(`card:${id}`, { id, lang: l.id, kind: 'conj', wordKey: w.key, tense, captureId: null, fsrs: newSchedule(now), suspended: false, createdAt: now });
-      made++;
-    }
-  }
-  return made;
+  if (!l || l.signed || !listsReady(l)) return 0;
+  const res = q.migrateConjCards(store, l.id, (w) => !!verbTable(l, w.lemma, w.pos), now);
+  return res.made;
 }
 
-/** Which person a Conjugation card asks this time: a different one each review (or practice run). */
-export const conjPerson = (card, offset = 0) => ((card.fsrs.reps || 0) * 2 + card.id.length + offset) % 5;
+/** Which person a Conjugation card asks this time (per-tense rep count avoids person/tense lockstep). */
+export const conjPerson = (card, tense = null, offset = 0) => q.conjPersonFor(card, tense, offset);
 
-/** Tense toggles: which tenses to drill. Turning one on makes its cards for her verbs. */
+/** Tense toggles: which tenses to drill. Unified per-verb `conj` cards rotate through active tenses. */
 export function tenseToggles(app, l) {
   const { store } = app;
   const box = h('div', { class: 'toggles' });
   const draw = () => {
     const on = new Set(drilled(store, l.id));
     fill(box, Object.entries(TENSES).map(([k, name]) => h('button', { type: 'button', class: `tog${on.has(k) ? ' on' : ''}`, 'aria-pressed': String(on.has(k)), onclick: () => {
-      on.has(k) ? on.delete(k) : on.add(k);
+      const turningOn = !on.has(k);
+      turningOn ? on.add(k) : on.delete(k);
       store.put(`conjdrill:${l.id}`, { lang: l.id, tenses: [...on] });
-      if (!on.has(k)) {
-        q.patchCards(store, q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && !c.suspended), () => ({ suspended: true, pausedByDrill: true }));
-        toast(`${name} paused. Its cards keep their progress.`);
+      const activeConjs = q.cards(store, l.id).filter((c) => c.kind === 'conj' && !q.isLegacyConj(c));
+      if (!on.size) {
+        q.patchCards(store, activeConjs.filter((c) => !c.suspended), () => ({ suspended: true, pausedByDrill: true }));
+        toast('All tenses paused. Your conjugation cards keep their progress.');
+      } else if (!turningOn) {
+        toast(`${name} removed from rotation.`);
       } else {
-        const toResume = q.cards(store, l.id).filter((c) => c.kind === 'conj' && c.tense === k && c.suspended && c.pausedByDrill !== false);
+        const toResume = activeConjs.filter((c) => c.suspended && c.pausedByDrill === true);
         q.patchCards(store, toResume, () => ({ suspended: false, pausedByDrill: false }));
-        const n = ensureConjCards(store, l);
+        const n = !app.canMigrate || app.canMigrate(l) ? ensureConjCards(store, l) : 0;
         const resumed = toResume.length;
-        if (n && resumed) toast(`${resumed} resumed and ${n} new ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made.`);
-        else if (n) toast(`${n} ${name.toLowerCase()} ${n === 1 ? 'card' : 'cards'} made for your verbs.`);
+        if (n && resumed) toast(`${name} added — ${resumed} resumed and ${n} new verb ${n === 1 ? 'card' : 'cards'} ready.`);
+        else if (n) toast(`${name} added — ${n} verb ${n === 1 ? 'card' : 'cards'} ready.`);
         else if (resumed) toast(`${name} resumed (${resumed} ${resumed === 1 ? 'card' : 'cards'}).`);
-        else toast(`Drilling the ${name.toLowerCase()}. Cards come as your verbs reach Recognize.`);
+        else toast(`${name} added to your conjugation rotation.`);
       }
       draw();
     } }, name)));

@@ -70,7 +70,7 @@ export function wordsView(app, { lang: id }, query) {
   const goList = (patch) => app.go(`#/l/${id}/words?${params({ w: '', p: '', m: '', ...patch })}`);
   const rank = new Map(freq.map((w, i) => [lem(w), i]));
   const fromSrc = src ? new Set(q.captures(store, id).filter((c) => c.sourceId === src).map((c) => c.lemma)) : null;
-  const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
+  const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
   const sorters = {
     added: (a, b) => b.createdAt - a.createdAt,
     freq: (a, b) => (rank.get(a.lemma) ?? 1e9) - (rank.get(b.lemma) ?? 1e9) || b.createdAt - a.createdAt,
@@ -534,7 +534,7 @@ function nextStep(app, l, w) {
   const rec = l.signed ? 'sign-recognize' : 'recognize';
   const prod = l.signed ? 'sign-produce' : 'produce';
   const line = (text, btn) => h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Next: '), text), btn);
-  const due = w.cards.filter((c) => !c.suspended && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
+  const due = w.cards.filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
   if (w.stage <= 1) {
     if (!has(rec)) return line('start practising what it means.', smallButton('Start practising', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
     return line(`get it right a few days running when you see it (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
@@ -753,11 +753,12 @@ function wordPane(app, l, w) {
   }));
 
   // Each practice mode as a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
-  const cardsList = h('div', { class: 'kind-chips' }, w.cards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit or pause', onclick: () => editCard(app, c) },
+  const visibleCards = w.cards.filter((c) => !q.isLegacyConj(c));
+  const cardsList = h('div', { class: 'kind-chips' }, visibleCards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit or pause', onclick: () => editCard(app, c) },
     h('b', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
-    h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
-  const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !w.cards.some((c) => c.kind === k));
-  const practice = w.cards.some((c) => !c.suspended) && `#/review?${new URLSearchParams({ lang: id, practice: '1', word: lemma, limit: '20' })}`;
+    h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : q.isCardResting(store, c) ? 'resting' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
+  const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !visibleCards.some((c) => c.kind === k));
+  const practice = visibleCards.some((c) => !c.suspended) && `#/review?${new URLSearchParams({ lang: id, practice: '1', word: lemma, limit: '20' })}`;
 
   const met = caps.length > 0 && h('div', { class: 'stack s' }, h('h2', null, `Where you met it · ${caps.length}`),
     caps.map((c) => {
@@ -827,9 +828,11 @@ function startRow(app, l, w) {
   const set = (when) => q.startSooner(app.store, l.id, w.lemma, when);
   const undo = h('button', { class: 'btn-link small', onclick: () => set(null) }, 'Undo');
   if (st.today) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ Starting today. '), `${w.lemma} is first in today's new words, even past your daily limit.`), undo);
-  if (st.first) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ First in line. '), `It starts ${q.dayText(st.offset)}.`), h('span', { class: 'row', style: { gap: '12px' } }, st.offset > 0 && smallButton('Start today', { onclick: () => set('today') }), undo));
+  if (st.paused) return h('div', { class: 'start-row' }, h('span', null, h('b', null, 'Waiting to start. '), 'New words per day is set to 0 in Settings.'), smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') }));
+  const when = st.offset > 1 ? `around ${q.dayText(st.offset)}` : q.dayText(st.offset);
+  if (st.first) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ First in line. '), `It starts ${when}.`), h('span', { class: 'row', style: { gap: '12px' } }, st.offset > 0 && smallButton('Start today', { onclick: () => set('today') }), undo));
   return h('div', { class: 'start-row' },
-    h('span', null, h('b', null, 'Waiting to start. '), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${q.dayText(st.offset)}. ` : `It starts ${q.dayText(st.offset)}. `, st.offset > 0 ? 'Want it sooner?' : ''),
+    h('span', null, h('b', null, 'Waiting to start. '), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${when}. ` : `It starts ${when}. `, st.offset > 0 ? 'Want it sooner?' : ''),
     st.offset > 0 && h('span', { class: 'row', style: { gap: '8px' } },
       smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') })));
 }

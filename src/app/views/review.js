@@ -90,6 +90,8 @@ export function reviewView(app, params, query) {
   let donePlayed = false;
   let cardToken = 0;
   let destroyed = false;
+  let cardTense = null; // pinned per card on entry/undo so exit animations & background sync never flip tense
+  let cardPersonIdx = 0;
   const practiceAttempts = new Map(); // rotate conjugation persons across Practice repeats
   const results = []; // this session: { lemma, label, pattern, mistake, lang, grade, leech }
   // Typed answers are on unless she turns them off in Settings.
@@ -127,12 +129,27 @@ export function reviewView(app, params, query) {
     clipPending = false;
     isLocalClip = false;
     speechErr = '';
+    cardTense = null;
+    cardPersonIdx = 0;
     clipBox = h('div', { class: 'clip' });
+  };
+
+  const pinConjPrompt = (c) => {
+    if (!c || c.kind !== 'conj') {
+      cardTense = null;
+      cardPersonIdx = 0;
+      return;
+    }
+    const conjOffset = practice ? (practiceAttempts.get(c.id) || 0) : 0;
+    const conjMode = !practice ? 'review' : query.hardest === '1' ? 'hardest' : 'practice';
+    cardTense = q.pickConjTense(store, c, { mode: conjMode, offset: conjOffset });
+    cardPersonIdx = conjPerson(c, cardTense, conjOffset);
   };
 
   const next = () => {
     resetCardState();
     card = queueNow()[0] || null;
+    pinConjPrompt(card);
     draw();
   };
 
@@ -158,8 +175,8 @@ export function reviewView(app, params, query) {
     const face = h('section', { class: `rcard${enterAnim ? ` enter-${enterAnim}` : ''}` });
     enterAnim = null;
     const tok = cardToken;
-    const conjOffset = practice ? (practiceAttempts.get(card.id) || 0) : 0;
-    const personIdx = card.kind === 'conj' ? conjPerson(card, conjOffset) : 0;
+    const activeTense = card.kind === 'conj' ? cardTense : null;
+    const personIdx = card.kind === 'conj' ? cardPersonIdx : 0;
     const say = (text, lang, label) => speakButton(text, lang, label, {
       onStart: () => { if (!destroyed && tok === cardToken && speechErr) { speechErr = ''; draw(); } },
       onError: (msg) => { if (!destroyed && tok === cardToken) { speechErr = msg; draw(); } },
@@ -238,7 +255,7 @@ export function reviewView(app, params, query) {
     } else if (card.kind === 'fix') {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'conj') {
-      front.push(h('span', { class: 'small muted' }, TENSES[card.tense], ' · ', TENSE_ES[card.tense]),
+      front.push(h('span', { class: 'small muted' }, TENSES[activeTense], ' · ', TENSE_ES[activeTense]),
         fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[personIdx]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'pattern-recognize') {
       // The pattern isn't named or marked until the answer: spotting it is part of the card.
@@ -254,7 +271,7 @@ export function reviewView(app, params, query) {
     if (shown) {
       if (card.kind === 'conj') {
         const t = verbTable(cl, word.lemma, word.pos);
-        const row = t?.[card.tense];
+        const row = t?.[activeTense];
         const form = row?.[personIdx] || '?';
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), say(form, cl)),
           row && h('p', { class: 'small muted', style: { margin: 0 } }, row.map((f, i) => (i === personIdx ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
@@ -298,7 +315,7 @@ export function reviewView(app, params, query) {
     const rights = pat
       ? [pex.text, ...(pex.alts || [])]
       : card.kind === 'conj'
-        ? [verbTable(cl, word.lemma, word.pos)?.[card.tense]?.[personIdx]]
+        ? [verbTable(cl, word.lemma, word.pos)?.[activeTense]?.[personIdx]]
         : card.kind === 'fix'
           ? [mistake.right]
           : card.kind === 'cloze'
@@ -447,14 +464,14 @@ export function reviewView(app, params, query) {
       grading = true;
       const beforeStage = stage;
       const prevStartOn = card.wordKey ? (store.get(card.wordKey)?.startOn ?? null) : null;
-      undo = { card, reviewAt: Date.now(), prevStartOn };
+      undo = { card, reviewAt: Date.now(), prevStartOn, tense: activeTense, personIdx };
       const label = pat ? pat.name : (word.lemma || (mistake?.wrong ? mistake.wrong.slice(0, 28) : 'Mistake'));
       results.push({ lemma: pat ? pat.name : word.lemma, label, pattern: !!pat, mistake: card.kind === 'fix' && !word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       if (practice) {
         if (card.kind === 'conj') practiceAttempts.set(card.id, (practiceAttempts.get(card.id) || 0) + 1);
         practice.shift();
         if (g === 1) practice.push(card); // missed ones come round again before the end
-      } else q.recordReview(store, card, g, undo.reviewAt);
+      } else q.recordReview(store, card, g, undo.reviewAt, { tense: activeTense });
 
       streak = g >= 3 ? streak + 1 : 0;
       let promoted = null;
@@ -576,7 +593,7 @@ export function reviewView(app, params, query) {
 
   function undoLast() {
     if (!undo) return;
-    const { card: prev, reviewAt, prevStartOn } = undo;
+    const { card: prev, reviewAt, prevStartOn, tense: prevTense, personIdx: prevPerson } = undo;
     if (practice) {
       if (prev.kind === 'conj') practiceAttempts.set(prev.id, Math.max(0, (practiceAttempts.get(prev.id) || 1) - 1));
       const i = practice.lastIndexOf(prev);
@@ -595,6 +612,10 @@ export function reviewView(app, params, query) {
     lastStageUp = null;
     feel.flip(store);
     card = prev;
+    if (card.kind === 'conj') {
+      cardTense = prevTense;
+      cardPersonIdx = prevPerson;
+    }
     draw();
     toast('Undone.');
   }
@@ -621,7 +642,7 @@ export function reviewView(app, params, query) {
     }
     const later = q.laterToday(store, langId);
     const known = q.knownKeys(store, langId);
-    const soonest = q.cards(store, langId).filter((c) => !c.suspended && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
+    const soonest = q.cards(store, langId).filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     const remembered = results.filter((r) => r.grade >= 3).length;
     const pct = done ? Math.round((remembered / done) * 100) : 0;
@@ -645,7 +666,7 @@ export function reviewView(app, params, query) {
         !done && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
         summary(),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); card = soonest; draw(); } })),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); card = soonest; pinConjPrompt(card); draw(); } })),
       foot: roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }

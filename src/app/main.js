@@ -6,7 +6,8 @@
 import { createStore } from '../data/store.js';
 import { idbBackend } from '../data/idb.js';
 import { fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
-import { loadLists } from '../data/wordlists.js';
+import { ensureConjCards } from './views/conjugation.js';
+import { loadLists, listsReady } from '../data/wordlists.js';
 import { clearSubjCache } from '../model/patterns.js';
 import { createCloud } from './cloud.js';
 import { routes } from './routes.js';
@@ -21,13 +22,17 @@ let drawing = false;
 let syncedOnce = false;
 
 /**
- * Run safe-auto bundled definition backfill/upgrades only once a signed-in device has completed
- * its initial sync (so a laptop never runs an auto-fill before pulling edits from a phone).
+ * Run safe-auto bundled definition backfill/upgrades and 1-per-verb conjugation migration only once
+ * a signed-in device has completed its initial sync AND the language's wordlists have loaded
+ * (so a laptop never races edits from a phone or classifies verbs before forms.json arrives).
  */
 function maybeSyncBundledMeanings() {
   const signedIn = !!(app.cloud?.configured && app.cloud.user());
   if (signedIn && !syncedOnce) return;
-  for (const l of langs(store)) syncBundledMeanings(store, l.id);
+  for (const l of langs(store)) {
+    syncBundledMeanings(store, l.id);
+    if (listsReady(l)) ensureConjCards(store, l);
+  }
 }
 
 const app = {
@@ -36,6 +41,7 @@ const app = {
   go: (hash) => (location.hash = hash),
   back: (fallback) => (history.length > 1 ? history.back() : (location.hash = fallback)),
   rerender: () => draw(),
+  canMigrate: (l) => (!(app.cloud?.configured && app.cloud.user()) || syncedOnce) && listsReady(l),
 };
 bindApp(app);
 
