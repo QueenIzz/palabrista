@@ -1,128 +1,14 @@
-// Saving without a transcript: quick capture (TV, class), an ASL sign from a video, and the
-// capture link (#/capture?lang=…&text=…&word=…&url=…) for bookmarklets and other apps.
+// Saving without a transcript: an ASL sign from a video, and the capture link
+// (#/capture?lang=…&text=…&word=…&url=…) for bookmarklets and other apps.
 
-import { h, fill, screen, roseButton, smallButton, field, input, textarea, toast, toggles, icon } from '../ui.js';
+import { h, screen, roseButton, smallButton, field, input, textarea, toast, icon } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
-import { quickCapture, captureFromClip } from '../../model/capture.js';
+import { captureFromClip } from '../../model/capture.js';
 import { formatTime, parseTime } from '../../model/transcript.js';
 import { parseMediaUrl, sourceIdForUrl, typeForLink } from '../../model/media.js';
 import { youtubePlayer } from '../youtube.js';
 import { recorderWidget } from '../recorder.js';
-import { lastMake, rememberMake, practiseRows, WAYS } from './library.js';
-
-function sourcePicker(store, id, selected, filterFn = () => true) {
-  const sel = h('select', { class: 'inp' },
-    h('option', { value: '' }, 'Not from the Library'),
-    q.sources(store, id).filter(filterFn).map((s) => h('option', { value: s.id, selected: s.id === selected }, s.title)));
-  return sel;
-}
-
-/* ── Quick capture ────────────────────────────────────────────────────────────────────────── */
-
-// The episode timer keeps running while she moves around the app, and survives a reload or the
-// phone closing the app (its start time is saved on the device). One left over from more than
-// 6 hours ago is a finished episode: it starts again from zero.
-const QT_KEY = 'palabrista.quickTimer';
-const STALE = 6 * 3600 * 1000;
-const timer = (() => {
-  try {
-    const t = JSON.parse(localStorage.getItem(QT_KEY));
-    if (t && Date.now() - (t.startedAt || t.pausedAt || 0) < STALE) return t;
-  } catch {}
-  return { startedAt: null, base: 0, pausedAt: null };
-})();
-const keepTimer = () => { try { localStorage.setItem(QT_KEY, JSON.stringify(timer)); } catch {} };
-const resetIfStale = () => {
-  const ref = timer.startedAt || timer.pausedAt || 0;
-  if (ref && Date.now() - ref >= STALE) {
-    timer.startedAt = null;
-    timer.base = 0;
-    timer.pausedAt = null;
-    keepTimer();
-  }
-};
-const elapsed = () => {
-  resetIfStale();
-  return timer.base + (timer.startedAt ? (Date.now() - timer.startedAt) / 1000 : 0);
-};
-
-export function quickView(app, { lang: id }, query) {
-  const { store } = app;
-  const l = q.lang(store, id);
-  resetIfStale();
-  const src = sourcePicker(store, id, query.source || '', (s) => !s.youtubeId || !store.has(`transcript:${s.id}`));
-  const heard = textarea({ placeholder: 'What you heard, roughly: “llegué de madrugada, como siempre”', style: { minHeight: '80px', fontSize: '17px' }, value: query.text || '' });
-  const word = input({ placeholder: 'The word to learn from it (optional)', value: query.word || '' });
-  const at = input({ placeholder: 'm:ss', inputmode: 'numeric', style: { width: '110px', flex: 'none', fontVariantNumeric: 'tabular-nums' } });
-  const clock = h('span', { class: 'big-num', style: { fontVariantNumeric: 'tabular-nums' } }, formatTime(elapsed()));
-  const startBtn = smallButton(timer.startedAt ? 'Pause' : elapsed() ? 'Resume' : 'Start the timer', { class: 'btn-small solid' });
-  const resetBtn = smallButton('Reset', { class: 'btn-small plain', hidden: !(timer.startedAt || elapsed()) || null });
-  const syncTimerBtns = () => {
-    const e = elapsed();
-    clock.textContent = formatTime(e);
-    startBtn.textContent = timer.startedAt ? 'Pause' : e ? 'Resume' : 'Start the timer';
-    resetBtn.hidden = !(timer.startedAt || e);
-  };
-  const unsure = { unsure: false };
-  const unsureBox = h('div');
-  const drawUnsure = () => fill(unsureBox, toggles([['unsure', 'Not sure of the spelling']], unsure));
-  drawUnsure();
-  let tick = setInterval(syncTimerBtns, 500);
-  startBtn.onclick = () => {
-    if (timer.startedAt) {
-      timer.base = elapsed();
-      timer.startedAt = null;
-      timer.pausedAt = Date.now();
-    } else {
-      // A running timer counts from base, so its 6 hours start when it was last (re)started.
-      timer.startedAt = Date.now();
-    }
-    keepTimer();
-    syncTimerBtns();
-  };
-  resetBtn.onclick = () => {
-    timer.startedAt = null;
-    timer.base = 0;
-    timer.pausedAt = null;
-    keepTimer();
-    syncTimerBtns();
-  };
-
-  const save = () => {
-    if (!heard.value.trim() && !word.value.trim()) return heard.focus();
-    const t = at.value.trim() ? parseTime(at.value.trim()) : elapsed() ? Math.round(elapsed()) : null;
-    const lemma = word.value.trim() ? q.lemmatizer(store, id)(word.value.trim()) : '';
-    const c = quickCapture({ id: newId(), lang: id, sourceId: src.value || null, heard: heard.value.trim() || word.value.trim(), word: word.value.trim(), lemma, t, unsure: unsure.unsure, now: Date.now() });
-    store.put(`capture:${c.id}`, c);
-    if (lemma) q.ensureWord(store, id, lemma);
-    if (c.sourceId) store.update(`source:${c.sourceId}`, (s) => s && { ...s, touchedAt: Date.now() });
-    heard.value = word.value = at.value = '';
-    unsure.unsure = false;
-    drawUnsure();
-    toast(['In your inbox', t != null ? ` at ${formatTime(t)}` : '', '. Sort it when the episode ends.']);
-    heard.focus();
-  };
-
-  return {
-    el: screen({
-      back: { href: query.source ? `#/l/${id}/source/${query.source}` : `#/l/${id}`, label: 'Back' }, tag: l.name, title: 'Quick capture',
-      body: [
-        h('section', { class: 'card pad stack' },
-          h('div', { class: 'row between' }, h('div', { class: 'stack s' }, h('span', { class: 'small muted' }, 'Episode timer'), clock), h('div', { class: 'row', style: { gap: '8px' } }, resetBtn, startBtn)),
-          h('span', { class: 'tiny muted' }, 'Start it with the episode, and every capture gets its moment. Or type the time yourself.')),
-        h('section', { class: 'card pad stack' },
-          field('From', src),
-          heard, word,
-          h('div', { class: 'row wrap' }, at, unsureBox),
-          h('span', { class: 'tiny muted' }, 'Fast and rough is fine: it waits in your inbox, and you fix it later.')),
-      ],
-      foot: [smallButton('Inbox', { href: `#/l/${id}/inbox`, class: 'btn-ghost glass', style: { flex: 'none', height: '54px' } }), roseButton('Save to inbox', { onclick: save })],
-    }),
-    update: () => {},
-    destroy: () => clearInterval(tick),
-  };
-}
 
 /* ── An ASL sign from a video ─────────────────────────────────────────────────────────────── */
 

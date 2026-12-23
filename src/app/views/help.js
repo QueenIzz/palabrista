@@ -22,7 +22,7 @@ const PAGES = [
     label: '2 · Making it yours',
     steps: [
       ['Use them.', "Write a few lines in your diario with words you're learning. Writing a word is what moves it to Use."],
-      ['Set goals that mean something to you.', 'Say what you want to be able to do, like "watch Valeria without subtitles", and Palabrista helps you get there.'],
+      ['Set goals that mean something to you.', 'Write down real things you want to do, like "watch Valeria without subtitles", and tick them off alongside your CEFR levels.'],
       ["Hear how far you've come.", 'Once a month, record yourself talking for a minute (the time capsule) and play it next to your first one.'],
     ],
   },

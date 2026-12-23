@@ -222,7 +222,7 @@ export function libraryView(app, { lang: id }, query) {
 }
 
 function inboxFrom(store, inbox) {
-  const names = [...new Set(inbox.map((c) => (c.sourceId ? store.get(`source:${c.sourceId}`)?.title : null) || (c.via === 'phone' ? 'your phone' : c.via === 'extension' ? 'the browser extension' : 'quick capture')))].slice(0, 2);
+  const names = [...new Set(inbox.map((c) => (c.sourceId ? store.get(`source:${c.sourceId}`)?.title : null) || (c.via === 'phone' ? 'your phone' : c.via === 'extension' ? 'the browser extension' : 'your inbox')))].slice(0, 2);
   return names.join(' and ');
 }
 
@@ -270,7 +270,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
     const m = parseMediaUrl(normLink(link.value));
     if (!m) return (detected.textContent = '');
     st.type = typeForLink(m);
-    detected.textContent = m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: use quick capture, or the extension in the browser.' : '';
+    detected.textContent = m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: save lines with the browser extension while watching on a computer.' : '';
     drawChoices();
     if (!title.value && m.kind === 'youtube') fetchTitle(m.url).then((t) => t && !title.value && (title.value = t));
   });
@@ -759,7 +759,6 @@ export function sourceView(app, { lang: id, source: sid }) {
           h('span', { class: 'small muted' }, [TYPES[src.type]?.label, src.progress].filter(Boolean).join(' · ')),
           src.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'Open ', icon('external', 13))),
         h('div', { class: 'row wrap' },
-          !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
           l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
           smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
         timerBox,
@@ -767,7 +766,6 @@ export function sourceView(app, { lang: id, source: sid }) {
 
   const extras = h('div', { class: 'reader-extras stack' },
     src.youtubeId && h('div', { class: 'row wrap' },
-      !l.signed && smallButton('Quick capture', { href: `#/l/${id}/quick?source=${sid}` }),
       l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
       smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
     savedBox);
@@ -1146,7 +1144,7 @@ export function inboxView(app, { lang: id }) {
     const sentence = c.sentence && c.span ? marked(c.sentence, c.span) : c.sentence;
     return h('section', { class: 'card pad-s stack s' },
       h('div', { class: 'row between' },
-        h('span', { class: 'tiny muted ellipsis' }, [src?.title || (c.via === 'phone' ? 'From your phone' : c.via === 'extension' ? 'From the browser' : 'Quick capture'), c.t != null ? formatTime(c.t) : '', ago(c.createdAt)].filter(Boolean).join(' · ')),
+        h('span', { class: 'tiny muted ellipsis' }, [src?.title || (c.via === 'phone' ? 'From your phone' : c.via === 'extension' ? 'From the browser' : 'Saved by hand'), c.t != null ? formatTime(c.t) : '', ago(c.createdAt)].filter(Boolean).join(' · ')),
         h('button', { class: 'x', style: { width: '32px', height: '32px' }, 'aria-label': 'Delete', onclick: () => undoToast('Capture deleted.', store, () => store.remove(`capture:${c.id}`)) }, icon('trash', 15))),
       sentence && h('div', null, sentence),
       c.unsure && h('span', { class: 'tiny', style: { color: 'var(--rose-ink)' } }, 'Spelling not checked: fix it before learning.'),
@@ -1170,13 +1168,12 @@ export function inboxView(app, { lang: id }) {
   return {
     el: screen({
       back: { href: `#/l/${id}/library`, label: 'Library' }, tag: l.name, title: 'Inbox',
-      right: !l.signed && smallButton('+ Quick capture', { href: `#/l/${id}/quick` }),
       body: items.length ? [
         needMeaning.length > 0 && h('div', { class: 'card pad-s row wrap' },
           smallButton(`Fill ${plural(Math.min(40, needMeaning.length), 'meaning')}`, { onclick: () => claudeMeanings(app, l, needMeaning.slice(0, 40)) })),
         h('div', { class: 'stack' }, items.map(row)),
       ] : h('div', { class: 'card pad empty-note muted stack s' },
-        h('span', null, 'Nothing to sort. Quick captures, and words from your phone or the browser, land here.'),
+        h('span', null, 'Nothing to sort. Words you save from the browser extension or your phone land here.'),
         app.cloud?.user?.()
           ? h('span', { class: 'small' }, 'Sent something from the browser and it isn’t here? ', h('button', { class: 'btn-link small', onclick: () => app.cloud.syncNow().then(() => app.rerender()) }, 'Check now'), '.')
           : h('span', { class: 'small' }, 'Words from the browser and your phone wait in your account until you sign in here: ', h('a', { href: '#/settings' }, 'Settings → Sign in'), '.')),

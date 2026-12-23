@@ -67,7 +67,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
    square bar (also written into the design system).
 2. ~~**Sign-in gate and home.**~~ Deployed 2026-12-16 (with the header, phone nav, cloud mark + app icon, the ? guide and keyboard shortcuts; Settings redesign deployed later the same day). Full-screen sign-in on a new device; open on the last language's
    Today; header with language switcher and Settings on every screen; Languages becomes the switcher.
-3. **Frequency list.** Build 2–3 blends from everyday-speech sources, preferring ones that count
+3. ~~**Frequency list.**~~ Deployed 2026-12-22 (sw v85; see "Word list overhaul" below). Build 2–3 blends from everyday-speech sources, preferring ones that count
    how many different films/shows a word appears in (e.g. SUBTLEX-ESP's contextual diversity),
    so one spy movie can't push words up. Fold forms with our own table: su, mi, tu, la, eso stay
    themselves, no old accents, no vos/vosotros. Show her the top 200 of each side by side; ship her
@@ -97,8 +97,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 11. ~~**Goals.**~~ Deployed 2026-12-16 (note when ticking off; a recording comes with step 12). A plain-words explanation of the CEFR scale (A1 to C2, what you can do at each)
     on the Goals page, linked from the ? guide. CEFR level per skill; built-in can-do lists per level plus her own; a progress
     estimate; a note or recording when she ticks one off.
-12. **Capsule and recordings.** Monthly Today row; recordings (capsule and signs) sync to her
-    account. Needs a Supabase Storage bucket: one SQL paste for her.
+12. **Capsule and recordings.** Monthly Today row and Time Capsule studio shipped (sw v27, v78); recordings (capsule and signs) syncing to her account is still to do. Needs a Supabase Storage bucket: one SQL paste for her.
 13. ~~**Time logs itself:**~~ Deployed 2026-12-16 (merged into one line per day and activity, marked "auto"). review sessions, watching in the app, diario writing.
 
 ## Redesign: make the site match the canvas (started 2026-12-16)
@@ -214,7 +213,7 @@ words and Goals on real data. Fix the "added to today's new cards" pacing early.
   dropped from this device only, with no deletions sent to the account; store.forget, tested).
   Differences, on purpose: the primary buttons are coral as the boards show (on the white card,
   never on bare sky); the floating word cards are sample words, not hers.
-- [ ] **Word list (step 3)**: built, waiting for her check. Our own list from three corpora
+- [x] **Word list (step 3)** (Done, sw v85 — 10k definitions, everyday re-blend, phrases, and homographs shipped; see "Word list overhaul" below): our own list from three corpora
   (subtitles, news, Wikipedia; scripts/build-spanish-list.mjs), with a short meaning for each of
   the top 3,000 that new words take when none is given (marked meaningFrom: 'list', cleared
   when she edits it). Her review page: "Spanish word list: top 3,000 to check"
@@ -411,7 +410,7 @@ is step 3, the frequency-list source.
   Why: "done" = nothing due right now AND reviewed today. New cards come back after minutes
   (learning steps), so it unticks each time one comes due, then ticks again.
 - [x] Languages is the welcome screen, and Settings is only reachable from it (gear on Languages).
-- [ ] The time capsule is never prompted or explained, and there is no reason to do it.
+- [x] The time capsule is never prompted or explained, and there is no reason to do it. (Done: monthly row on Today, upgraded capsule card with inline playback on Goals, and redesigned Time Capsule studio in sw v78; cross-device recording sync is still tracked under General.)
   Why: it lives only under More, with no reminder on Today and no "it's been a month" nudge.
 
 ## Stages and progress
@@ -615,14 +614,14 @@ is step 3, the frequency-list source.
   - Check false positives (sentence-start words, titles, all-caps headings) with tests before
     shipping.
 - [ ] **"It's a name" in the save sheet** (the last idea from the names item): remembered per language, like her lemma fixes, so a name the rules miss never shows as new again. Mock first.
-- [ ] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.**
+- [x] **(Isabel, 2026-12-19, canvas comment) The word-colour key is only at the end of a text.** (Done for the reading view in sw v66; video pages still have `.legend` at the bottom and are tracked under "Left over from the Library build" below.)
   It applies to the whole Library: the legend (new · seen · recognize · ★ learning · plain = known)
   sits under the last line of a transcript (`sourceView`, the `.legend` block), so on a long text
   or video she has to scroll to the bottom to read it. Fix: show it at the top, under the title
   (reading view) or in the transcript's header row (videos), and keep it visible while she reads
   (it scrolls with the header on a video's sticky column). Mocked in board 2 for the reading view;
   mock the video page too before building.
-- [ ] **(Isabel, 2026-12-19, canvas comment) Say what Quick capture is for, the first time it's useful.**
+- [x] **(Isabel, 2026-12-19, canvas comment) Say what Quick capture is for, the first time it's useful.** (Dropped 2026-12-22, sw v87: Quick capture retired from the UI; Inbox remains for browser extension & iPhone captures.)
   Decided with her: Quick capture leaves the reading view (a tap on a word does its job there) and
   stays on items with nothing to tap: a show on the TV or Netflix, a podcast, a book on paper, a
   video with no transcript. The first time she opens one of those, a small one-time note sits by
@@ -698,14 +697,10 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
 - [x] **Phone Add screen: the sticky "Add it" covers the last field** (Done, sw v72: the bottom padding adds the iPhone's home-bar inset, and leaves room for a two-line foot button.) (What is it / More details)
   until she scrolls. Check that the page has enough bottom padding, as on other screens with a
   foot button.
-- [ ] **Merged "A word or phrase" form (board 4's note). Mock first.** Quick capture and Add a word
+- [x] **Merged "A word or phrase" form (board 4's note).** (Dropped 2026-12-22, sw v87: superseded by Stitch's `Add Word or Pattern` in sw v78; Quick capture retired.) Quick capture and Add a word
   become one short form: the word, its meaning if she knows it, and where she met it (filled in
   from what she's watching). With a meaning it starts practice; without one it waits in the Inbox.
-  Today "A word or phrase" opens the old Add a word page (`newWordView`, words.js: coordinate with
-  the other session before editing).
-- [ ] **Where Quick capture lives now.** It left the + menu (board 4), so today it's only on a
-  show's own page. Check it's easy to reach for a show that isn't in her Library yet (the Inbox's
-  top, or the merged form above), and pair it with the one-time "what Quick capture is for" note.
+- [x] **Where Quick capture lives now.** (Dropped 2026-12-22, sw v87: Quick capture retired from the UI; `/quick` redirects to Inbox.)
 - [ ] **The word-colour key on video pages.** Mock it (it's at the top of the reading view
   already), then build. See the item above.
 - [x] **Books, follow-ups** (built 2026-12-21, sw v78; note for Claude: touched `src/model/pdftext.js`, `src/app/books.js`, `src/model/transcript.js`, `src/app/views/library.js`, `src/app/views/reader.js`, `src/app/views/words.js`, `test/books.test.mjs`):
@@ -763,8 +758,8 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
   Layout options go in an artifact first.
 
 ## General
-- [ ] No real integration: the pieces (Library, words, mistakes, diario, goals, time) don't feed
-  each other much, so things feel arbitrary.
+- [x] No real integration: the pieces (Library, words, mistakes, diario, goals, time) don't feed
+  each other much, so things feel arbitrary. (Mostly done: Library → Words/Review/Diario/Time, Mistakes & Patterns folded into Words/Review/Diario, auto Time feeding Goals, and Today tying them together; remaining Goals → Diario/Library practice links are tracked under Goals below.)
 - [ ] (Claude) Recordings (capsule, signs) stay on one device and don't sync.
 
 ## Found by Claude
@@ -795,8 +790,8 @@ Boards 1–4 are live (sw v66–v71). What's still open from them, smallest firs
   the word page's "Unpin the stage".
 - [x] The diario counts any form written anywhere as Use, even a word copied from the prompt.
   Fixed 2026-12-18: an entry's words count less those in its prompt (`usedInEntry` in stages.js).
-- [ ] The capsule always asks the same question (on purpose, for comparison), but never plays
-  last month's next to this month's.
+- [x] The capsule always asks the same question (on purpose, for comparison), but never plays
+  last month's next to this month's. (Done, sw v78: Time Capsule studio lists & plays all past months right beside this month's recorder, and Goals' capsule card has an inline `▶ Hear <month>` button.)
 - [x] Time logging is manual only; review time isn't counted, and the Library to-do doesn't
   log time when she watches inside the app.
 - [x] "More" mixes daily tools (mistakes, notebook) with one-offs (import, placement). (Done: More retired in Today redesign, sw v27.)
@@ -951,7 +946,7 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
 - [x] **The Priority row (First / Normal / Later) shows on every word**, even words at Use whose
   cards started long ago, where it does nothing. It sits above the stages, the more useful part.
   **[poll: answered]**
-- [ ] **The meaningful goals the ? guide promises aren't built.** Page 2 says "Palabrista helps
+- [x] **The meaningful goals the ? guide promises aren't built.** (Dropped 2026-12-22, sw v87: personal goals stay a simple checklist without auto-suggested words, drills or diario prompts; `?` guide wording in `help.js` updated to match.) Page 2 says "Palabrista helps
   you get there", but her own goals get no suggested words, drills or diario prompts yet (decided
   2026-12-16, step 11).
 - [x] **(Isabel, 2026-12-17) The Study page needs a rework.** (Done: Stitch Study redesign, sw v78.) The Conjugation and Build your
@@ -1373,7 +1368,7 @@ size goes by the panel's width. Checked with 4,000 throwaway words; speed on her
 - Built once per visit and cached (keyed by the stage counts); check speed on her phone.
 - The palette and these numbers come from the board "Everyday words as liquid (A–C)".
 
-**M. Audio on phones** (built 2026-12-21, sw v78; waiting on her iPhone check before ticking. Note for Claude: added `src/model/speech.js` + `test/speech.test.mjs`, updated `src/app/speech.js`, `src/app/youtube.js`, `src/app/views/review.js`, and added `src/model/speech.js` to `sw.js`.)
+**M. Audio on phones** (built 2026-12-21, sw v78; done & ticked above 2026-12-22. Note for Claude: added `src/model/speech.js` + `test/speech.test.mjs`, updated `src/app/speech.js`, `src/app/youtube.js`, `src/app/views/review.js`, and added `src/model/speech.js` to `sw.js`.)
 - `src/model/speech.js` + `src/app/speech.js`: warms up `getVoices()` early; never calls `cancel()` when idle (`speaking || pending` only) and calls `resume()` if paused; waits up to 1 s for `voiceschanged` if `getVoices()` starts empty; matches voices by exact locale then language prefix (normalizing `_` → `-` for iOS); surfaces errors via `onError` (or `toast` fallback) with a message mentioning the iPhone silent switch.
 - Listening and sign cards (`review.js` + `youtube.js`): removed autoplay with sound; pre-mounts quietly and shows a prominent "▶ Play" (`btn-soft strong`, switching to "▶ Play again") that starts playback inside the tap (creating the player on tap if not ready). Voice errors render as a quiet note right on the review card.
 - She tests on her iPhone; tick only after that.
@@ -1426,7 +1421,7 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
 - [ ] **One list of outside links.** Tag the `discover.js` items with can-do keys
   (`B2.reading.1`), so Library's "Find something new" and Goals share them, instead of a
   separate `try` list in `CAN_DO`.
-- [ ] Maybe later: her own goals can carry a link too (a URL or a Library item).
+- [x] Maybe later: her own goals can carry a link too (a URL or a Library item). (Dropped 2026-12-22: personal goals stay a simple checklist.)
 - [x] **Upload a PDF to a Library source and pull its text.** (Done: shipped with Library "Add a file" + EPUB in sw v69.)
   - Why: today the transcript/text card only takes pasted text or .txt/.srt/.vtt files
     (`addTranscriptCard` in `src/app/views/library.js`). A PDF has to be opened, selected and
@@ -1460,8 +1455,7 @@ the PDF upload) gets mocked fully and accurately, phone and desktop, on the main
 
 ## Connector, round 2 (from her practice chat's wish list, 2026-12-19)
 Her Spanish-practice Claude listed what it couldn't do through the connector. Connector-only parts
-are **built and tested (`test/connector.test.mjs`), NOT deployed yet**: a connector deploy waits
-for her yes.
+were built, tested (`test/connector.test.mjs`), and deployed 2026-12-19:
 - [x] `add_words`: new words with meaning, pos, examples, grammar, region, picture, and cards
   (recognize + produce by default, `cards: []` for none, `conj` with tenses). Existing words are
   skipped; a form she filed under another word goes there (lemmafix).

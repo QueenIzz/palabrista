@@ -10,7 +10,7 @@ import { studyView } from './views/study.js';
 import { pickCardsView } from './views/pick.js';
 import { goalsView } from './views/goals.js';
 import { commonView } from './views/common.js';
-import { quickView, signView, captureLinkView } from './views/capture.js';
+import { signView, captureLinkView } from './views/capture.js';
 import { importView, placementView, timeView, notesView, noteView, capsuleView } from './views/extras.js';
 
 export const routes = [
@@ -42,7 +42,11 @@ export const routes = [
   ['/l/:lang/word-new', newWordView],
   ['/l/:lang/diario', diarioView],
   ['/l/:lang/diario/:entry', entryView],
-  ['/l/:lang/quick', quickView],
+  // Quick capture is retired; redirect old links to Inbox (for extension & phone captures).
+  ['/l/:lang/quick', (app, params) => {
+    history.replaceState(null, '', `#/l/${params.lang}/inbox`);
+    return inboxView(app, params);
+  }],
   ['/l/:lang/sign', signView],
   ['/l/:lang/import', importView],
   ['/l/:lang/placement', placementView],
