@@ -4,8 +4,7 @@
 import { h, undoToast, sheet, focusSoon, field, input, smallButton, icon, toast, ago } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { newSchedule } from '../../model/fsrs.js';
-import { lemmaOfMistake } from '../../model/mistakes.js';
-import { fold } from '../../model/text.js';
+import { lemmaOfMistake, applyMistakeEdit } from '../../model/mistakes.js';
 
 import { newId } from '../../data/keys.js';
 import { patternSheet } from './patterns.js';
@@ -37,7 +36,7 @@ export function mistakeSheet(app, l, m = null, { lemma = '' } = {}) {
     const id = m?.id || newId();
     const existing = m ? store.get(`mistake:${m.id}`) : null;
     if (m && !existing) { s.close(); toast('This mistake was already deleted.'); return; }
-    const rec = { ...(existing || { id, lang: l.id, where: '', createdAt: now }), wrong: wrong.value.trim(), right: right.value.trim(), why: why.value.trim(), lemma: about.value.trim() ? fold(about.value) : null, updatedAt: now };
+    const rec = applyMistakeEdit(existing, { id, lang: l.id, wrong: wrong.value, right: right.value, why: why.value, lemma: about.value }, now);
     store.put(`mistake:${id}`, rec);
     const [full] = mistakesOf(store, l.id).filter((x) => x.id === id);
     if (full) {

@@ -242,8 +242,8 @@ test('findPhrases does not overlap shorter phrases and spans exact token indices
   assert.equal(toks[hits[1].endIdx].end, hits[1].end);
 });
 
-test('mistakeAnswers accepts structured alts, slash-separated options, and o/a gender shorthand', async () => {
-  const { mistakeAnswers } = await import('../src/model/mistakes.js');
+test('mistakeAnswers accepts structured alts, slash-separated options, and inline/gender slashes without accepting fragments', async () => {
+  const { mistakeAnswers, applyMistakeEdit } = await import('../src/model/mistakes.js');
   const { answerMatches } = await import('../src/model/text.js');
 
   const slash = mistakeAnswers({ right: 'gripe / la gripe' });
@@ -260,6 +260,21 @@ test('mistakeAnswers accepts structured alts, slash-separated options, and o/a g
   assert.equal(answerMatches('estoy cansada', gender), true);
   assert.equal(answerMatches('a', gender), false);
 
+  const genderPlural = mistakeAnswers({ right: 'cansados/as' });
+  assert.equal(answerMatches('cansados', genderPlural), true);
+  assert.equal(answerMatches('cansadas', genderPlural), true);
+  assert.equal(answerMatches('as', genderPlural), false);
+
+  const inlineArt = mistakeAnswers({ right: 'el/la estudiante' });
+  assert.equal(answerMatches('el estudiante', inlineArt), true);
+  assert.equal(answerMatches('la estudiante', inlineArt), true);
+  assert.equal(answerMatches('el', inlineArt), false);
+
+  const inlinePrep = mistakeAnswers({ right: 'voy a/al cine' });
+  assert.equal(answerMatches('voy al cine', inlinePrep), true);
+  assert.equal(answerMatches('voy a', inlinePrep), false);
+  assert.equal(answerMatches('al cine', inlinePrep), false);
+
   const combined = mistakeAnswers({ right: 'estoy cansado/a / me siento cansado/a' });
   assert.equal(answerMatches('estoy cansada', combined), true);
   assert.equal(answerMatches('me siento cansado', combined), true);
@@ -273,4 +288,12 @@ test('mistakeAnswers accepts structured alts, slash-separated options, and o/a g
   assert.equal(answerMatches('e', singleLetters), true);
 
   assert.deepEqual(mistakeAnswers(null), []);
+
+  // Editing a mistake clears hidden alts when wrong/right changes, preserves them when only why/lemma changes
+  const orig = { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo gripe', alts: ['tengo la gripe'], why: 'old', lemma: 'gripe', createdAt: 1 };
+  const whyOnly = applyMistakeEdit(orig, { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo gripe', why: 'updated', lemma: 'gripe' }, 2);
+  assert.deepEqual(whyOnly.alts, ['tengo la gripe']);
+  const fixChanged = applyMistakeEdit(orig, { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo resfriado', why: 'updated', lemma: 'resfriado' }, 3);
+  assert.equal(fixChanged.alts, null);
+  assert.equal(answerMatches('tengo la gripe', mistakeAnswers(fixChanged)), false);
 });
