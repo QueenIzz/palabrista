@@ -20,6 +20,19 @@ export const loose = (text) => fold(text).normalize('NFD').replace(/[\u0300-\u03
 /** Whether a typed answer matches any of the right ones, accents and case aside. */
 export const answerMatches = (typed, rights) => !!loose(typed) && rights.filter(Boolean).some((r) => loose(r) === loose(typed));
 
+/**
+ * Whether `typed` is `right` with accents (or ñ) left off: "camion" for "camión". One way only: an
+ * accent she did type has to be there, so "sí" is never "si".
+ */
+export function accentsLeftOff(typed, right) {
+  const a = [...fold(typed)];
+  const b = [...fold(right)];
+  return a.length === b.length && a.every((c, i) => c === b[i] || c === loose(b[i]));
+}
+
+/** Every base word a written word may be: `lem.all` (accents left off) when there is one, else just `lem`. */
+export const lemmasOf = (lem, word) => (lem.all ? lem.all(word) : [lem(word)]);
+
 const END = /[.!?…]/;
 const CLOSERS = /["'»”’)\]]/;
 
@@ -77,21 +90,23 @@ const VERB_INF = /(?:ar|er|ir|ír)$/;
 const PRON_INF = /(?:ar|er|ir|ír)se$/;
 const SENT_BREAK = /[.!?\n]/;
 
-function phraseWordMatches(pw, toks, ti, lem) {
+function phraseWordMatches(pw, toks, ti, lem, typed) {
   if (ti >= toks.length) return 0;
   const f = fold(toks[ti].text);
+  const same = (w) => f === w || (typed && accentsLeftOff(f, w));
+  const isLem = (word, base) => (typed ? lemmasOf(lem, word).includes(base) : lem(word) === base);
   if (pw.length >= 5 && PRON_INF.test(pw)) {
     const base = pw.slice(0, -2);
-    if (f === pw) return 1;
+    if (same(pw)) return 1;
     if (CLITIC_END.test(f)) {
       const stripped = f.replace(CLITIC_END, '');
-      if (stripped.length >= 2 && lem(stripped) === base) return 1;
+      if (stripped.length >= 2 && isLem(stripped, base)) return 1;
     }
-    if (PRONOUNS.has(f) && ti + 1 < toks.length && lem(toks[ti + 1].text) === base) return 2;
+    if (PRONOUNS.has(f) && ti + 1 < toks.length && isLem(toks[ti + 1].text, base)) return 2;
     return 0;
   }
-  if (f === pw) return 1;
-  if (pw !== 'por' && pw.length >= 2 && VERB_INF.test(pw) && lem(toks[ti].text) === pw) return 1;
+  if (same(pw)) return 1;
+  if (pw !== 'por' && pw.length >= 2 && VERB_INF.test(pw) && isLem(toks[ti].text, pw)) return 1;
   return 0;
 }
 
@@ -99,8 +114,9 @@ function phraseWordMatches(pw, toks, ti, lem) {
  * Find saved multi-word phrases inside `text`, including conjugated & pronominal verb forms
  * (e.g. "echar de menos" → "echo de menos", "darse cuenta" → "me di cuenta").
  * Returns non-overlapping longest-first matches: [{ phrase, start, end, startIdx, endIdx }].
+ * `typed`: the text is her own writing (the diario), so missing accents are fine.
  */
-export function findPhrases(text, phrases, lem = fold) {
+export function findPhrases(text, phrases, lem = fold, { typed = false } = {}) {
   const list = [...(phrases || [])].filter((p) => p && /\s/.test(p));
   if (!list.length || !text) return [];
   const toks = tokenize(text);
@@ -112,7 +128,7 @@ export function findPhrases(text, phrases, lem = fold) {
       let ti = i;
       let ok = true;
       for (let wi = 0; wi < words.length; wi++) {
-        const step = phraseWordMatches(words[wi], toks, ti, lem);
+        const step = phraseWordMatches(words[wi], toks, ti, lem, typed);
         if (!step) { ok = false; break; }
         if (wi > 0 && SENT_BREAK.test(text.slice(toks[ti - 1].end, toks[ti].start))) { ok = false; break; }
         if (step === 2 && SENT_BREAK.test(text.slice(toks[ti].end, toks[ti + 1].start))) { ok = false; break; }

@@ -1,13 +1,13 @@
 // The diario: short entries written in the language, from a prompt, trying out words she's
 // learning. Any of her words written here (in any form) counts as Use.
 
-import { usedInEntry } from '../../model/stages.js';
+import { usedInEntry, lemmasIn } from '../../model/stages.js';
 import { h, undoToast, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
 import { mistakesOf, mistakeCard } from './mistakes.js';
 import { newId } from '../../data/keys.js';
-import { tokenize, findPhrases } from '../../model/text.js';
+import { tokenize, findPhrases, lemmasOf } from '../../model/text.js';
 import { extractJson } from '../../model/claude.js';
 import { addSheet } from './add.js';
 import * as feel from '../feel.js';
@@ -98,7 +98,7 @@ const learning = (store, id) => new Set(q.words(store, id).filter((w) => !w.know
 /** Entry text with the words and saved phrases she's learning marked: writing them moves them to Use. */
 function highlighted(store, id, text, known = learning(store, id), lem = q.lemmatizer(store, id)) {
   const phrases = [...known].filter((w) => /\s/.test(w));
-  const pHits = phrases.length ? findPhrases(text, phrases, lem) : [];
+  const pHits = phrases.length ? findPhrases(text, phrases, lem, { typed: true }) : [];
   const hitAt = new Map(pHits.map((m) => [m.startIdx, m]));
   const toks = tokenize(text);
   const out = [];
@@ -114,7 +114,8 @@ function highlighted(store, id, text, known = learning(store, id), lem = q.lemma
     }
     const t = toks[k];
     if (t.start > pos) out.push(text.slice(pos, t.start));
-    out.push(known.has(lem(t.text)) ? h('mark', { class: 'used', title: lem(t.text) }, t.text) : t.text);
+    const hit = lemmasOf(lem, t.text).find((x) => known.has(x));
+    out.push(hit ? h('mark', { class: 'used', title: hit }, t.text) : t.text);
     pos = t.end;
   }
   out.push(text.slice(pos));
@@ -240,9 +241,9 @@ function writer(app, l, { entry, use }) {
   };
   let t = 0;
   const tried = () => {
-    const out = new Set(tokenize(ta.value).map((x) => lem(x.text)));
+    const out = lemmasIn(ta.value, lem);
     const phrases = (use || []).map((x) => x.lemma).filter((x) => /\s/.test(x));
-    if (phrases.length) for (const m of findPhrases(ta.value, phrases, lem)) out.add(m.phrase);
+    if (phrases.length) for (const m of findPhrases(ta.value, phrases, lem, { typed: true })) out.add(m.phrase);
     return out;
   };
   ta.addEventListener('input', () => { grow(); drawMarks(); drawStatus(); clearTimeout(t); t = setTimeout(save, 900); });

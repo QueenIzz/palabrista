@@ -11,7 +11,7 @@
 //              counts as known everywhere, but isn't confused with words she has learned to use
 
 import { RECOGNITION, PRODUCTION } from './capture.js';
-import { tokenize, findPhrases } from './text.js';
+import { tokenize, findPhrases, lemmasOf } from './text.js';
 
 export const STAGES = ['New', 'Seen', 'Recognize', 'Recall', 'Use', 'Known'];
 export const KNOWN = 5;
@@ -33,9 +33,9 @@ export function stageOf(word, cards = [], used = false) {
   return Math.max(1, floor);
 }
 
-/** Every lemma written in a piece of text (a diario entry). */
+/** Every lemma written in a piece of text (a diario entry), missing accents aside. */
 export function lemmasIn(text, lemmatize) {
-  return new Set(tokenize(text).map((t) => lemmatize(t.text)));
+  return new Set(tokenize(text).flatMap((t) => lemmasOf(lemmatize, t.text)));
 }
 
 /**
@@ -48,8 +48,8 @@ export function usedInEntry(entry, lemmatize, phrases = []) {
   const out = lemmasIn(text, lemmatize);
   if (prompt) for (const l of lemmasIn(prompt, lemmatize)) out.delete(l);
   if (phrases?.length) {
-    const promptHits = prompt ? new Set(findPhrases(prompt, phrases, lemmatize).map((m) => m.phrase)) : null;
-    for (const m of findPhrases(text, phrases, lemmatize)) {
+    const promptHits = prompt ? new Set(findPhrases(prompt, phrases, lemmatize, { typed: true }).map((m) => m.phrase)) : null;
+    for (const m of findPhrases(text, phrases, lemmatize, { typed: true })) {
       if (!promptHits?.has(m.phrase)) out.add(m.phrase);
     }
   }

@@ -4,7 +4,15 @@
 // suggested lemma is corrected, that form is remembered (a `lemmafix:<lang>:<form>` record) and
 // wins from then on. With neither, the word is its own lemma.
 
-import { fold, tokenize } from './text.js';
+import { fold, tokenize, accentsLeftOff } from './text.js';
+
+// Accents and ñ off an already folded form. Remembered: the form table is indexed again after each save.
+const bareForms = new Map();
+function bareForm(f) {
+  let b = bareForms.get(f);
+  if (b === undefined) bareForms.set(f, b = f.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  return b;
+}
 
 /**
  * `table`: { form: lemma } (folded). `fixes`: same shape, the person's corrections.
@@ -12,16 +20,42 @@ import { fold, tokenize } from './text.js';
  * taking off a common ending gets there, and never to a word she doesn't have.
  * `dict`: optional Set of folded base words (from the bundled dictionary) so a real base word
  * like `casa` or `puerta` is never guessed to an unrelated saved word like `caso` or `puerto`.
+ *
+ * `.all(word)` is for her own typing (no Spanish keyboard): the base word, plus any it could be with
+ * accents left off. Her saved words always count ("camion" → camión); an accented form ("comi" →
+ * comí → comer) counts only when what she typed isn't a word itself, so "el trabajo" isn't trabajó.
  */
 export function makeLemmatizer(table = {}, fixes = {}, { known = null, lang = null, dict = null } = {}) {
   const memo = new Map();
-  return (word) => {
+  let bare = null; // accents taken off → [accented spelling, its lemma]; built on first use
+  const accented = () => {
+    if (bare) return bare;
+    bare = new Map();
+    const add = (form, lemma, own) => {
+      if (!/[^\x00-\x7f]/.test(form)) return;
+      const k = bareForm(form);
+      if (!bare.has(k)) bare.set(k, []);
+      bare.get(k).push({ form, lemma, own });
+    };
+    for (const w of known || []) add(w, w, true);
+    for (const t of [table, fixes]) for (const f of Object.keys(t)) add(f, fixes[f] || t[f], false);
+    return bare;
+  };
+  const lem = (word) => {
     const f = fold(word);
     if (fixes[f] || table[f]) return fixes[f] || table[f];
     if (!known || known.has(f) || dict?.has(f) || lang !== 'es') return f;
     if (!memo.has(f)) memo.set(f, guessSpanish(f, known) || f);
     return memo.get(f);
   };
+  lem.all = (word) => {
+    const f = fold(word);
+    const isWord = !!(fixes[f] || table[f] || known?.has(f) || dict?.has(f));
+    const out = new Set([lem(f)]);
+    for (const x of accented().get(bareForm(f)) || []) if ((x.own || !isWord) && accentsLeftOff(f, x.form)) out.add(x.lemma);
+    return [...out];
+  };
+  return lem;
 }
 
 // Regular endings, longest first. Future and conditional are handled apart (infinitive + ending).

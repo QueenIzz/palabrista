@@ -123,6 +123,19 @@ test('saved phrases count as used in the diario (including conjugated forms), un
   assert.ok(used.has('echar de menos'), 'conjugated phrase counts');
 });
 
+test('the diario finds words and phrases typed without accents', () => {
+  const lem = makeLemmatizer({ comí: 'comer', trabajó: 'trabajar', di: 'dar' }, {}, {
+    known: new Set(['camión', 'sueño', 'comer', 'trabajar', 'si', 'quizá', 'a través de', 'darse cuenta']), lang: 'es', dict: new Set(['trabajo']),
+  });
+  const phrases = ['a través de', 'darse cuenta', 'echar raíces'];
+  const used = usedInEntry({ text: 'Comi en el camion con sueno. Me di cuenta a traves de el. Echar raices.' }, lem, phrases);
+  for (const w of ['camión', 'sueño', 'comer', ...phrases]) assert.ok(used.has(w), w);
+  assert.ok(usedInEntry({ text: 'Comí en el camión' }, lem).has('camión'), 'accents still work');
+  assert.ok(!usedInEntry({ text: 'el trabajo' }, lem).has('trabajar'), 'a real word is not a verb form missing its accent');
+  assert.ok(!usedInEntry({ text: 'sí' }, lem).has('si'), 'an accent she typed counts');
+  assert.ok(!usedInEntry({ prompt: 'Usa «camión».', text: 'camion' }, lem).has('camión'), 'copied from the prompt');
+});
+
 test('defaultPracticeKinds picks automatic practice modes from stage, context and Settings prefs', () => {
   assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: false, stage: 0 }), ['cloze', 'recognize', 'produce']);
   assert.deepEqual(defaultPracticeKinds({ hasSentence: false, hasTime: false, stage: 0 }), ['recognize', 'produce']);
