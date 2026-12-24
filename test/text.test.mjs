@@ -241,3 +241,36 @@ test('findPhrases does not overlap shorter phrases and spans exact token indices
   assert.equal(toks[hits[1].startIdx].start, hits[1].start);
   assert.equal(toks[hits[1].endIdx].end, hits[1].end);
 });
+
+test('mistakeAnswers accepts structured alts, slash-separated options, and o/a gender shorthand', async () => {
+  const { mistakeAnswers } = await import('../src/model/mistakes.js');
+  const { answerMatches } = await import('../src/model/text.js');
+
+  const slash = mistakeAnswers({ right: 'gripe / la gripe' });
+  assert.equal(answerMatches('gripe', slash), true);
+  assert.equal(answerMatches('la gripe', slash), true);
+  assert.equal(answerMatches('una gripe', slash), false);
+
+  const structured = mistakeAnswers({ right: 'tengo gripe', alts: ['tengo la gripe'] });
+  assert.equal(answerMatches('tengo gripe', structured), true);
+  assert.equal(answerMatches('tengo la gripe', structured), true);
+
+  const gender = mistakeAnswers({ right: 'estoy cansado/a' });
+  assert.equal(answerMatches('estoy cansado', gender), true);
+  assert.equal(answerMatches('estoy cansada', gender), true);
+  assert.equal(answerMatches('a', gender), false);
+
+  const combined = mistakeAnswers({ right: 'estoy cansado/a / me siento cansado/a' });
+  assert.equal(answerMatches('estoy cansada', combined), true);
+  assert.equal(answerMatches('me siento cansado', combined), true);
+
+  const unspaced = mistakeAnswers({ right: 'gripe/la gripe' });
+  assert.equal(answerMatches('gripe', unspaced), true);
+  assert.equal(answerMatches('la gripe', unspaced), true);
+
+  const singleLetters = mistakeAnswers({ right: 'y/e' });
+  assert.equal(answerMatches('y', singleLetters), true);
+  assert.equal(answerMatches('e', singleLetters), true);
+
+  assert.deepEqual(mistakeAnswers(null), []);
+});

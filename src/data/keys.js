@@ -18,7 +18,7 @@
 //   card:<id>                     { id, lang, kind, wordKey, captureId, cue, acceptAlso, dismissAlts, fsrs, suspended, createdAt }
 //   review:<cardId>:<at>          one review (never edited): { cardId, lang, at, grade, before, kind, slot?, tier?, tense?, device }
 //   entry:<id>                    a diario entry: { id, lang, prompt, text, createdAt, updatedAt }
-//   mistake:<id>                  { id, lang, wrong, right, why, where, captureId, createdAt }
+//   mistake:<id>                  { id, lang, wrong, right, alts?, why, where, captureId, createdAt }
 //                                 from the connector also: lemma, category, source ('diario' | 'voice' |
 //                                 'chat' | 'class' | 'other'), entryId (diario only), seen (times made), lastSeenAt
 //   mistakecats:<lang>            her table of mistake kinds: { lang, categories: { gender: { status

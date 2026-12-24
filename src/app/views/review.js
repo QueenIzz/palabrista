@@ -4,6 +4,7 @@
 
 import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold, sanitizeProducePrompt } from '../../model/text.js';
+import { mistakeAnswers } from '../../model/mistakes.js';
 import { findOverlapCandidates, classifyAnswer } from '../../model/synonyms.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
@@ -319,7 +320,7 @@ export function reviewView(app, params, query) {
       : card.kind === 'conj'
         ? [verbTable(cl, word.lemma, word.pos)?.[activeTense]?.[personIdx]]
         : card.kind === 'fix'
-          ? [mistake.right]
+          ? mistakeAnswers(mistake)
           : card.kind === 'cloze'
             ? [parts?.answer, card.back]
             : [card.back, word.lemma, ...caps.map((c) => c.text)];

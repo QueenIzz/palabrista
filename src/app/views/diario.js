@@ -597,8 +597,8 @@ function correctSheet(app, l, entry, { onSaved } = {}) {
   const prompt = [
     `Please correct this ${isSpanish(l) ? 'Spanish' : l.name} diary entry I wrote. First rewrite it the way a native speaker would say it, keeping my meaning and my level.`,
     isSpanish(l) ? "I don't have a Spanish keyboard, so ignore missing or wrong accents and ñ (write them correctly in your rewrite, but don't list them as mistakes)." : null,
-    'Then list each real mistake (not style choices) as JSON in a code block:',
-    '```json\n[{"wrong": "what I wrote", "right": "the fix", "why": "the rule, in a short English sentence"}]\n```',
+    'Then list each real mistake (not style choices) as JSON in a code block. Include enough surrounding words in "wrong" and "right" so each card makes sense on its own, and give one clean fix in "right" (if another fix is equally right, put it in an optional "alts" array instead of using "a / b"):',
+    '```json\n[{"wrong": "what I wrote (with context)", "right": "one clean fix", "alts": ["optional other fix"], "why": "the rule, in a short English sentence"}]\n```',
     '',
     entry.text,
   ].filter((x) => x !== null).join('\n');
@@ -616,7 +616,8 @@ function correctSheet(app, l, entry, { onSaved } = {}) {
         for (const m of list) {
           if (!m || typeof m !== 'object' || !m.wrong || !m.right) continue;
           const mid = newId(now);
-          app.store.put(`mistake:${mid}`, { id: mid, lang: l.id, wrong: String(m.wrong), right: String(m.right), why: String(m.why || ''), where: 'Diario', entryId: entry.id, createdAt: now });
+          const alts = Array.isArray(m.alts) ? [...new Set(m.alts.map((a) => String(a || '').trim()).filter(Boolean))].slice(0, 4) : [];
+          app.store.put(`mistake:${mid}`, { id: mid, lang: l.id, wrong: String(m.wrong), right: String(m.right), ...(alts.length ? { alts } : {}), why: String(m.why || ''), where: 'Diario', entryId: entry.id, createdAt: now });
           savedCount++;
         }
         if (!savedCount) return toast("Couldn't find any valid mistakes in that.");

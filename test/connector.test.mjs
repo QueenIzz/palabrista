@@ -387,3 +387,37 @@ test('connector: stageOverride 4 is Use (not known), stageOverride 5 is known, p
   assert.equal(db.rows.get('card:cj1').value.wordKey, 'word:es:tener');
   assert.ok(db.rows.get('card:cj2').deleted);
 });
+
+test('save_corrections stores optional alts, deduplicates against right, merges on repeat, and returns in get_mistakes', async () => {
+  const db = fakeDb(seed());
+  const r = await callTool(db, 'save_corrections', {
+    lang: 'es',
+    source: 'voice',
+    mistakes: [{
+      wrong: 'tengo un gripe',
+      right: 'tengo gripe',
+      alts: ['tengo la gripe', 'tengo gripe', 'tengo la gripe'],
+      why: "'Gripe' is feminine, and after 'tener' it usually goes without an article.",
+      word: 'gripe',
+      category: 'article',
+    }],
+  });
+  assert.equal(r.saved, 1);
+  assert.deepEqual(r.new_mistakes[0].alts, ['tengo la gripe']);
+  const m = [...db.rows.values()].map((x) => x.value).find((v) => v?.wrong === 'tengo un gripe');
+  assert.deepEqual(m.alts, ['tengo la gripe']);
+
+  // Repeat merges any new alts without creating a duplicate card
+  const r2 = await callTool(db, 'save_corrections', {
+    lang: 'es',
+    source: 'chat',
+    mistakes: [{ wrong: 'tengo un gripe', right: 'tengo gripe', alts: ['tengo una gripe fuerte'], category: 'article' }],
+  });
+  assert.equal(r2.saved, 0);
+  assert.equal(r2.repeats[0].times, 2);
+  const m2 = [...db.rows.values()].map((x) => x.value).find((v) => v?.wrong === 'tengo un gripe');
+  assert.deepEqual(m2.alts, ['tengo la gripe', 'tengo una gripe fuerte']);
+
+  const g = await callTool(db, 'get_mistakes', { lang: 'es', category: 'article' });
+  assert.deepEqual(g.categories[0].recent[0].alts, ['tengo la gripe', 'tengo una gripe fuerte']);
+});

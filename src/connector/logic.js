@@ -85,7 +85,7 @@ Mistakes, from her diario or from a conversation:
 - From the diario (get_diario, then save_corrections with entry_id), when she asks you to "correct today's diario" or similar: get_diario gives the entry (today's or the latest by default; pass entry_id for another one from "recent"). First show her a rewrite the way a native speaker would say it, keeping her meaning and level.
 - From a voice session or a chat: save_corrections with source: "voice" or "chat" (no entry_id), at the end of the session or when she asks.
 - She has no Spanish keyboard: never count missing or wrong accents or ñ as mistakes (but write them correctly yourself).
-- Save each real mistake (not style choices): wrong (what she said or wrote), right (the fix), why (the rule in one short English sentence), word (the base word it is about, e.g. "estar" for soy→estoy aburrida) and category (gender, agreement, article, ser-estar, por-para, preposition, verb-tense, subjunctive, conjugation, pronoun, word-choice, word-order, false-friend, other). Each becomes a Mistake card on that word. The same mistake again is counted on the one she has, not saved twice.
+- Save each real mistake (not style choices): wrong (what she said or wrote — include enough surrounding words so the Mistake card is unambiguous on its own, e.g. "tengo un gripe" rather than bare "un gripe" when the rule depends on tener), right (one clean fix — never put "a / b" alternatives in right; put any other equally right fix in alts), alts (optional list of other equally right fixes), why (the rule in one short English sentence), word (the base word it is about, e.g. "estar" for soy→estoy aburrida) and category (gender, agreement, article, ser-estar, por-para, preposition, verb-tense, subjunctive, conjugation, pronoun, word-choice, word-order, false-friend, other). Each becomes a Mistake card on that word. The same mistake again is counted on the one she has, not saved twice.
 - get_mistakes reads them back by category: how many times, when last seen, how her Mistake cards are going, and her status for it. update_mistake_categories tags older mistakes with a category and sets a category's status: struggling (Me cuesta), improving (Mejorando) or mastered (Ya lo domino). Change a status when she says so, or suggest one from the counts and cards and ask.
 - Then tell her in a line how many you saved; they show in the app at its next sync.
 
@@ -294,8 +294,9 @@ const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              wrong: { type: 'string', description: 'What she said or wrote.' },
-              right: { type: 'string', description: 'The fix.' },
+              wrong: { type: 'string', description: 'What she said or wrote, with enough surrounding words so the Mistake card is unambiguous on its own (e.g. "tengo un gripe", not bare "un gripe").' },
+              right: { type: 'string', description: 'One clean fix. Do not put "a / b" alternatives here; use alts instead.' },
+              alts: { type: 'array', items: { type: 'string' }, description: 'Optional other equally right fixes.' },
               why: { type: 'string', description: 'The rule, one short English sentence.' },
               word: { type: 'string', description: 'The base word the mistake is about, e.g. "estar".' },
               category: CATEGORY,
@@ -1099,18 +1100,23 @@ async function saveCorrections(db, args) {
     here.add(sig);
     const category = cats[i];
     const lemma = str(m?.word, 60) ? fold(str(m.word, 60)) : undefined;
+    const alts = Array.isArray(m?.alts) ? [...new Set(m.alts.map((a) => str(a, 300)).filter((a) => a && fold(a) !== fold(right)))].slice(0, 4) : [];
     const old = earlier.get(sig);
     if (old) {
       // The same slip again: count it on the one she has (no second card), and note when it was seen.
-      const next = await update(db, old.key, (x) => x && { ...x, seen: (x.seen || 1) + 1, lastSeenAt: now, ...(category && !x.category ? { category } : {}), updatedAt: now }, dry);
+      const next = await update(db, old.key, (x) => {
+        if (!x) return undefined;
+        const mergedAlts = alts.length ? [...new Set([...(x.alts || []), ...alts])].slice(0, 4) : x.alts;
+        return { ...x, seen: (x.seen || 1) + 1, lastSeenAt: now, ...(category && !x.category ? { category } : {}), ...(mergedAlts?.length ? { alts: mergedAlts } : {}), updatedAt: now };
+      }, dry);
       repeats.push({ wrong, right, times: next?.seen || 2, first_seen: dateOf(old.value.createdAt) });
       continue;
     }
     const id = newId(now + saved.length);
-    await update(db, `mistake:${id}`, () => ({ id, lang, wrong, right, why: str(m?.why, 300), ...(lemma ? { lemma } : {}), ...(category ? { category } : {}), where: SOURCES[source], source, ...(entryId ? { entryId } : {}), via: 'connector', carded: true, createdAt: now }), dry);
+    await update(db, `mistake:${id}`, () => ({ id, lang, wrong, right, ...(alts.length ? { alts } : {}), why: str(m?.why, 300), ...(lemma ? { lemma } : {}), ...(category ? { category } : {}), where: SOURCES[source], source, ...(entryId ? { entryId } : {}), via: 'connector', carded: true, createdAt: now }), dry);
     const cid = `fix-${id}`;
     await update(db, `card:${cid}`, (c) => c || { id: cid, lang, kind: 'fix', wordKey: lemma ? `word:${lang}:${lemma}` : null, captureId: null, mistakeId: id, fsrs: newSchedule(now), suspended: false, createdAt: now }, dry);
-    saved.push({ wrong, right, ...(lemma ? { word: lemma } : {}), ...(category ? { category } : {}) });
+    saved.push({ wrong, right, ...(alts.length ? { alts } : {}), ...(lemma ? { word: lemma } : {}), ...(category ? { category } : {}) });
   }
   if (entryId && !dry) await update(db, `entry:${entryId}`, (e) => e && { ...e, correctedAt: now });
   return {
@@ -1172,7 +1178,7 @@ async function getMistakes(db, args) {
         sources: g.sources,
         practice: g.practice,
         recent: g.list.sort((a, b) => (b.lastSeenAt || b.createdAt || 0) - (a.lastSeenAt || a.createdAt || 0)).slice(0, per).map((m) => ({
-          mistake_id: m.id, wrong: m.wrong, right: m.right, why: m.why || '', ...(m.lemma ? { word: m.lemma } : {}), source: sourceOf(m), date: dateOf(m.lastSeenAt || m.createdAt), ...(m.seen > 1 ? { times: m.seen } : {}),
+          mistake_id: m.id, wrong: m.wrong, right: m.right, ...(m.alts?.length ? { alts: m.alts } : {}), why: m.why || '', ...(m.lemma ? { word: m.lemma } : {}), source: sourceOf(m), date: dateOf(m.lastSeenAt || m.createdAt), ...(m.seen > 1 ? { times: m.seen } : {}),
         })),
       };
     });
