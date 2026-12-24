@@ -824,6 +824,10 @@ profile, 390 px phone, 1000 px small laptop, 1440 px desktop). Isabel's own repo
   finger, so nothing shows that a swipe registered. Why: it listens for pointerdown/pointerup on
   the card. iPhone Safari cancels those (pointercancel) once it decides the drag is a page
   gesture, and `touch-action: pan-y` doesn't stop that there. **[poll: answered]**
+- [x] **(Isabel) "Start it at" in Common words feels tied to the next word.** (Built 2026-12-23, sw v92; mock
+  approved: "Common Words (Choose where to start)" on Stitch, desktop and mobile.) After Practice, the card
+  underneath is about the same word: its meaning, "Where should it start?", Seen / Recognize / Recall (1 / 2 / 3).
+  The next word comes up only after she picks. Swiping right again (or L / →) picks Seen. Undo is on the card.
 - [x] **(Isabel) Audio on cards doesn't play on her phone.** (Plan M built 2026-12-21, sw v78; done 2026-12-22.) Needs a test on her iPhone to
   confirm which of these it is (possibly several):
   - **Speaker button (the device's voice, `speech.js`).**

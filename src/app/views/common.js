@@ -236,8 +236,9 @@ export function commonView(app, { lang: id }, query) {
 
   /* ── Phone: one word at a time ── */
   // A card on a small stack; swipe right (or →) to practise it, left (or ←) if you know it, Later
-  // between. After Practice a slim bar asks where to start (Seen picked); otherwise one line, with
-  // Undo either way. The first few visits the card wiggles once to show it moves.
+  // between. After Practice, the card underneath is about the same word and asks where it should
+  // start; the next word waits until she picks. Then one line says what happened, with Undo. The
+  // first few visits the card wiggles once to show it moves.
   const phoneEl = h('div', { class: 'cw-phone' });
   const LV = [['seen', 'Seen', 'start fresh'], ['recognize', 'Recognize', 'I get it when I see it'], ['recall', 'Recall', 'I can say it']];
   const SAID = { known: 'you know it', later: 'for later', hide: 'hidden (not useful)', use: 'you use it' };
@@ -253,7 +254,9 @@ export function commonView(app, { lang: id }, query) {
     const kb = (k) => big && h('kbd', { class: 'cw-kb' }, k);
     const tally = !big && h('p', { class: 'cw-tally small' }, `${todo.length} left here · `, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, sess.practice.length + sess.learn.length), ' to practise · ', h('b', null, sess.later.length), ' later');
     const isFlagged = cur && !!store.get(`wordflag:${id}:${fold(cur.lemma)}`);
-    const card = cur
+    const last = sess.undo.at(-1);
+    const asking = choosing && last?.kind === 'practice' && last.lemma === choosing;
+    const card = asking ? pickCard(last.lemma, kb) : cur
       ? h('div', { class: 'cw-stack' },
         h('div', { class: 'cw-plate p2', 'aria-hidden': 'true' }), h('div', { class: 'cw-plate p1', 'aria-hidden': 'true' }),
         h('section', { class: 'card cw-focus' },
@@ -277,24 +280,16 @@ export function commonView(app, { lang: id }, query) {
             nx && h('a', { class: 'btn-coral', href: `#/l/${id}/common?b=${nx[0]}` }, `Next: ${bandLabel(nx)} →`),
             h('a', { class: 'btn-ghost glass', href: `#/l/${id}/goals` }, 'Back to Goals')));
       })();
-    const btns = cur && h('div', { class: 'cw-circles' },
+    const btns = !asking && cur && h('div', { class: 'cw-circles' },
       h('button', { class: 'cw-cbtn know', onclick: () => fling(-1, 'known') }, h('span', { class: 'cw-rb' }, '←'), h('span', null, 'I know it ', kb('K'))),
       h('button', { class: 'cw-later', onclick: () => fling(0, 'later') }, 'Later ', kb('Space')),
       h('button', { class: 'cw-cbtn prac', onclick: () => fling(1, 'practice') }, h('span', { class: 'cw-rb' }, '→'), h('span', null, 'Practice ', kb('L'))));
-    const utilRow = cur && h('div', { class: 'cw-util' },
+    const utilRow = !asking && cur && h('div', { class: 'cw-util' },
       h('button', { type: 'button', class: 'cw-util-btn', onclick: () => fling(0, 'hide') }, 'Not useful'),
       h('button', { type: 'button', class: `cw-util-btn${isFlagged ? ' on' : ''}`, onclick: () => openFlagSheet(cur, m) }, isFlagged ? 'Flagged ✓' : 'Flag meaning'));
-    // What the last sort did, with Undo; after Practice, where to start.
-    const last = sess.undo.at(-1);
-    const undo = () => { const d = lastSort?.dir || 0; lastSort = null; feel.flip(store); undoLast(); flyBack = d; redraw(); };
-    const after = lastSort && last?.lemma === lastSort.lemma && (last.kind === 'practice'
-      ? h('div', { class: 'cw-choose', role: 'status' },
-        h('div', { class: 'row between' }, h('span', null, h('b', null, label(last.lemma)), ' · start it at'), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo ', kb('Z'))),
-        h('div', { class: 'cw-segs', role: 'radiogroup', 'aria-label': 'Start it at' }, LV.map(([k, t, d]) => h('button', {
-          class: `cw-seg${(sess.lv[last.lemma] || 'seen') === k ? ' on' : ''}`, role: 'radio', 'aria-checked': String((sess.lv[last.lemma] || 'seen') === k),
-          onclick: () => { if ((sess.lv[last.lemma] || 'seen') !== k) { feel.tap(store); act(last.lemma, 'practice', k); lastSort = { ...lastSort }; redraw(); } },
-        }, h('b', null, kb(String(LV.findIndex(([x]) => x === k) + 1)), ' ', t), h('small', null, signs ? d.replace('see it', 'see the sign') : d)))))
-      : h('div', { class: 'cw-choose line', role: 'status' }, h('span', null, h('b', null, label(last.lemma)), ' · ', SAID[last.kind] || ''), h('button', { class: 'cw-undo', onclick: undo }, '↶ Undo ', kb('Z'))));
+    // What the last sort did, with Undo.
+    const after = !asking && lastSort && last?.lemma === lastSort.lemma
+      && h('div', { class: 'cw-choose line', role: 'status' }, h('span', null, h('b', null, label(last.lemma)), ' · ', last.kind === 'practice' ? `starts at ${LV.find(([k]) => k === (sess.lv[last.lemma] || 'seen'))[1]}` : SAID[last.kind] || ''), h('button', { class: 'cw-undo', onclick: undoSort }, '↶ Undo ', kb('Z')));
     const next = rows.filter((r) => r !== cur && !r.c && !r.mine);
     fill(phoneEl,
       tally,
@@ -302,14 +297,15 @@ export function commonView(app, { lang: id }, query) {
       btns,
       utilRow,
       after,
-      !big && cur && next.length > 0 && h('p', { class: 'cw-next small' }, 'Up next: ', next.slice(0, 3).map((r) => label(r.w)).join(' · '), ' · ', h('button', { class: 'btn-link small', onclick: () => { showAll = !showAll; drawPhone(); } }, showAll ? 'hide' : 'see all')),
-      !big && showAll && h('section', { class: 'glass cw-plist' }, next.slice(0, 30).map((r) => h('div', { class: 'cw-prow' },
+      asking && h('p', { class: 'cw-pick-hint small' }, big ? ['Click one, or press ', kb('L'), ' again for Seen'] : 'Tap one, or swipe right again for Seen'),
+      !big && !asking && cur && next.length > 0 && h('p', { class: 'cw-next small' }, 'Up next: ', next.slice(0, 3).map((r) => label(r.w)).join(' · '), ' · ', h('button', { class: 'btn-link small', onclick: () => { showAll = !showAll; drawPhone(); } }, showAll ? 'hide' : 'see all')),
+      !big && !asking && showAll && h('section', { class: 'glass cw-plist' }, next.slice(0, 30).map((r) => h('div', { class: 'cw-prow' },
         h('span', { class: 'tiny muted' }, `#${r.rank}`), h('b', null, label(r.w)), h('span', { class: 'grow' })))),
       // Words collected on the old desktop list still need making into cards.
       !big && sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Start practising →'))));
     wireSwipe();
-    // Keep the start-it-at bar clear of the tab bar on short phones.
-    if (after) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
+    // Keep the choices (or the Undo line) clear of the tab bar on short phones.
+    if (after || asking) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose, .cw-pick')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
     const el = phoneEl.querySelector('.cw-focus');
     if (el && flyBack && !still) {
       el.style.transition = 'none';
@@ -323,6 +319,54 @@ export function commonView(app, { lang: id }, query) {
     flyBack = null;
   };
   let flyBack = null;
+  let finishPick = null; // saves a pick whose card is still flying off (leaving the page runs it too)
+  let gone = false;
+  let choosing = null; // the word whose "Where should it start?" card is up
+  const undoSort = () => {
+    if (flinging) return;
+    const d = lastSort?.dir || 0;
+    lastSort = null;
+    choosing = null;
+    feel.flip(store);
+    undoLast();
+    flyBack = d;
+    redraw();
+  };
+  // The word is already saved at Seen when this card shows, so leaving here loses nothing.
+  function pickCard(lemma, kb) {
+    const m = meaningOf(lemma, lemma);
+    return h('div', { class: 'cw-stack' },
+      h('div', { class: 'cw-plate p2', 'aria-hidden': 'true' }), h('div', { class: 'cw-plate p1', 'aria-hidden': 'true' }),
+      h('section', { class: 'card cw-focus cw-pick' },
+        h('div', { class: 'cw-top' }, h('span', { class: 'small muted' }, 'Practice'), h('button', { class: 'cw-undo', onclick: undoSort }, '↶ Undo ', kb('Z'))),
+        fitText(h('h2', { class: 'cw-pick-word fit' }, label(lemma)), { lang: l.code }),
+        m && h('p', { class: 'cw-pick-mean' }, m),
+        h('p', { class: 'cw-pick-q', role: 'status' }, 'Where should it start?'),
+        h('div', { class: 'cw-opts', role: 'group', 'aria-label': 'Where should it start?' }, LV.map(([k, t, d], i) => h('button', { class: 'cw-opt', onclick: () => pick(k) },
+          h('i', { style: { background: STAGE[FLOOR[k]].bg }, 'aria-hidden': 'true' }),
+          h('span', null, h('b', null, t), h('small', null, signs ? d.replace('see it', 'see the sign') : d)),
+          kb(String(i + 1)))))));
+  }
+  // Her pick sends the card off to the right, after the word card, and the next word comes up.
+  function pick(lv) {
+    const card = phoneEl.querySelector('.cw-pick');
+    const lemma = choosing;
+    if (flinging || !card || !lemma) return;
+    flinging = true;
+    feel.tap(store);
+    finishPick = () => {
+      finishPick = null;
+      flinging = false;
+      flingTimer = null;
+      choosing = null;
+      if ((sess.lv[lemma] || 'seen') !== lv) act(lemma, 'practice', lv);
+      else redraw();
+    };
+    if (still) return finishPick();
+    card.style.transition = 'transform 260ms cubic-bezier(.4, .1, .6, 1)';
+    card.style.transform = `translateX(${innerWidth * 1.1}px) rotate(14deg)`;
+    flingTimer = setTimeout(finishPick, 240);
+  }
 
   // The swipe: only the card moves. It tilts and blushes rose toward Practice (grey toward I know
   // it), and that button deepens. Past a third of its width (or a flick) it flies off; short of
@@ -339,7 +383,7 @@ export function commonView(app, { lang: id }, query) {
     flinging = true;
     if (!dir) feel.flip(store);
     else feel.grade(store, kind === 'known' ? 4 : 3, sess.undo.length);
-    const done = () => { flinging = false; flingTimer = null; lastSort = { lemma: lem(w), kind, dir }; act(w, kind); };
+    const done = () => { flinging = false; flingTimer = null; lastSort = { lemma: lem(w), kind, dir }; choosing = kind === 'practice' ? lastSort.lemma : null; act(w, kind); };
     if (!dir) {
       if (still) return done();
       card.style.transition = 'transform .22s, opacity .22s';
@@ -356,6 +400,7 @@ export function commonView(app, { lang: id }, query) {
   function wireSwipe() {
     const card = phoneEl.querySelector('.cw-focus');
     if (!card) return;
+    const asking = card.classList.contains('cw-pick');
     const know = phoneEl.querySelector('.cw-cbtn.know'), prac = phoneEl.querySelector('.cw-cbtn.prac');
     const plate = phoneEl.querySelector('.cw-plate.p1');
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, mode = null; // mode: null (undecided) | 'x' (swiping) | 'y' (scrolling)
@@ -369,8 +414,8 @@ export function commonView(app, { lang: id }, query) {
       card.style.boxShadow = dx ? `0 ${10 + 14 * k}px ${24 + 22 * k}px ${dx > 0 ? `rgba(227, 125, 114, ${0.12 + 0.2 * k})` : `rgba(30, 80, 96, ${0.12 + 0.12 * k})`}` : '';
       if (plate) plate.style.transform = dx ? `translateY(${8 - 6 * k}px) scale(${0.96 + 0.03 * k})` : '';
       if (plate) plate.style.opacity = dx ? String(0.75 + 0.25 * k) : '';
-      prac.classList.toggle('hot', dx > 0 && k > 0.5);
-      know.classList.toggle('hot', dx < 0 && k > 0.5);
+      prac?.classList.toggle('hot', dx > 0 && k > 0.5);
+      know?.classList.toggle('hot', dx < 0 && k > 0.5);
     };
     const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; card.style.transition = 'none'; card.classList.remove('wiggle'); };
     const move = (x, y, e) => {
@@ -382,14 +427,14 @@ export function commonView(app, { lang: id }, query) {
         if (mode === 'y') return;
       }
       e.cancelable && e.preventDefault();
-      dx = mx;
+      dx = asking ? Math.max(0, mx) : mx; // the choose card only goes right (Seen)
       set();
     };
     const end = () => {
       if (mode !== 'x') { mode = null; return; }
       mode = null;
       const fast = Math.abs(dx) / Math.max(1, performance.now() - t0) > 0.6 && Math.abs(dx) > 40;
-      if (Math.abs(dx) > card.offsetWidth / 3 || fast) return fling(dx > 0 ? 1 : -1, dx > 0 ? 'practice' : 'known');
+      if (Math.abs(dx) > card.offsetWidth / 3 || fast) return asking ? pick('seen') : fling(dx > 0 ? 1 : -1, dx > 0 ? 'practice' : 'known');
       card.style.transition = still ? 'transform .15s' : 'transform .35s cubic-bezier(.3, 1.6, .5, 1)';
       dx = 0;
       set();
@@ -403,19 +448,20 @@ export function commonView(app, { lang: id }, query) {
     card.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(); });
   }
 
-  const redraw = () => { drawPhone(); if (wide()) drawSides(); };
+  const redraw = () => { if (gone) return; drawPhone(); if (wide()) drawSides(); };
 
-  // Keys (desktop): K or ← I know it, L or → Practice, Space later; then 1 / 2 / 3 start it at
-  // Seen, Recognize, Recall; P peek, Z undo.
+  // Keys (desktop): K or ← I know it, L or → Practice, Space later; on the card after Practice,
+  // 1 / 2 / 3 start it at Seen, Recognize, Recall (L or → again: Seen); P peek, Z undo.
   const onKey = (e) => {
     if (!wide() || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement?.tagName || '') && e.key === ' ' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
     const k = e.key.toLowerCase();
     const cur = rows.find((r) => !r.c && !r.mine);
     const last = sess.undo.at(-1);
-    if (k === 'z') { e.preventDefault(); if (last) { const d = lastSort?.dir || 0; lastSort = null; feel.flip(store); undoLast(); flyBack = d; redraw(); } return; }
-    if ('123'.includes(k) && k.length === 1 && last?.kind === 'practice' && lastSort?.lemma === last.lemma) {
-      const lv = LV[Number(k) - 1][0];
-      if ((sess.lv[last.lemma] || 'seen') !== lv) { feel.tap(store); act(last.lemma, 'practice', lv); lastSort = { ...lastSort }; redraw(); }
+    if (k === 'z') { e.preventDefault(); if (last) undoSort(); return; }
+    if (choosing) {
+      const lv = LV[Number(k) - 1]?.[0] || (k === 'l' || k === 'arrowright' ? 'seen' : null);
+      if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+      if (lv && !e.repeat) pick(lv);
       return;
     }
     if (!cur) return;
@@ -448,6 +494,6 @@ export function commonView(app, { lang: id }, query) {
       }),
     // Sorting writes records; this screen redraws its own parts, so a sync mustn't redraw it under her.
     update: () => {},
-    destroy: () => { clearTimeout(flingTimer); flinging = false; removeEventListener('keydown', onKey); clock.stop(); },
+    destroy: () => { gone = true; clearTimeout(flingTimer); finishPick?.(); flinging = false; removeEventListener('keydown', onKey); clock.stop(); },
   };
 }
