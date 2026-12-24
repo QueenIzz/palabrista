@@ -242,6 +242,24 @@ test('findPhrases does not overlap shorter phrases and spans exact token indices
   assert.equal(toks[hits[1].endIdx].end, hits[1].end);
 });
 
+test('the diario hint: recent mistakes she has not retired, struggling kinds first, one a day', async () => {
+  const { pickDiarioMistake, applyMistakeEdit } = await import('../src/model/mistakes.js');
+  const list = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `m${n}`, createdAt: n, category: n === 1 ? 'gender' : 'article' }));
+  const week = (ms, opts) => [...new Set(Array.from({ length: 10 }, (_, day) => pickDiarioMistake(ms, { ...opts, day }).id))].sort();
+
+  assert.deepEqual(week(list), ['m3', 'm4', 'm5', 'm6', 'm7'], 'rotates through the 5 newest');
+  assert.notEqual(pickDiarioMistake(list, { day: 1 }).id, pickDiarioMistake(list, { day: 2 }).id);
+  assert.deepEqual(week(list.map((m) => (m.id === 'm2' ? { ...m, lastSeenAt: 99 } : m))), ['m2', 'm4', 'm5', 'm6', 'm7'], 'a repeat is recent again');
+  assert.deepEqual(week(list.map((m) => (m.id === 'm7' ? { ...m, resolvedAt: 50 } : m))), ['m2', 'm3', 'm4', 'm5', 'm6'], 'a retired one makes room');
+  assert.deepEqual(week(list, { categories: { gender: { status: 'struggling' }, article: { status: 'improving' } } }), ['m1', 'm4', 'm5', 'm6', 'm7'], 'an old one of a struggling kind gets in');
+  assert.equal(pickDiarioMistake([{ id: 'a', resolvedAt: 5 }], { day: 3 }), null);
+  assert.equal(pickDiarioMistake([], { day: 3 }), null);
+  assert.equal(pickDiarioMistake([{ id: 'a', createdAt: 1, resolvedAt: null }], { day: 3 }).id, 'a', 'null means reopened');
+
+  const edited = applyMistakeEdit({ id: 'a', lang: 'es', wrong: 'x', right: 'y', resolvedAt: 5 }, { wrong: 'x', right: 'z' }, 9);
+  assert.equal(edited.resolvedAt, 5, 'editing leaves it retired');
+});
+
 test('mistakeAnswers accepts structured alts, slash-separated options, and inline/gender slashes without accepting fragments', async () => {
   const { mistakeAnswers, applyMistakeEdit } = await import('../src/model/mistakes.js');
   const { answerMatches } = await import('../src/model/text.js');
@@ -289,6 +307,28 @@ test('mistakeAnswers accepts structured alts, slash-separated options, and inlin
 
   assert.deepEqual(mistakeAnswers(null), []);
 
+  // [the fix, what counts, what doesn't]
+  for (const [right, yes, no] of [
+    ['un amigo/una amiga', ['un amigo', 'una amiga'], ['un amigo amiga', 'un una amiga']],
+    ['el profesor/la profesora', ['el profesor', 'la profesora'], ['el la profesora']],
+    ['es bueno/está bien', ['es bueno', 'está bien'], ['es', 'bien']],
+    ['tengo gripe/tengo la gripe', ['tengo gripe', 'tengo la gripe'], ['tengo gripe la gripe']],
+    ['gripe/ la gripe', ['gripe', 'la gripe'], ['una gripe']],
+    ['profesor/a', ['profesor', 'profesora'], ['a']],
+    ['soy inglés/a', ['soy inglés', 'soy inglesa'], ['soy a']],
+    ['los profesores/as', ['los profesores', 'los profesoras'], ['as']],
+    ['el/la chico/a', ['el chico', 'la chica'], ['el chica', 'la chico', 'el la chico']],
+    ['el/la niño/niña', ['el niño', 'la niña'], ['el niña', 'la niño']],
+    ['estoy aburrido/aburrida', ['estoy aburrido', 'estoy aburrida'], ['aburrida']],
+    ['estoy muy cansado/agotado hoy', ['estoy muy cansado hoy', 'estoy muy agotado hoy'], ['hoy']],
+    ['fui/estuve en Madrid', ['fui en Madrid', 'estuve en Madrid'], ['fui']],
+    ['por/para ti', ['por ti', 'para ti'], ['por']],
+  ]) {
+    const rights = mistakeAnswers({ right });
+    for (const a of yes) assert.equal(answerMatches(a, rights), true, `${right}: "${a}" counts`);
+    for (const a of no) assert.equal(answerMatches(a, rights), false, `${right}: "${a}" doesn't`);
+  }
+
   // Editing a mistake clears hidden alts when wrong/right changes, preserves them when only why/lemma changes
   const orig = { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo gripe', alts: ['tengo la gripe'], why: 'old', lemma: 'gripe', createdAt: 1 };
   const whyOnly = applyMistakeEdit(orig, { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo gripe', why: 'updated', lemma: 'gripe' }, 2);
@@ -296,4 +336,11 @@ test('mistakeAnswers accepts structured alts, slash-separated options, and inlin
   const fixChanged = applyMistakeEdit(orig, { id: 'm1', lang: 'es', wrong: 'tengo un gripe', right: 'tengo resfriado', why: 'updated', lemma: 'resfriado' }, 3);
   assert.equal(fixChanged.alts, null);
   assert.equal(answerMatches('tengo la gripe', mistakeAnswers(fixChanged)), false);
+
+  // The sheet shows the other right answers, so what it sends is what's kept
+  const sheet = (alts, right = 'tengo gripe') => applyMistakeEdit(orig, { wrong: 'tengo un gripe', right, alts }, 4).alts;
+  assert.deepEqual(sheet(['tengo la gripe', ' ', 'Tengo gripe', 'estoy con gripe', 'tengo la gripe']), ['tengo la gripe', 'estoy con gripe']);
+  assert.deepEqual(sheet(['tengo la gripe'], 'tengo una gripe'), ['tengo la gripe'], 'a changed fix keeps the ones still listed');
+  assert.equal(sheet(['']), null, 'emptied: an explicit null for sync');
+  assert.equal('alts' in applyMistakeEdit(null, { id: 'n', lang: 'es', wrong: 'a', right: 'b', alts: [] }, 5), false);
 });

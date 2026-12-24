@@ -2,7 +2,7 @@
 // words, fills in example sentences, grammar notes and pictures, adds new words and cards, sets a
 // word's status (known / learning / paused), fixes words filed under the wrong base word, saves
 // mistakes from her diario or a conversation (with a category, counted when repeated), reads them
-// back by category, lists the words she keeps missing, adds and changes patterns (structures with
+// back by category, rewords old ones she OKs (update_mistakes), lists the words she keeps missing, adds and changes patterns (structures with
 // their own cards), and saves and reads her level.
 // Every write returns what changed; bulk writes take dry_run. Nothing is ever deleted except by
 // refile_word (the misfiled word and a duplicate card).
@@ -29,6 +29,7 @@
 import { fold, tokenize } from '../model/text.js';
 import { primaryPos } from '../model/synonyms.js';
 import { newSchedule } from '../model/fsrs.js';
+import { cleanAlts } from '../model/mistakes.js';
 import { newId } from '../data/keys.js';
 import { STARTERS, PATTERN_KINDS, makePattern, patternKey, findPattern, matchFromName } from '../model/patterns.js';
 
@@ -85,8 +86,11 @@ Mistakes, from her diario or from a conversation:
 - From the diario (get_diario, then save_corrections with entry_id), when she asks you to "correct today's diario" or similar: get_diario gives the entry (today's or the latest by default; pass entry_id for another one from "recent"). First show her a rewrite the way a native speaker would say it, keeping her meaning and level.
 - From a voice session or a chat: save_corrections with source: "voice" or "chat" (no entry_id), at the end of the session or when she asks.
 - She has no Spanish keyboard: never count missing or wrong accents or ñ as mistakes (but write them correctly yourself).
-- Save each real mistake (not style choices): wrong (what she said or wrote — include enough surrounding words so the Mistake card is unambiguous on its own, e.g. "tengo un gripe" rather than bare "un gripe" when the rule depends on tener), right (one clean fix — never put "a / b" alternatives in right; put any other equally right fix in alts), alts (optional list of other equally right fixes), why (the rule in one short English sentence), word (the base word it is about, e.g. "estar" for soy→estoy aburrida) and category (gender, agreement, article, ser-estar, por-para, preposition, verb-tense, subjunctive, conjugation, pronoun, word-choice, word-order, false-friend, other). Each becomes a Mistake card on that word. The same mistake again is counted on the one she has, not saved twice.
-- get_mistakes reads them back by category: how many times, when last seen, how her Mistake cards are going, and her status for it. update_mistake_categories tags older mistakes with a category and sets a category's status: struggling (Me cuesta), improving (Mejorando) or mastered (Ya lo domino). Change a status when she says so, or suggest one from the counts and cards and ask.
+- Save each real mistake (not style choices): wrong (what she said or wrote — include enough surrounding words so it is unambiguous on its own, e.g. "tengo un gripe" rather than bare "un gripe" when the rule depends on tener), right (one clean fix — never put "a / b" alternatives in right; put any other equally right fix in alts), alts (optional list of other equally right fixes), why (the rule in one short English sentence), word (the base word it is about, e.g. "estar" for soy→estoy aburrida) and category (gender, agreement, article, ser-estar, por-para, preposition, verb-tense, subjunctive, conjugation, pronoun, word-choice, word-order, false-friend, other). Each is saved on that word. The same mistake again is counted on the one she has, not saved twice.
+- Where they go: not into daily review. The app shows one a day as a hint while she writes her diario ("Get this one right today", recent ones and struggling categories first), and she can drill them whenever she likes under Past mistakes. When she has one down she taps "Got it" and it is resolved: kept, but no longer shown or drilled. If she makes it again, save_corrections reopens it by itself.
+- get_mistakes reads them back by category: how many times, when last seen, how many are active or resolved, and her status for it. update_mistake_categories tags older mistakes with a category and sets a category's status: struggling (Me cuesta), improving (Mejorando) or mastered (Ya lo domino). Change a status when she says so, or suggest one from the counts and ask.
+- Tidying old mistakes, when she asks ("clean up my old mistakes"): get_mistakes with needs_cleanup: true lists the ones with "a / b" in the fix or too few words to make sense alone, with the diario sentence each came from when there is one. Work in small batches: show her each one before → after and save only those she OKs, with update_mistakes. Take missing words from the diario sentence; with no sentence, ask her or leave it, never invent what she said. Keep the mistake itself the same (same slip, same rule). For one that is clear as it is, pass just its mistake_id, so it leaves the list. Never use save_corrections for this: it would count the mistake again.
+- When several mistakes share the same grammar structure (not just a category: e.g. three about "ojalá + subjunctive"), check list_patterns and offer to add a Pattern for it, or to work on the one she has. Patterns are in daily review, mistakes are not. Only offer: never add one unless she says yes.
 - Then tell her in a line how many you saved; they show in the app at its next sync.
 
 Patterns: a structure rather than one word ("lo + adjective + que", "acabar de + infinitive", "ojalá + subjunctive"). Each has two cards (pattern-recognize: a Spanish sentence → its meaning; pattern-produce: English → say it with the pattern) and climbs Seen → Recognize → Recall → Use, showing a different example sentence each review. The app finds a pattern in her diario by its match steps and moves it to Use.
@@ -282,7 +286,7 @@ const TOOLS = [
   {
     name: 'save_corrections',
     title: 'Save corrections',
-    description: 'Save her real mistakes, from a diario entry (entry_id) or a conversation (source: "voice" or "chat"). Each becomes a Mistake on its word, with a card to practise the fix. The same mistake again (same wrong and right) is counted on the one she has instead of saved twice.',
+    description: 'Save her real mistakes, from a diario entry (entry_id) or a conversation (source: "voice" or "chat"). Each is saved on its word, for hints while she writes her diario and optional Past mistakes practice (not daily review). The same mistake again (same wrong and right) is counted on the one she has instead of saved twice, and reopened if she had resolved it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -294,7 +298,7 @@ const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              wrong: { type: 'string', description: 'What she said or wrote, with enough surrounding words so the Mistake card is unambiguous on its own (e.g. "tengo un gripe", not bare "un gripe").' },
+              wrong: { type: 'string', description: 'What she said or wrote, with enough surrounding words so it is unambiguous on its own (e.g. "tengo un gripe", not bare "un gripe").' },
               right: { type: 'string', description: 'One clean fix. Do not put "a / b" alternatives here; use alts instead.' },
               alts: { type: 'array', items: { type: 'string' }, description: 'Optional other equally right fixes.' },
               why: { type: 'string', description: 'The rule, one short English sentence.' },
@@ -313,7 +317,7 @@ const TOOLS = [
   {
     name: 'get_mistakes',
     title: 'Read her mistakes',
-    description: 'Her mistakes grouped by category, most frequent first: how many times, first and last seen, where (diario, voice, chat), how her Mistake cards are going (reviews, lapses, holding), her status for the category (Me cuesta / Mejorando / Ya lo domino) and the latest few.',
+    description: 'Her mistakes grouped by category, most frequent first: how many times, first and last seen, where (diario, voice, chat), how many are active or resolved (she tapped "Got it"), her status for the category (Me cuesta / Mejorando / Ya lo domino) and the latest few.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -321,10 +325,43 @@ const TOOLS = [
         category: { type: 'string', description: 'Only this category ("uncategorized" for untagged ones).' },
         since: { type: 'string', description: 'Only mistakes seen since this day, YYYY-MM-DD.' },
         examples: { type: 'number', default: 3, description: 'How many recent mistakes per category, at most 10.' },
+        needs_cleanup: { type: 'boolean', description: 'true: instead of categories, list the old mistakes that may need rewording (a slash in the fix, or very few words) and why, for update_mistakes.' },
+        limit: { type: 'number', default: 20, description: 'With needs_cleanup: how many, at most 50.' },
+        offset: { type: 'number', default: 0, description: 'With needs_cleanup: skip this many.' },
       },
       required: ['lang'],
     },
     annotations: RO,
+  },
+  {
+    name: 'update_mistakes',
+    title: 'Reword mistakes',
+    description: 'Reword mistakes she already has (mistake_id from get_mistakes), in place: its card, times made, dates and resolved state stay as they are. Pass only the fields that change. Show her before → after and get her OK first. A mistake_id with no fields marks it as checked and fine. One that would become the same as another of her mistakes is left alone (conflicts).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lang: { type: 'string' },
+        mistakes: {
+          type: 'array',
+          maxItems: 50,
+          items: {
+            type: 'object',
+            properties: {
+              mistake_id: { type: 'string' },
+              wrong: { type: 'string', description: 'What she said, with enough words to be clear on its own.' },
+              right: { type: 'string', description: 'One clean fix, no "a / b".' },
+              alts: { type: 'array', items: { type: 'string' }, description: 'Every other equally right fix (replaces the old list; [] clears it).' },
+              why: { type: 'string', description: 'The rule, one short English sentence.' },
+              word: { type: 'string', description: 'The base word it is about.' },
+            },
+            required: ['mistake_id'],
+          },
+        },
+        dry_run: DRY,
+      },
+      required: ['lang', 'mistakes'],
+    },
+    annotations: RW,
   },
   {
     name: 'update_mistake_categories',
@@ -439,7 +476,9 @@ async function wordData(db, lang) {
   const [words, cards, caps] = await Promise.all([db.list(`word:${lang}:`), db.list('card:'), db.list('capture:')]);
   const cardsBy = new Map();
   for (const c of cards) {
-    if (!c.value || c.value.lang !== lang || !c.value.wordKey) continue;
+    // Mistake cards are practice only (never in daily review), so they say nothing about a word's
+    // status, whether it needs filling, or how well she remembers it.
+    if (!c.value || c.value.lang !== lang || !c.value.wordKey || c.value.kind === 'fix') continue;
     if (!cardsBy.has(c.value.wordKey)) cardsBy.set(c.value.wordKey, []);
     cardsBy.get(c.value.wordKey).push(c.value);
   }
@@ -1104,12 +1143,15 @@ async function saveCorrections(db, args) {
     const old = earlier.get(sig);
     if (old) {
       // The same slip again: count it on the one she has (no second card), and note when it was seen.
+      // One she had retired reopens: `null`, not a missing field, so the app's sync merge keeps the clear.
       const next = await update(db, old.key, (x) => {
         if (!x) return undefined;
         const mergedAlts = alts.length ? [...new Set([...(x.alts || []), ...alts])].slice(0, 4) : x.alts;
-        return { ...x, seen: (x.seen || 1) + 1, lastSeenAt: now, ...(category && !x.category ? { category } : {}), ...(mergedAlts?.length ? { alts: mergedAlts } : {}), updatedAt: now };
+        return { ...x, seen: (x.seen || 1) + 1, lastSeenAt: now, resolvedAt: null, ...(category && !x.category ? { category } : {}), ...(mergedAlts?.length ? { alts: mergedAlts } : {}), updatedAt: now };
       }, dry);
-      repeats.push({ wrong, right, times: next?.seen || 2, first_seen: dateOf(old.value.createdAt) });
+      // Its card may be gone (deleted by itself, or with its word by an older version): it needs one to be practised.
+      if (next) await update(db, `card:fix-${next.id}`, (c) => (c ? undefined : { id: `fix-${next.id}`, lang, kind: 'fix', wordKey: (next.lemma || lemma) ? `word:${lang}:${next.lemma || lemma}` : null, captureId: null, mistakeId: next.id, fsrs: newSchedule(now), suspended: false, createdAt: now }), dry);
+      repeats.push({ wrong, right, times: next?.seen || 2, first_seen: dateOf(old.value.createdAt), ...(old.value.resolvedAt ? { reopened: true } : {}) });
       continue;
     }
     const id = newId(now + saved.length);
@@ -1125,7 +1167,7 @@ async function saveCorrections(db, args) {
     new_mistakes: saved.length ? saved : undefined,
     repeats: repeats.length ? repeats : undefined,
     skipped,
-    note: dry ? dryNote : saved.length || repeats.length ? 'New ones show in the app, on each word and as Mistake cards, at its next sync. Repeats were counted on the mistake she already has.' : 'Nothing new to save.',
+    note: dry ? dryNote : saved.length || repeats.length ? 'They show in the app at its next sync: on each word, as diario hints and in Past mistakes practice (not in daily review). Repeats were counted on the mistake she already has, and reopened if she had resolved it.' : 'Nothing new to save.',
   };
 }
 
@@ -1137,11 +1179,11 @@ async function getMistakes(db, args) {
   if (Number.isNaN(since)) throw new ToolError('since must be a day, YYYY-MM-DD.');
   const per = Math.max(0, Math.min(10, Number(args.examples ?? 3)));
   const ms = (await db.list('mistake:')).map((r) => r.value).filter((m) => m && m.lang === lang && (m.lastSeenAt || m.createdAt || 0) >= since);
-  const cards = new Map((await db.list('card:fix-')).map((r) => r.value).filter(Boolean).map((c) => [c.mistakeId, c]));
+  if (args.needs_cleanup) return mistakesToTidy(db, only ? ms.filter((m) => (m.category || 'uncategorized') === only) : ms, args);
   const table = (await db.get(`mistakecats:${lang}`))?.value?.categories || {};
   const groups = new Map();
   const group = (cat) => {
-    if (!groups.has(cat)) groups.set(cat, { category: cat, times: 0, mistakes: 0, first: Infinity, last: 0, sources: {}, practice: { cards: 0, reviews: 0, lapses: 0, holding: 0 }, list: [] });
+    if (!groups.has(cat)) groups.set(cat, { category: cat, times: 0, mistakes: 0, first: Infinity, last: 0, sources: {}, active: 0, resolved: 0, list: [] });
     return groups.get(cat);
   };
   for (const m of ms) {
@@ -1153,13 +1195,8 @@ async function getMistakes(db, args) {
     g.last = Math.max(g.last, m.lastSeenAt || m.createdAt || 0);
     const src = sourceOf(m);
     g.sources[src] = (g.sources[src] || 0) + times;
-    const c = cards.get(m.id);
-    if (c) {
-      g.practice.cards++;
-      g.practice.reviews += c.fsrs?.reps || 0;
-      g.practice.lapses += c.fsrs?.lapses || 0;
-      if (!c.suspended && c.fsrs?.state === 'review' && (c.fsrs.stability || 0) >= 3) g.practice.holding++;
-    }
+    if (m.resolvedAt) g.resolved++;
+    else g.active++;
     g.list.push(m);
   }
   for (const cat of Object.keys(table)) group(cat);
@@ -1176,9 +1213,10 @@ async function getMistakes(db, args) {
         first_seen: g.mistakes ? dateOf(g.first) : undefined,
         last_seen: g.mistakes ? dateOf(g.last) : undefined,
         sources: g.sources,
-        practice: g.practice,
+        active: g.active,
+        resolved: g.resolved,
         recent: g.list.sort((a, b) => (b.lastSeenAt || b.createdAt || 0) - (a.lastSeenAt || a.createdAt || 0)).slice(0, per).map((m) => ({
-          mistake_id: m.id, wrong: m.wrong, right: m.right, ...(m.alts?.length ? { alts: m.alts } : {}), why: m.why || '', ...(m.lemma ? { word: m.lemma } : {}), source: sourceOf(m), date: dateOf(m.lastSeenAt || m.createdAt), ...(m.seen > 1 ? { times: m.seen } : {}),
+          mistake_id: m.id, wrong: m.wrong, right: m.right, ...(m.alts?.length ? { alts: m.alts } : {}), why: m.why || '', ...(m.lemma ? { word: m.lemma } : {}), source: sourceOf(m), date: dateOf(m.lastSeenAt || m.createdAt), ...(m.seen > 1 ? { times: m.seen } : {}), ...(m.resolvedAt ? { resolved: true } : {}),
         })),
       };
     });
@@ -1188,6 +1226,118 @@ async function getMistakes(db, args) {
     total_mistakes: ms.length,
     note: untagged ? `${untagged} mistakes have no category: tag them with update_mistake_categories (tag) so the counts mean something.` : undefined,
     categories_allowed: MISTAKE_CATEGORIES,
+  };
+}
+
+/** Why a mistake may need rewording to work on its own ([] when it's fine, or was already checked). */
+function tidyReasons(m) {
+  if (m.tidiedAt) return [];
+  return [
+    /\//.test(m.right || '') && 'slash in the fix',
+    tokenize(m.wrong || '').length <= 2 && 'very few words',
+  ].filter(Boolean);
+}
+
+/** The sentence of a diario entry that has `wrong` in it, as whole words. */
+function sentenceWith(text, wrong) {
+  const words = (s) => ` ${tokenize(s).map((t) => fold(t.text)).join(' ')} `;
+  const want = words(wrong);
+  return want.trim() ? (text.match(/[^.!?\n]+[.!?]*/g) || []).find((s) => words(s).includes(want))?.trim() : undefined;
+}
+
+async function mistakesToTidy(db, ms, args) {
+  const limit = Math.max(1, Math.min(50, Number(args.limit) || 20));
+  const offset = Math.max(0, Number(args.offset) || 0);
+  const list = ms.map((m) => ({ m, reasons: tidyReasons(m) })).filter((x) => x.reasons.length)
+    .sort((a, b) => (b.m.lastSeenAt || b.m.createdAt || 0) - (a.m.lastSeenAt || a.m.createdAt || 0));
+  const page = list.slice(offset, offset + limit);
+  const texts = new Map();
+  for (const id of new Set(page.map(({ m }) => m.entryId).filter(Boolean))) {
+    const row = await db.get(`entry:${id}`);
+    if (row?.value && !row.deleted) texts.set(id, str(row.value.text, 20_000));
+  }
+  return {
+    needs_cleanup: list.length,
+    mistakes: page.map(({ m, reasons }) => {
+      const sentence = texts.has(m.entryId) ? sentenceWith(texts.get(m.entryId), m.wrong || '') : undefined;
+      return {
+        mistake_id: m.id, reasons, wrong: m.wrong, right: m.right, ...(m.alts?.length ? { alts: m.alts } : {}), why: m.why || '', ...(m.lemma ? { word: m.lemma } : {}),
+        source: sourceOf(m), ...(m.entryId && texts.has(m.entryId) ? { entry_id: m.entryId } : {}), ...(sentence ? { diario_sentence: sentence } : {}), ...(m.resolvedAt ? { resolved: true } : {}),
+      };
+    }),
+    more: offset + limit < list.length || undefined,
+    note: list.length ? 'Show her before → after and save only what she OKs (update_mistakes). Saved ones leave this list, so start again from offset 0 after saving.' : 'Every mistake is clear on its own.',
+  };
+}
+
+/** Reword mistakes in place. Never a new one, never counted again: only the words (and the card's word) change. */
+async function updateMistakes(db, args) {
+  const lang = str(args.lang, 20);
+  await loadLang(db, lang);
+  const dry = !!args.dry_run;
+  const now = Date.now();
+  const list = Array.isArray(args.mistakes) ? args.mistakes : [];
+  if (!list.length) throw new ToolError('mistakes is empty: pass [{ mistake_id, and the fields to change }].');
+  if (list.length > 50) throw new ToolError('At most 50 mistakes at a time.');
+  // check everything before saving anything
+  const ids = new Set();
+  const edits = list.map((x) => {
+    const id = str(x?.mistake_id, 80);
+    if (!id) throw new ToolError('Each one needs a mistake_id (from get_mistakes).');
+    if (ids.has(id)) throw new ToolError(`"${id}" is in the list twice.`);
+    ids.add(id);
+    const e = { id };
+    for (const k of ['wrong', 'right', 'word']) {
+      if (x[k] === undefined || x[k] === null) continue;
+      e[k] = str(x[k], k === 'word' ? 60 : 300);
+      if (!e[k]) throw new ToolError(`${k} can't be empty (${id}). Leave it out to keep it.`);
+    }
+    if (e.right?.includes('/')) throw new ToolError(`right must be one clean fix, without "/" (${id}). Put the others in alts.`);
+    if (typeof x.why === 'string') e.why = str(x.why, 300);
+    if (Array.isArray(x.alts)) e.alts = x.alts.map((a) => str(a, 300));
+    return e;
+  });
+  const sigs = new Map((await db.list('mistake:')).filter((r) => r.value?.lang === lang).map((r) => [r.value.id, fixSig(r.value)]));
+  const shown = (m) => ({ wrong: m.wrong, right: m.right, alts: m.alts || [], why: m.why || '', word: m.lemma || null });
+  const updated = [], checked = [], missing = [], conflicts = [];
+  for (const e of edits) {
+    if (!sigs.has(e.id)) { missing.push(e.id); continue; }
+    let before, clash;
+    const next = await update(db, `mistake:${e.id}`, (m) => {
+      before = clash = undefined;
+      if (!m || m.lang !== lang) return undefined;
+      before = m;
+      const right = e.right ?? m.right;
+      const alts = cleanAlts(e.alts ?? m.alts, right);
+      const to = {
+        ...m, wrong: e.wrong ?? m.wrong, right,
+        ...(alts.length ? { alts } : m.alts ? { alts: null } : {}), // null, not missing, so a sync merge keeps the clear
+        ...(e.why !== undefined ? { why: e.why } : {}),
+        ...(e.word ? { lemma: fold(e.word) } : {}),
+        tidiedAt: now, updatedAt: now,
+      };
+      const sig = fixSig(to);
+      clash = sig !== fixSig(m) && [...sigs].find(([id, s]) => id !== e.id && s === sig)?.[0];
+      return clash ? undefined : to;
+    }, dry);
+    if (!before) { missing.push(e.id); continue; }
+    if (clash) { conflicts.push({ mistake_id: e.id, same_as: clash }); continue; }
+    sigs.set(e.id, fixSig(next));
+    if (e.word) {
+      const wordKey = `word:${lang}:${next.lemma}`;
+      await update(db, `card:fix-${e.id}`, (c) => (c && c.wordKey !== wordKey ? { ...c, wordKey } : undefined), dry);
+    }
+    const was = shown(before), is = shown(next);
+    if (JSON.stringify(was) === JSON.stringify(is)) checked.push(e.id);
+    else updated.push({ mistake_id: e.id, before: was, after: is });
+  }
+  return {
+    ...(dry ? { dry_run: true } : {}),
+    updated,
+    checked: checked.length ? checked : undefined,
+    not_found: missing.length ? missing : undefined,
+    conflicts: conflicts.length ? conflicts : undefined,
+    note: dry ? dryNote : updated.length ? 'They show in the app at its next sync. To take one back, pass its "before" values.' : undefined,
   };
 }
 
@@ -1490,6 +1640,7 @@ export async function callTool(db, name, args = {}, { fetchFn = globalThis.fetch
     case 'add_cards': return addCards(db, args);
     case 'set_status': return setStatus(db, args);
     case 'get_mistakes': return getMistakes(db, args);
+    case 'update_mistakes': return updateMistakes(db, args);
     case 'update_mistake_categories': return updateMistakeCategories(db, args);
     case 'get_weak_words': return getWeakWords(db, args);
     case 'list_patterns': return listPatterns(db, args);

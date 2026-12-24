@@ -41,7 +41,7 @@ export function studyView(app, { lang: id }) {
     const due = rs.due.length;
     const bd = rs.breakdown || {};
     const newW = bd.newWords || 0;
-    const otherNew = (bd.unlocks || 0) + (bd.patterns || 0) + (bd.fixes || 0);
+    const otherNew = (bd.unlocks || 0) + (bd.patterns || 0);
     const revN = bd.due ?? Math.max(0, due - newW - otherNew);
     const parts = [
       `≈ ${Math.max(1, Math.round(due * 0.4))} min`,
@@ -168,8 +168,11 @@ export function studyView(app, { lang: id }) {
   const kindsBox = h('div');
   const drawKinds = () => {
     const known = q.knownKeys(store, id);
-    const activeCards = q.cards(store, id).filter((c) => !c.suspended && !q.isLegacyConj(c) && !(c.wordKey && known.has(c.wordKey)));
-    const kinds = Object.entries(KIND_NAME).filter(([k]) => !k.startsWith('pattern-') && activeCards.some((c) => c.kind === k));
+    const activeCards = [
+      ...q.cards(store, id).filter((c) => q.isScheduled(c) && q.canPractise(store, c, known)),
+      ...q.activeFixCards(store, id),
+    ];
+    const kinds = Object.entries(KIND_NAME).filter(([k]) => !k.startsWith('pattern-') && (f.kind.has(k) || activeCards.some((c) => c.kind === k)));
     fill(kindsBox, kinds.length > 0 && h('div', { class: 'stack s' }, h('b', { class: 'small' }, 'Card type'), chipRow('kind', kinds)));
   };
 
@@ -197,7 +200,8 @@ export function studyView(app, { lang: id }) {
   const saveMixBtn = h('button', { type: 'button', class: 'btn-small', onclick: () => saveMix() }, '★ Save mix');
   const updateMatch = () => {
     const now = Date.now();
-    const totalCards = count({}, now);
+    // Mistakes join only when their chip is picked, so they count in the total only then.
+    const totalCards = count({}, now) + (f.kind.has('fix') ? count({ kind: 'fix' }, now) : 0);
     const n = count(asQuery(), now);
     const take = Math.min(n, Number(f.limit));
     if (patSwitch) {

@@ -20,48 +20,78 @@ export function mistakeLemma(wrong, right, lemmatize = fold, isWord = null) {
 /** A mistake's word: the one she set, else the guess. */
 export const lemmaOfMistake = (m, lemmatize, isWord) => m.lemma ?? mistakeLemma(m.wrong || '', m.right || '', lemmatize, isWord);
 
-const GENDER_SLASH_RE = /([\p{L}]{2,})(o\/a|os\/as)(?![\p{L}])/gu;
+/** She tapped "Got it" (`resolvedAt`): kept and searchable, but out of the hint and Past mistakes. */
+export const isResolved = (m) => !!m?.resolvedAt;
 
-function expandSlashChunk(chunk) {
+/** When a mistake was last made (a repeat counts), else when it was noted. */
+export const mistakeSeenAt = (m) => m?.lastSeenAt || m?.createdAt || 0;
+
+/**
+ * The diario's "Get this one right today": one of the `size` most recently made mistakes she hasn't
+ * retired, a different one each `day`. Kinds she marked struggling (`categories` of mistakecats) go first.
+ */
+export function pickDiarioMistake(list, { day = 0, categories = {}, size = 5 } = {}) {
+  const struggling = (m) => (categories?.[m.category]?.status === 'struggling' ? 1 : 0);
+  const pool = list.filter((m) => !isResolved(m))
+    .sort((a, b) => struggling(b) - struggling(a) || mistakeSeenAt(b) - mistakeSeenAt(a))
+    .slice(0, size);
+  return pool.length ? pool[((day % pool.length) + pool.length) % pool.length] : null;
+}
+
+// Gender shorthand: "cansado/a", "cansados/as", "profesor/a", "inglés/a", "profesores/as".
+const GENDER_O_RE = /(\p{L}{2,})(o\/a|os\/as)(?!\p{L})/gu;
+const GENDER_CONS_RE = /(\p{L}{2,}(?:or|és|án|ón|ín|ol))\/a(?!\p{L})/gu;
+const GENDER_CONS_PL_RE = /(\p{L}{2,}(?:or|es|an|on|in|ol))es\/as(?!\p{L})/gu;
+const PLAIN = { á: 'a', é: 'e', í: 'i', ó: 'o' };
+const spellOutGender = (text) => text
+  .replace(GENDER_O_RE, (_, stem, suf) => (suf === 'os/as' ? `${stem}os/${stem}as` : `${stem}o/${stem}a`))
+  .replace(GENDER_CONS_PL_RE, '$1es/$1as')
+  .replace(GENDER_CONS_RE, (all, m) => ([...m].length < 5 ? all : `${m}/${m.replace(/[áéíó](?=[sn]$)/, (v) => PLAIN[v])}a`));
+
+// Small words that swap for each other in one spot ("el/la estudiante", "voy a/al cine").
+const SMALL = new Set(('el la los las lo le les un una unos unas al del a ante con contra de desde en entre hacia hasta para por según sin sobre tras '
+  + 'y e o u ni que si me te se nos mi mis tu tus su sus yo tú él ella usted nosotros nosotras ellos ellas ustedes '
+  + 'este esta estos estas ese esa esos esas aquel aquella').split(' ').map(loose));
+const isSmall = (w) => SMALL.has(loose(w));
+const ARTICLES = [['el', 'la'], ['los', 'las'], ['un', 'una'], ['unos', 'unas'], ['este', 'esta'], ['ese', 'esa'], ['estos', 'estas'], ['esos', 'esas'], ['lo', 'la']];
+/** "niño/niña", "el/la": the masculine and the feminine of one word, in that order. */
+const isGenderPair = (parts) => {
+  if (parts.length !== 2) return false;
+  const [m, f] = parts.map(loose);
+  return ARTICLES.some(([x, y]) => x === m && y === f) || f === `${m}a` || f === m.replace(/o(s?)$/, 'a$1') || f === m.replace(/es$/, 'as');
+};
+const alike = (a, b) => loose(a).slice(0, 3) === loose(b).slice(0, 3) && loose(a).length > 3;
+
+/** One slash-separated piece, spelled out as each full answer it stands for. */
+function expandSlashChunk(raw) {
+  const chunk = spellOutGender(raw);
   if (!chunk.includes('/')) return [chunk];
-  // Gender suffix shorthand: "cansado/a" → "cansado", "cansada"; "cansados/as" → "cansados", "cansadas".
-  if (GENDER_SLASH_RE.test(chunk)) {
-    GENDER_SLASH_RE.lastIndex = 0;
-    const masc = chunk.replace(GENDER_SLASH_RE, (_, stem, suf) => (suf === 'os/as' ? `${stem}os` : `${stem}o`));
-    const fem = chunk.replace(GENDER_SLASH_RE, (_, stem, suf) => (suf === 'os/as' ? `${stem}as` : `${stem}a`));
-    return [chunk, masc, fem];
-  }
-  // Single-token slash (no spaces): "fui/estuve", "y/e".
-  if (!/\s/.test(chunk)) {
-    const parts = chunk.split('/').map((p) => p.trim()).filter(Boolean);
-    if (parts.length >= 2 && (parts.every((p) => p.length >= 2) || parts.every((p) => p.length === 1))) {
-      return [chunk, ...parts];
-    }
-    return [chunk];
-  }
-  // Inline single-token slash inside a phrase: "el/la estudiante" → "el estudiante", "la estudiante";
-  // "voy a/al cine" → "voy a cine", "voy al cine".
+  const sides = chunk.split('/').map((p) => p.trim()).filter(Boolean);
+  if (sides.length < 2) return [];
   const tokens = chunk.split(/\s+/);
-  const slashIdx = tokens.reduce((acc, t, i) => (t.includes('/') ? [...acc, i] : acc), []);
-  if (slashIdx.length === 1) {
-    const i = slashIdx[0];
-    const parts = tokens[i].split('/').map((p) => p.trim()).filter(Boolean);
-    if (parts.length >= 2) {
-      const prev = i > 0 ? fold(tokens[i - 1]) : '';
-      const next = i + 1 < tokens.length ? fold(tokens[i + 1]) : '';
-      const createsDup = parts.some((p) => {
-        const fp = fold(p);
-        return (prev && fp === prev) || (next && fp === next);
-      });
-      if (!createsDup) {
-        return [chunk, ...parts.map((p) => [...tokens.slice(0, i), p, ...tokens.slice(i + 1)].join(' '))];
-      }
-      // Unspaced clause-level slash where the first option repeats the next word ("gripe/la gripe").
-      const clauses = chunk.split('/').map((p) => p.trim()).filter(Boolean);
-      if (clauses.length >= 2 && clauses.every((p) => p.length >= 2)) return [chunk, ...clauses];
-    }
+  // One word on each side: "fui/estuve", "y/e".
+  if (tokens.length === 1) {
+    return sides.every((p) => p.length >= 2) || sides.every((p) => p.length === 1) || sides.every(isSmall) ? sides : [];
   }
-  return [chunk];
+  const slots = tokens.map((t) => t.split('/').filter(Boolean));
+  const swaps = slots.filter((p) => p.length > 1);
+
+  // Whole phrases: they start alike ("tengo gripe/tengo la gripe"), or the slash sits between a small
+  // word and a full one, which can't trade places ("un amigo/una amiga", "gripe/la gripe").
+  const firsts = sides.map((p) => loose(p.split(/\s+/)[0]));
+  const startAlike = tokens[0].split('/').length === 1 && firsts.every((w) => w === firsts[0]);
+  const mixed = swaps.some((p) => p.some(isSmall) && !p.every(isSmall));
+  if (startAlike || mixed) return sides;
+
+  // Otherwise the words at the slash trade places. Gendered ones agree, so "el/la niño/niña" is never "el niña".
+  let inline;
+  if (swaps.length > 1 && swaps.every(isGenderPair)) inline = [0, 1].map((i) => slots.map((p) => p[i] ?? p[0]).join(' '));
+  else inline = slots.reduce((acc, p) => acc.flatMap((head) => p.map((w) => [...head, w])), [[]]).slice(0, 16).map((ws) => ws.join(' '));
+
+  // Two full words with more words on both sides can be read either way ("es bueno/está bien",
+  // "estoy muy cansado/agotado hoy"). Take both: better than marking a right answer wrong.
+  const eitherWay = swaps.length === 1 && !swaps[0].every(isSmall) && !alike(swaps[0][0], swaps[0][1]) && sides.every((p) => /\s/.test(p));
+  return eitherWay ? [...inline, ...sides] : inline;
 }
 
 /**
@@ -82,7 +112,7 @@ export function mistakeAnswers(mistake) {
   for (const entry of raw) {
     add(entry);
     if (!entry.includes('/')) continue;
-    const chunks = /\s+\/\s+/.test(entry) ? entry.split(/\s+\/\s+/) : [entry];
+    const chunks = entry.split(/\s+\/\s*|\s*\/\s+/).filter(Boolean); // a space on either side is enough
     for (const chunk of chunks) {
       for (const expanded of expandSlashChunk(chunk)) add(expanded);
     }
@@ -90,18 +120,28 @@ export function mistakeAnswers(mistake) {
   return out;
 }
 
+/** A list of other right answers, tidied: no blanks, no repeats, none that is just `right` again; 4 at most. */
+export function cleanAlts(alts, right = '') {
+  const seen = new Set([loose(right)]);
+  return (Array.isArray(alts) ? alts : []).map((a) => String(a || '').trim())
+    .filter((a) => loose(a) && !seen.has(loose(a)) && seen.add(loose(a))).slice(0, MAX_ALTS);
+}
+export const MAX_ALTS = 4;
+
 /**
- * Build the saved mistake record after a Mistake-sheet edit. Clears hidden `alts` (explicit `null`
- * so sync merges keep the clear) whenever `wrong` or `right` changed.
+ * Build the saved mistake record after a Mistake-sheet edit. `alts` is what the sheet shows; without
+ * it, a changed `wrong` or `right` clears the old ones. Cleared is an explicit `null`, so sync merges
+ * keep it. `resolvedAt` stays as it was.
  */
-export function applyMistakeEdit(existing, { id, lang, wrong, right, why, lemma }, now = Date.now()) {
+export function applyMistakeEdit(existing, { id, lang, wrong, right, why, lemma, alts }, now = Date.now()) {
   const nextWrong = String(wrong || '').trim();
   const nextRight = String(right || '').trim();
   const base = existing ? { ...existing } : { id, lang, where: '', createdAt: now };
   const textChanged = existing && (nextWrong !== String(existing.wrong || '').trim() || nextRight !== String(existing.right || '').trim());
+  const nextAlts = alts ? cleanAlts(alts, nextRight) : textChanged ? [] : base.alts || [];
   return {
     ...base,
-    ...(textChanged && existing.alts ? { alts: null } : {}),
+    ...(nextAlts.length ? { alts: nextAlts } : base.alts ? { alts: null } : {}),
     wrong: nextWrong,
     right: nextRight,
     why: String(why || '').trim(),

@@ -5,7 +5,8 @@ import { usedInEntry, lemmasIn } from '../../model/stages.js';
 import { h, undoToast, fill, screen, langNav, roseButton, smallButton, sheet, textarea, icon, toast, plural, copyText } from '../ui.js';
 import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry } from '../timer.js';
-import { mistakesOf, mistakeCard } from './mistakes.js';
+import { mistakesOf, mistakeCard, gotIt } from './mistakes.js';
+import { pickDiarioMistake, cleanAlts } from '../../model/mistakes.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, findPhrases, lemmasOf } from '../../model/text.js';
 import { extractJson } from '../../model/claude.js';
@@ -280,11 +281,13 @@ function writer(app, l, { entry, use }) {
   return { ta, promptEl, status, saved, another, free, save, done, stop, tried, eid, field: h('div', { class: 'dfield' }, back, ta) };
 }
 
+/** The past mistake to get right today: a recent one she hasn't retired, her "Me cuesta" kinds first. */
+const todaysMistake = (store, l) => pickDiarioMistake(mistakesOf(store, l.id), { day: localDay(), categories: store.get(`mistakecats:${l.id}`)?.categories });
+
 /** Today's hints besides the words: a tense she drills, a past mistake to get right. */
 function hintParts(store, l) {
-  const ms = mistakesOf(store, l.id);
   const tenses = store.get(`conjdrill:${l.id}`)?.tenses || [];
-  return { pastMistake: ms.length ? ms[localDay() % ms.length] : null, tense: tenses.length ? tenses[localDay() % tenses.length] : null };
+  return { pastMistake: todaysMistake(store, l), tense: tenses.length ? tenses[localDay() % tenses.length] : null };
 }
 const TENSE_PROMPT = { pres: ['present', 'what is true now'], pret: ['preterite', 'what happened, step by step'], impf: ['imperfect', 'how things used to be'], fut: ['future', 'what will happen'], cond: ['conditional', 'what you would do'], subj: ['present subjunctive', 'ojalá que…, quiero que…'] };
 
@@ -326,6 +329,7 @@ export function diarioView(app, { lang: id }, query = {}) {
   let right = null;
   let stop = () => {};
   let clock = null;
+  let drawFix = () => {};
   if (viewing) {
     const isTodayViewing = dayKey(viewing.createdAt) === dayKey(Date.now());
     center = h('section', { class: 'card dpage stack' },
@@ -345,7 +349,20 @@ export function diarioView(app, { lang: id }, query = {}) {
     clock = activeTimer(activeWithin(5 * 60_000), (s) => { q.logAutoTime(store, id, 'Writing', s, { carry: timeCarry }); });
     const w = writer(app, l, { entry: current, use: tryList });
     stop = w.stop;
-    const { pastMistake, tense } = hintParts(store, l);
+    const { tense } = hintParts(store, l);
+    // Drawn on its own, so "Got it" (and its Undo) swaps the hint without touching what she's writing.
+    const fixBox = h('section', { class: 'hint-card stack s' });
+    drawFix = () => {
+      const m = todaysMistake(store, l);
+      fixBox.hidden = !m;
+      fill(fixBox, m && [
+        h('h3', null, 'Get this one right today'),
+        h('span', null, h('s', { class: 'muted' }, m.wrong), ' → ', h('b', null, m.right)),
+        h('div', { class: 'row between' },
+          h('span', { class: 'tiny muted' }, m.where ? `From your ${String(m.where).toLowerCase()}` : ''),
+          h('button', { type: 'button', class: 'btn-link small', style: { color: 'var(--muted)' }, title: 'Retire this mistake and show another', onclick: () => { gotIt(store, m); drawFix(); } }, 'Got it'))]);
+    };
+    drawFix();
     const checks = h('div', { class: 'stack s' });
     const count = h('span', { class: 'tiny muted' });
     let prevHit = new Set(tryList.filter((x) => w.tried().has(x.lemma)).map((x) => x.lemma));
@@ -374,15 +391,15 @@ export function diarioView(app, { lang: id }, query = {}) {
       : h('div', { class: 'stack dright' },
         tryList.length > 0 && h('section', { class: 'hint-card stack s' }, h('div', { class: 'row between' }, h('h3', null, 'Try these words'), count), checks, h('span', { class: 'tiny muted' }, 'Hover a word to see where you met it.')),
         tense && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Tense to try'), h('span', { class: 'small' }, 'The ', h('b', null, TENSE_PROMPT[tense][0]), ': ', TENSE_PROMPT[tense][1], '.')),
-        pastMistake && h('section', { class: 'hint-card stack s' }, h('h3', null, 'Get this one right today'), h('span', null, h('s', { class: 'muted' }, pastMistake.wrong), ' → ', h('b', null, pastMistake.right)), pastMistake.where && h('span', { class: 'tiny muted' }, `From your ${String(pastMistake.where).toLowerCase()}`)),
+        fixBox,
         h('section', { class: 'hint-card stack s' }, h('h3', null, "When you're done"), h('span', { class: 'small muted' }, 'Get corrections from your AI assistant. Each fix is added to your practice.'),
           h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start', fontWeight: 800, textDecoration: 'none' }, onclick: () => { w.save(); const e = store.get(`entry:${w.eid}`); e ? correctSheet(app, l, e, { onSaved: () => { doneToday.add(e.id); edits.delete(e.id); app.go(`#/l/${id}/diario?e=${e.id}`); } }) : toast('Write a few lines first.'); } }, 'Ask for corrections →')),
         hideBtn);
   }
   return {
     el: screen({ wide: true, body: h('div', { class: `dgrid${focus && !viewing ? ' focus' : ''}${viewing ? ' viewing' : ''}` }, left, center, right), nav }),
-    // Saving as she types must not redraw the page under her cursor.
-    update: viewing ? undefined : () => {},
+    // Saving as she types must not redraw the page under her cursor: only the mistake hint keeps up.
+    update: viewing ? undefined : () => drawFix(),
     destroy: () => { stop(); clock?.stop(); if (current) edits.delete(current.id); },
   };
 }
@@ -499,7 +516,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
   // Writing time logs itself (5 minutes from the last keystroke: thinking counts too).
   const clock = activeTimer(activeWithin(5 * 60_000), (s) => { q.logAutoTime(store, id, 'Writing', s, { carry: timeCarry }); });
   const w = writer(app, l, { entry: old, use: tryList });
-  const { pastMistake, tense } = hintParts(store, l);
+  const { tense } = hintParts(store, l);
   let peeked = null; // lemma currently tapped in the tray (shown inline without closing the keyboard)
   const peekEl = h('div', { class: 'tray-peek', hidden: true });
   const chipsEl = h('div', { class: 'tray-chips' });
@@ -539,10 +556,30 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     h('a', { class: 'round glass', href: `#/l/${id}/diario`, 'aria-label': 'Close' }, icon('close', 18)),
     h('span', { class: 'grow small dwrite-day' }, weekdayDay(l, old?.createdAt || Date.now()), w.saved),
     h('button', { class: 'btn-done', onclick: () => { const done = w.done(); if (done) { edits.delete(done); doneToday.add(done); app.go(`#/l/${id}/diario/${done}`); } } }, 'Done'));
-  const tray = (tryList.length > 0 || tense || pastMistake) && h('div', { class: 'dtray' },
+  // The past mistake, with "Got it". Redrawn only when it's a different one, so autosave never moves the button mid-tap.
+  const fixEl = h('div', { class: 'row between dtray-fix' });
+  const tray = h('div', { class: 'dtray' },
     peekEl,
     tryList.length > 0 && chipsEl,
-    (tense || pastMistake) && h('span', { class: 'tiny dtray-note' }, tense ? [h('b', null, 'Tense: '), TENSE_PROMPT[tense][0]] : '', tense && pastMistake ? ' · ' : '', pastMistake ? [h('b', null, 'Fix: '), h('s', { class: 'muted' }, pastMistake.wrong), ' → ', pastMistake.right] : ''));
+    tense && h('span', { class: 'tiny dtray-note' }, h('b', null, 'Tense: '), TENSE_PROMPT[tense][0]),
+    fixEl);
+  let fixShown;
+  const drawFix = () => {
+    const m = todaysMistake(store, l);
+    const sig = m ? `${m.id}|${m.wrong}|${m.right}` : '';
+    if (sig === fixShown) return;
+    fixShown = sig;
+    fixEl.hidden = !m;
+    tray.hidden = !m && !tryList.length && !tense;
+    fill(fixEl, m && [
+      h('span', { class: 'tiny dtray-note' }, h('b', null, 'Fix: '), h('s', { class: 'muted' }, m.wrong), ' → ', m.right),
+      h('button', {
+        type: 'button', class: 'btn-link small dtray-got', 'aria-label': 'Got it: retire this mistake',
+        onpointerdown: (e) => e.preventDefault(), // keep the keyboard open
+        onclick: () => { gotIt(store, m); drawFix(); },
+      }, 'Got it')]);
+  };
+  drawFix();
   return {
     el: h('div', { class: 'screen dwrite' }, h('main', { class: 'col' }, top,
       h('section', { class: 'card dpage stack' },
@@ -554,7 +591,7 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
         w.field,
         h('span', { class: 'tiny muted' }, w.status)),
       tray)),
-    update: () => {},
+    update: () => drawFix(),
     destroy: () => {
       w.stop();
       edits.delete(eid);
@@ -616,7 +653,7 @@ function correctSheet(app, l, entry, { onSaved } = {}) {
         for (const m of list) {
           if (!m || typeof m !== 'object' || !m.wrong || !m.right) continue;
           const mid = newId(now);
-          const alts = Array.isArray(m.alts) ? [...new Set(m.alts.map((a) => String(a || '').trim()).filter(Boolean))].slice(0, 4) : [];
+          const alts = cleanAlts(m.alts, m.right);
           app.store.put(`mistake:${mid}`, { id: mid, lang: l.id, wrong: String(m.wrong), right: String(m.right), ...(alts.length ? { alts } : {}), why: String(m.why || ''), where: 'Diario', entryId: entry.id, createdAt: now });
           savedCount++;
         }

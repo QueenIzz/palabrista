@@ -5,6 +5,7 @@ import { h, fill, screen, langNav, smallButton, input, toast, plural, STAGE, lan
 import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { fold } from '../../model/text.js';
+import { isResolved } from '../../model/mistakes.js';
 import { addSheet } from './add.js';
 import { KIND_NAME, PATTERN_Q } from './cards.js';
 
@@ -16,10 +17,12 @@ function cardInfo(store, c, caps, words, pats, stages) {
   const p = c.patternKey ? pats.get(c.patternKey) : null;
   let front = c.front || lemma;
   let answer = c.back || w?.meaning || '';
+  let kindLabel = c.patternKey ? 'Pattern' : (KIND_NAME[c.kind] || c.kind);
   if (c.kind === 'fix') {
-    const m = store.get(`mistake:${c.mistakeId}`);
+    const m = q.mistakeOf(store, c);
     front = m?.wrong || 'a mistake';
     answer = m?.right || '';
+    if (isResolved(m)) kindLabel += ' · resolved';
   } else if (p) {
     front = c.kind === 'pattern-produce' ? (p.meaning || p.name) : p.name;
     answer = c.kind === 'pattern-produce' ? p.name : (p.meaning || '');
@@ -35,7 +38,7 @@ function cardInfo(store, c, caps, words, pats, stages) {
     answer = c.back || lemma;
   }
   const stage = p ? p.stage : (stages.get(lemma) ?? 1);
-  return { front, answer, lemma, stage, kindLabel: c.patternKey ? 'Pattern' : (KIND_NAME[c.kind] || c.kind) };
+  return { front, answer, lemma, stage, kindLabel };
 }
 
 export function pickCardsView(app, { lang: id }, query) {
@@ -45,7 +48,7 @@ export function pickCardsView(app, { lang: id }, query) {
 
   const existing = query.mix ? store.get(`mix:${query.mix}`) : null;
   const known = q.knownKeys(store, id);
-  const all = q.cards(store, id).filter((c) => !c.suspended && !q.isLegacyConj(c) && !(c.wordKey && known.has(c.wordKey)));
+  const all = q.cards(store, id).filter((c) => !q.isLegacyConj(c) && q.canPractise(store, c, known));
   const allCaps = q.captures(store, id);
   const caps = new Map(allCaps.map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));
@@ -96,7 +99,7 @@ export function pickCardsView(app, { lang: id }, query) {
     return all.filter((c) => {
       const info = infoMap.get(c.id);
       if (st.filter === 'selected' && !selected.has(c.id)) return false;
-      if (st.filter === 'hardest' && (c.fsrs.lapses || 0) < 1 && (c.fsrs.difficulty || 0) < 6) return false;
+      if (st.filter === 'hardest' && (!q.isScheduled(c) || ((c.fsrs.lapses || 0) < 1 && (c.fsrs.difficulty || 0) < 6))) return false;
       if (st.filter === 'conj' && c.kind !== 'conj') return false;
       if (st.filter === 'patterns' && !c.patternKey) return false;
       if (st.filter.startsWith('src:')) {

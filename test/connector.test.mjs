@@ -223,12 +223,53 @@ test('save_corrections from a voice session: no entry, categories, a repeat is c
   const g = await callTool(db, 'get_mistakes', { lang: 'es' });
   assert.deepEqual(g.categories.map((c) => [c.category, c.times]), [['gender', 2], ['preposition', 1]]);
   assert.deepEqual(g.categories[0].sources, { voice: 2 });
-  assert.equal(g.categories[0].practice.cards, 1);
+  assert.deepEqual([g.categories[0].active, g.categories[0].resolved, g.categories[0].practice], [1, 0, undefined]);
 
   const u = await callTool(db, 'update_mistake_categories', { lang: 'es', statuses: [{ category: 'gender', status: 'Me cuesta', note: 'la/el with -ma words' }] });
   assert.deepEqual(u.statuses[0], { category: 'gender', before: null, after: 'struggling', label: 'Me cuesta' });
   const g2 = await callTool(db, 'get_mistakes', { lang: 'es', category: 'gender' });
   assert.deepEqual([g2.categories.length, g2.categories[0].label], [1, 'Me cuesta']);
+});
+
+test('a resolved mistake reopens when she makes it again; get_mistakes counts active and resolved', async () => {
+  const mk = (id, extra) => ({ id, lang: 'es', wrong: `mal ${id}`, right: `bien ${id}`, category: 'gender', createdAt: 1, ...extra });
+  const db = fakeDb({ ...seed(), 'mistake:m1': mk('m1', { resolvedAt: 5 }), 'mistake:m2': mk('m2'), 'mistake:m3': mk('m3', { resolvedAt: null }) });
+  const read = async () => (await callTool(db, 'get_mistakes', { lang: 'es' })).categories[0];
+  const g = await read();
+  assert.deepEqual([g.active, g.resolved, g.mistakes], [2, 1, 3]);
+  assert.deepEqual(g.recent.filter((m) => m.resolved).map((m) => m.mistake_id), ['m1']);
+
+  const again = { lang: 'es', source: 'chat', mistakes: [{ wrong: 'mal m1', right: 'bien m1' }, { wrong: 'mal m2', right: 'bien m2' }] };
+  await callTool(db, 'save_corrections', { ...again, dry_run: true });
+  assert.equal(db.rows.get('mistake:m1').value.resolvedAt, 5, 'a dry run reopens nothing');
+  const r = await callTool(db, 'save_corrections', again);
+  assert.deepEqual(r.repeats.map((x) => [x.times, x.reopened]), [[2, true], [2, undefined]]);
+  const m = db.rows.get('mistake:m1').value;
+  assert.equal(m.resolvedAt, null, 'an explicit null, so a sync merge keeps the clear');
+  assert.ok(m.seen === 2 && m.lastSeenAt > 5 && m.updatedAt > 5);
+  assert.deepEqual([(await read()).active, (await read()).resolved], [3, 0]);
+
+  // m1 had lost its card: the repeat gives it one, and a card that's there is left alone.
+  assert.equal(db.rows.get('card:fix-m1').value.mistakeId, 'm1');
+  db.rows.get('card:fix-m1').value.mark = 'hers';
+  await callTool(db, 'save_corrections', again);
+  assert.equal(db.rows.get('card:fix-m1').value.mark, 'hers');
+});
+
+test('mistake cards say nothing about a word: not its status, filling, pausing or weakness', async () => {
+  const now = Date.now();
+  const db = fakeDb({ ...seed(),
+    'word:es:problema': { lang: 'es', lemma: 'problema', meaning: 'problem', createdAt: 9 },
+    'card:fix-m1': { id: 'fix-m1', lang: 'es', kind: 'fix', mistakeId: 'm1', wordKey: 'word:es:problema', suspended: false, fsrs: { state: 'review', reps: 9, lapses: 7, stability: 1, due: now - 1000, last: now - 86_400_000 } },
+  });
+  const [w] = (await callTool(db, 'list_words', { lang: 'es', lemmas: ['problema'] })).words;
+  assert.deepEqual([w.status, w.cards], ['no_cards', []]);
+  assert.ok(!(await callTool(db, 'list_words', { lang: 'es' })).words.some((x) => x.lemma === 'problema'), 'not in needs_fill');
+  const [es] = (await callTool(db, 'get_overview')).languages;
+  assert.deepEqual([es.words, es.with_cards, es.need_filling], [4, 3, 3]);
+  assert.deepEqual((await callTool(db, 'get_weak_words', { lang: 'es' })).words, []);
+  await callTool(db, 'set_status', { lang: 'es', status: 'paused', lemmas: ['problema'] });
+  assert.equal(db.rows.get('card:fix-m1').value.suspended, false);
 });
 
 test('update_mistake_categories: tags an old diario mistake', async () => {
@@ -420,4 +461,51 @@ test('save_corrections stores optional alts, deduplicates against right, merges 
 
   const g = await callTool(db, 'get_mistakes', { lang: 'es', category: 'article' });
   assert.deepEqual(g.categories[0].recent[0].alts, ['tengo la gripe', 'tengo una gripe fuerte']);
+});
+
+test('tidying old mistakes: needs_cleanup lists them with their sentence, update_mistakes rewords in place', async () => {
+  const mk = (id, wrong, right, extra) => ({ id, lang: 'es', wrong, right, why: 'rule', lemma: 'gripe', createdAt: 1, ...extra });
+  const card = { id: 'fix-m1', lang: 'es', kind: 'fix', mistakeId: 'm1', wordKey: 'word:es:gripe', fsrs: { reps: 3 } };
+  const db = fakeDb({ ...seed(),
+    'entry:e1': { id: 'e1', lang: 'es', text: 'Hoy no salí. Tengo un gripe muy fuerte. Mañana veo.', createdAt: 1 },
+    'mistake:m1': mk('m1', 'un gripe', 'gripe / la gripe', { entryId: 'e1', seen: 3, lastSeenAt: 9, resolvedAt: 7, category: 'article' }),
+    'mistake:m2': mk('m2', 'la problema', 'el problema', { createdAt: 2 }),
+    'mistake:m3': mk('m3', 'pienso en ir mañana', 'pienso ir mañana', { alts: ['voy a ir mañana'] }),
+    'mistake:fr': { ...mk('fr', 'x', 'a / b'), lang: 'fr' },
+    'card:fix-m1': card,
+  });
+  const todo = async (extra) => callTool(db, 'get_mistakes', { lang: 'es', needs_cleanup: true, ...extra });
+  const list = await todo();
+  assert.deepEqual(list.mistakes.map((m) => [m.mistake_id, m.reasons.length]), [['m1', 2], ['m2', 1]]);
+  assert.equal(list.mistakes[0].diario_sentence, 'Tengo un gripe muy fuerte.');
+  assert.deepEqual((await todo({ category: 'article' })).mistakes.map((m) => m.mistake_id), ['m1']);
+  const p1 = await todo({ limit: 1 });
+  assert.deepEqual([p1.needs_cleanup, p1.mistakes.length, p1.more], [2, 1, true]);
+
+  const save = (mistakes, extra) => callTool(db, 'update_mistakes', { lang: 'es', mistakes, ...extra });
+  const m1 = { mistake_id: 'm1', wrong: 'tengo un gripe', right: 'tengo gripe', alts: ['tengo la gripe', 'Tengo gripe'], word: 'Tener' };
+  const before = structuredClone([...db.rows]);
+  await save([m1], { dry_run: true });
+  // One bad item: nothing at all is saved.
+  await assert.rejects(save([m1, { mistake_id: 'm2', right: 'el / un problema' }]), /one clean fix/);
+  await assert.rejects(save([m1, { mistake_id: 'm2', wrong: ' ' }]), /can't be empty/);
+  await assert.rejects(save([m1, m1]), /twice/);
+  assert.deepEqual([...db.rows], before);
+
+  const r = await save([m1, { mistake_id: 'm2' }, { mistake_id: 'nope', why: 'x' }, { mistake_id: 'fr', why: 'x' }]);
+  assert.deepEqual([r.updated.map((u) => u.mistake_id), r.checked, r.not_found], [['m1'], ['m2'], ['nope', 'fr']]);
+  assert.equal(r.updated[0].before.right, 'gripe / la gripe');
+  const { tidiedAt, updatedAt, ...m } = db.rows.get('mistake:m1').value;
+  assert.ok(tidiedAt && updatedAt);
+  assert.deepEqual(m, mk('m1', 'tengo un gripe', 'tengo gripe', { entryId: 'e1', seen: 3, lastSeenAt: 9, resolvedAt: 7, category: 'article', alts: ['tengo la gripe'], lemma: 'tener' }));
+  assert.deepEqual(db.rows.get('card:fix-m1').value, { ...card, wordKey: 'word:es:tener' });
+  assert.equal((await todo()).needs_cleanup, 0);
+  assert.equal([...db.rows.keys()].filter((k) => k.startsWith('mistake:')).length, 4, 'no new ones');
+
+  // It can't turn into a copy of another; alts: [] clears them; other fields stay.
+  const c = await save([{ mistake_id: 'm3', wrong: 'Tengo un gripe', right: 'tengo gripe' }]);
+  assert.deepEqual([c.updated, c.conflicts], [[], [{ mistake_id: 'm3', same_as: 'm1' }]]);
+  await save([{ mistake_id: 'm3', alts: [] }]);
+  const m3 = db.rows.get('mistake:m3').value;
+  assert.deepEqual([m3.alts, m3.wrong, m3.why], [null, 'pienso en ir mañana', 'rule']);
 });

@@ -1615,6 +1615,20 @@ Diagnosed 4-day new-word drought and ~962-card backlog (324 unreviewed per-tense
   - Strict round-robin picks the verb's least-recently-practised active tense with global tie-breaking across all verbs, pins `activeTense` across `Again`/`Hard` learning steps (and on card entry/Undo so animations & background sync never flip tense), cycles person from per-tense `tenseReps` (fixing 5-tense lockstep), and uses `tenseMisses` to steer Study `Hardest 20` / `Conjugation` practice.
   - Updated and deployed `palabrista-mcp` (`src/connector/logic.js` + rebuilt `app/`) to Supabase (`jeuxbniuedtwdazlhysw`) on 2026-12-23.
 
+## Mistakes out of daily review (2026-12-24, sw v95)
+- [x] **Mistakes no longer come up in daily review.** Isabel approved the plan and skipped the Stitch mock for this one. Replaces the `slot: 'fix'` 1/day lane above; old cards and mistakes are kept, not migrated.
+  - `isScheduled` (`queries.js`) keeps `fix` cards out of every queue, due count and "keeps slipping" flag.
+  - Diario hint: one of the 5 most recent mistakes she hasn't retired, struggling ("Me cuesta") kinds first.
+  - **"Got it"** (`mistake.resolvedAt`) retires a mistake from the diario hint, Words › Mistakes, its sheet, or Past mistakes practice (only on a clean first try). Undo or "Bring back" reverses it, and making the mistake again through the connector reopens it.
+  - Connector: `get_mistakes` counts active / resolved; words ignore their mistake cards; Claude may offer a Pattern when mistakes share a structure.
+- [x] **Review fixes (2026-12-24; Isabel skipped the mock for these too).**
+  - Slashed fixes count each full answer: `un amigo/una amiga`, `es bueno/está bien`, `profesor/a`, `el/la chico/a` (`mistakeAnswers`).
+  - Deleting a word (`q.deleteWord`) keeps its mistakes and their cards; a repeat through the connector restores a missing card.
+  - Other right answers (`alts`) show as "Also right" in Review, Words › Mistakes and the word's page, and can be edited in the mistake's sheet.
+  - The phone diario's "Fix:" hint has "Got it".
+- [x] **Tidy old mistakes through the connector (she asked, 2026-12-24).** `get_mistakes` with `needs_cleanup` lists fixes with a slash and very short ones, with the diario sentence; `update_mistakes` rewords them in place after her OK (card, count, dates and "Got it" untouched).
+- [ ] Deploy the connector (`palabrista-mcp`) with this change: ask Isabel first.
+
 ## Spanish only for now (2026-12-23, sw v90)
 - [x] (Isabel) **Hide ASL and everything about choosing a language.** Her words: the ASL side is waiting on more Spanish polish "and it shows"; she wants "the app to be spanish only for now, hiding the language switcher entirely". Mocked on Stitch (bottom row, "Spanish only" boards, desktop + phone) and approved 2026-12-23.
   - Hidden, not deleted: `ONLY_LANG` in `src/model/features.js` (the reasons and rules for agents are there and in `AGENTS.md`). Hidden languages' records stay stored, synced and backed up.

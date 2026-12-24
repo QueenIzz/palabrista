@@ -1,5 +1,5 @@
 // Daily practice queue: word-based budgets, settled follow-up gate, resting recognize,
-// fresh/backlog alternation, due-sibling holding, session interleaving, mistakes lane,
+// fresh/backlog alternation, due-sibling holding, session interleaving, mistakes kept to practice,
 // and 1-per-verb conjugation migration & round-robin tense engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -163,21 +163,110 @@ test('session interleaving: learning steps stay first; fresh cards spread evenly
   assert.deepEqual(observed, initial.map((c) => c.id), 'interleaving order is 100% invariant across grades');
 });
 
-test('mistakes lane: max 1 new fix card per day, outside newPerDay, newest first', () => {
+/** A mistake and its card, as mistakeCard and the connector make them. */
+function addMistake(store, id, { mistake = {}, card = {}, fsrs = {} } = {}) {
+  store.put(`mistake:${id}`, { id, lang: 'es', wrong: `mal ${id}`, right: `bien ${id}`, createdAt: T0, ...mistake });
+  store.put(`card:fix-${id}`, { id: `fix-${id}`, lang: 'es', kind: 'fix', wordKey: null, mistakeId: id, suspended: false, createdAt: T0, ...card, fsrs: { ...newSchedule(T0), ...fsrs } });
+}
+const idsOf = (list) => list.map((c) => c.id).sort();
+const DUE = { state: 'review', due: T0 - 1000, stability: 2, difficulty: 6, reps: 4, lapses: 5, last: T0 - 5 * DAY };
+
+test('mistakes stay out of daily review: new, due, learning and coming-up fix cards are never queued or counted', () => {
   const store = setup();
   store.put('settings', { newPerDay: 1, newPatternsPerDay: 0 });
-  for (let i = 0; i < 10; i++) q.addWordCards(store, 'es', `w${i}`, ['recognize'], T0 + i);
-  store.put('card:fix-m1', { id: 'fix-m1', lang: 'es', kind: 'fix', wordKey: null, mistakeId: 'm1', fsrs: newSchedule(T0 + 50), suspended: false, createdAt: T0 + 50 });
-  store.put('card:fix-m2', { id: 'fix-m2', lang: 'es', kind: 'fix', wordKey: null, mistakeId: 'm2', fsrs: newSchedule(T0 + 90), suspended: false, createdAt: T0 + 90 });
+  addMistake(store, 'new');
+  addMistake(store, 'due', { fsrs: DUE });
+  addMistake(store, 'step', { fsrs: { ...DUE, state: 'learning', due: T0 - 10 } });
+  addMistake(store, 'soon', { fsrs: { ...DUE, state: 'relearning', due: T0 + 10 * 60_000 } });
+  addMistake(store, 'later', { fsrs: { ...DUE, due: T0 + 3 * DAY } });
 
-  const q1 = q.dueQueue(store, 'es', T0 + 100);
-  assert.equal(q1.length, 2, '1 new word + 1 fix card');
-  assert.equal(q1.filter((c) => c.kind === 'fix')[0].id, 'fix-m2', 'newest mistake surfaces first');
+  assert.deepEqual(q.dueQueue(store, 'es', T0), []);
+  assert.deepEqual(q.queueSummary(store, 'es', T0), { total: 0, due: 0, newWords: 0, patterns: 0, unlocks: 0 });
+  const rs = q.reviewStatus(store, 'es', T0);
+  assert.deepEqual([rs.due.length, rs.next, rs.nextCount, rs.later], [0, null, 0, 0]);
+  assert.equal(q.laterToday(store, 'es', T0), 0);
+  assert.ok(q.dueByDay(store, 'es', T0).every((d) => d.n === 0));
+  assert.equal(store.get('card:fix-due').fsrs.lapses, 5, 'the record itself is left as it was');
 
-  q.recordReview(store, q1.find((c) => c.id === 'fix-m2'), 3, T0 + 101);
-  const q2 = q.dueQueue(store, 'es', T0 + 102);
-  assert.equal(q2.filter((c) => c.kind === 'fix').length, 0, 'max 1 new fix card per day');
-  assert.equal(q2.length, 1, 'new word slot untouched');
+  // A mistake reviewed earlier today, before this change, takes no slot from her new words.
+  q.addWordCards(store, 'es', 'casa', ['recognize'], T0);
+  q.recordReview(store, store.get('card:fix-new'), 3, T0 + 1);
+  store.put('review:fix-gone:1', { cardId: 'fix-gone', lang: 'es', at: T0 + 2, grade: 3, before: 'new', slot: 'fix' });
+  const slots = q.todaySlots(store, 'es', T0 + 3);
+  assert.deepEqual([slots.word, slots.unlock, slots.freshDone, slots.dueReviewDone], [0, 0, 0, 0]);
+  assert.equal(q.dueQueue(store, 'es', T0 + 3).length, 1);
+});
+
+test('a mistake never holds back or buries its word\'s own card', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 5, newPatternsPerDay: 0 });
+  const [rec] = q.addWordCards(store, 'es', 'estar', ['recognize'], T0 - 9 * DAY);
+  store.put(`card:${rec.id}`, { ...rec, fsrs: { ...DUE, stability: 9, lapses: 0 } });
+  addMistake(store, 'm1', { card: { wordKey: 'word:es:estar' }, fsrs: DUE }); // due, and weaker
+  addMistake(store, 'm2', { card: { wordKey: 'word:es:estar' }, fsrs: { ...DUE, last: T0 - 60_000 } }); // seen today
+  addMistake(store, 'm3', { card: { wordKey: 'word:es:estar' }, fsrs: { ...DUE, state: 'learning' } });
+  assert.deepEqual(q.dueQueue(store, 'es', T0).map((c) => c.id), [rec.id]);
+  assert.equal(q.dueByDay(store, 'es', T0)[1].n, 0, 'nothing held for tomorrow');
+
+  // The same for a brand-new word.
+  const [fresh] = q.addWordCards(store, 'es', 'gripe', ['recognize'], T0);
+  addMistake(store, 'm4', { card: { wordKey: 'word:es:gripe' }, fsrs: { ...DUE, last: T0 - 60_000 } });
+  assert.ok(q.dueQueue(store, 'es', T0).some((c) => c.id === fresh.id));
+});
+
+test('practiceCards: mistakes only when asked for by kind or id', () => {
+  const store = setup();
+  const [rec] = q.addWordCards(store, 'es', 'casa', ['recognize'], T0);
+  store.put(`card:${rec.id}`, { ...rec, fsrs: { ...DUE, lapses: 1 } });
+  addMistake(store, 'm1', { card: { wordKey: 'word:es:casa' }, fsrs: DUE });
+  addMistake(store, 'done', { mistake: { resolvedAt: T0 } });
+  const pick = (f) => idsOf(q.practiceCards(store, 'es', f, T0 + 1));
+
+  for (const f of [{}, { hardest: '1' }, { recent: 7 }, { word: 'casa' }, { kind: 'recognize' }, { limit: 9999 }]) {
+    assert.deepEqual(pick(f), [rec.id], JSON.stringify(f));
+  }
+  assert.deepEqual(pick({ kind: 'fix' }), ['fix-m1'], 'resolved ones stay out by default');
+  assert.deepEqual(pick({ kind: 'recognize,fix' }), idsOf([rec, { id: 'fix-m1' }]));
+  assert.deepEqual(pick({ ids: ['fix-m1', 'fix-done'] }), ['fix-done', 'fix-m1'], 'picked by hand: retired ones too');
+  store.put('mix:g', { id: 'g', lang: 'es', name: 'Group', cardIds: ['fix-m1', rec.id] });
+  assert.deepEqual(pick({ mix: 'g' }), idsOf([rec, { id: 'fix-m1' }]));
+
+  store.update('mistake:done', (m) => ({ ...m, resolvedAt: null }));
+  assert.deepEqual(pick({ kind: 'fix' }), ['fix-done', 'fix-m1'], 'brought back');
+  store.remove('mistake:m1');
+  assert.deepEqual(pick({ ids: 'fix-m1' }), [], 'a card whose mistake is gone has nothing to ask');
+});
+
+test('practiceCards: a mistake about a known word, or on an old paused card, still comes up', () => {
+  const store = setup();
+  const [rec] = q.addWordCards(store, 'es', 'estar', ['recognize'], T0);
+  q.markKnown(store, 'es', 'estar', T0);
+  addMistake(store, 'known', { card: { wordKey: 'word:es:estar' } });
+  addMistake(store, 'paused', { card: { suspended: true } });
+  assert.deepEqual(idsOf(q.practiceCards(store, 'es', { kind: 'fix' })), ['fix-known', 'fix-paused']);
+  assert.deepEqual(idsOf(q.practiceCards(store, 'es', { ids: [rec.id, 'fix-known', 'fix-paused'] })), ['fix-known', 'fix-paused'], 'the known word\'s own card stays out');
+});
+
+test('deleting a word keeps its mistakes and their cards, still practised', () => {
+  const store = setup();
+  q.addWordCards(store, 'es', 'estar', ['recognize', 'produce'], T0);
+  const [other] = q.addWordCards(store, 'es', 'casa', ['recognize'], T0);
+  store.put('capture:c1', { id: 'c1', lang: 'es', lemma: 'estar', text: 'estoy', createdAt: T0 });
+  addMistake(store, 'm1', { mistake: { lemma: 'estar' }, card: { wordKey: 'word:es:estar' } });
+  q.deleteWord(store, 'es', 'estar');
+  assert.ok(!store.get('word:es:estar') && !store.get('capture:c1'));
+  assert.deepEqual(idsOf(q.cards(store, 'es')), idsOf([other, { id: 'fix-m1' }]));
+  assert.ok(store.get('mistake:m1'));
+  assert.deepEqual(idsOf(q.practiceCards(store, 'es', { kind: 'fix' })), ['fix-m1']);
+  assert.ok(!q.words(store, 'es').some((w) => w.lemma === 'estar'), 'the word does not come back');
+});
+
+test('practiceCards: Past mistakes takes the most recently made, a repeat counting as recent', () => {
+  const store = setup();
+  for (let i = 0; i < 6; i++) addMistake(store, `m${i}`, { mistake: { createdAt: T0 + i * DAY } });
+  store.update('mistake:m0', (m) => ({ ...m, seen: 2, lastSeenAt: T0 + 10 * DAY }));
+  assert.deepEqual(q.activeFixCards(store, 'es').map((c) => c.id), ['fix-m0', 'fix-m5', 'fix-m4', 'fix-m3', 'fix-m2', 'fix-m1']);
+  for (let i = 0; i < 10; i++) assert.deepEqual(idsOf(q.practiceCards(store, 'es', { kind: 'fix', limit: 3 })), ['fix-m0', 'fix-m4', 'fix-m5']);
 });
 
 test('conjugation migration, unlock after recognize settled, global round-robin, Again pinning, and per-tense person cycling', () => {

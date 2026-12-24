@@ -12,7 +12,8 @@ import { speakButton } from '../speech.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { addSheet } from './add.js';
 import { editCard, KIND_NAME, cardWhen } from './cards.js';
-import { wordMistakes, mistakesOf, mistakeSheet } from './mistakes.js';
+import { wordMistakes, mistakesOf, mistakeSheet, gotIt, bringBack, resolvedPill, alsoRight } from './mistakes.js';
+import { isResolved } from '../../model/mistakes.js';
 import { verbSection } from './conjugation.js';
 import { patternSheet, patternsSection } from './patterns.js';
 import { lookupUrl, lastMake, rememberMake } from './library.js';
@@ -56,13 +57,11 @@ export function wordsView(app, { lang: id }, query) {
   const search = query.q || '';
   const wide = wideScreen();
 
-  const isSlipping = (cs) => (cs || []).some((c) => !c.suspended && (c.fsrs?.lapses || 0) >= 4);
-  const isPaused = (cs) => (cs || []).some((c) => c.suspended);
-  const mkCards = (m) => { const c = fixCards.get(m.id); return c ? [c] : []; };
-  const slipMks = mks.filter((m) => isSlipping(mkCards(m)));
-  const pausedMks = mks.filter((m) => isPaused(mkCards(m)));
-  const slipCount = ws.filter((w) => isSlipping(w.cards)).length + pats.filter((p) => isSlipping(p.cards)).length + slipMks.length;
-  const pausedCount = ws.filter((w) => isPaused(w.cards)).length + pats.filter((p) => isPaused(p.cards)).length + pausedMks.length;
+  // Mistakes have no schedule, so they are never slipping or paused: "Got it" is what retires one.
+  const isSlipping = (cs) => (cs || []).some((c) => q.isScheduled(c) && !c.suspended && (c.fsrs?.lapses || 0) >= 4);
+  const isPaused = (cs) => (cs || []).some((c) => q.isScheduled(c) && c.suspended);
+  const slipCount = ws.filter((w) => isSlipping(w.cards)).length + pats.filter((p) => isSlipping(p.cards)).length;
+  const pausedCount = ws.filter((w) => isPaused(w.cards)).length + pats.filter((p) => isPaused(p.cards)).length;
 
   const sort = query.sort || (freq.length ? 'freq' : 'added');
   const src = query.src || '';
@@ -70,7 +69,7 @@ export function wordsView(app, { lang: id }, query) {
   const goList = (patch) => app.go(`#/l/${id}/words?${params({ w: '', p: '', m: '', ...patch })}`);
   const rank = new Map(freq.map((w, i) => [lem(w), i]));
   const fromSrc = src ? new Set(q.captures(store, id).filter((c) => c.sourceId === src).map((c) => c.lemma)) : null;
-  const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
+  const nextDue = (w) => Math.min(...w.cards.filter((c) => !c.suspended && q.isScheduled(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new').map((c) => c.fsrs.due), Infinity);
   const sorters = {
     added: (a, b) => b.createdAt - a.createdAt,
     freq: (a, b) => (rank.get(a.lemma) ?? 1e9) - (rank.get(b.lemma) ?? 1e9) || b.createdAt - a.createdAt,
@@ -97,13 +96,8 @@ export function wordsView(app, { lang: id }, query) {
       return true;
     })
     : [];
-  const matchingMks = (special === 'mistakes' || special === 'slipping' || special === 'paused')
-    ? mks.filter((m) => {
-      if (special === 'slipping' && !isSlipping(mkCards(m))) return false;
-      if (special === 'paused' && !isPaused(mkCards(m))) return false;
-      if (search && !fold(m.wrong).includes(qf) && !fold(m.right).includes(qf) && !fold(m.why || '').includes(qf) && !fold(m.lemma || '').includes(qf)) return false;
-      return true;
-    })
+  const matchingMks = special === 'mistakes'
+    ? mks.filter((m) => !search || [m.wrong, m.right, m.why, m.lemma].some((x) => fold(x || '').includes(qf)))
     : [];
 
   const list = matching.slice(0, Number(query.n) || 200);
@@ -119,7 +113,7 @@ export function wordsView(app, { lang: id }, query) {
   const cardsOfSel = () => {
     const out = [];
     for (const k of selKeys) {
-      if (k.startsWith('w:')) { const w = ws.find((x) => x.lemma === k.slice(2)); if (w) out.push(...w.cards); }
+      if (k.startsWith('w:')) { const w = ws.find((x) => x.lemma === k.slice(2)); if (w) out.push(...w.cards.filter((c) => c.kind !== 'fix')); }
       else if (k.startsWith('p:')) { const p = pats.find((x) => x.id === k.slice(2)); if (p) out.push(...(p.cards || [])); }
       else if (k.startsWith('m:')) { const c = fixCards.get(k.slice(2)); if (c) out.push(c); }
     }
@@ -147,16 +141,17 @@ export function wordsView(app, { lang: id }, query) {
     selBar.hidden = !selecting;
     if (!selecting) return;
     const cs = cardsOfSel();
+    const sched = cs.filter(q.isScheduled); // pausing or starting over means nothing for a mistake
     const n = selKeys.size;
-    const allPaused = cs.length > 0 && cs.every((c) => c.suspended);
+    const allPaused = sched.length > 0 && sched.every((c) => c.suspended);
     fill(selBar,
       h('span', { class: 'small' }, n ? [h('b', null, `${n}`), ' picked'] : h('span', { class: 'muted' }, 'Tap items to pick')),
       n > 0 && h('div', { class: 'row wrap', style: { gap: '6px' } },
-        cs.length > 0 && smallButton(allPaused ? 'Resume' : 'Pause', {
-          onclick: () => { q.patchCards(store, cs, () => ({ suspended: !allPaused, pausedByDrill: false })); toast(allPaused ? 'Resumed.' : 'Paused.'); selKeys.clear(); selecting = false; app.rerender(); },
+        sched.length > 0 && smallButton(allPaused ? 'Resume' : 'Pause', {
+          onclick: () => { q.patchCards(store, sched, () => ({ suspended: !allPaused, pausedByDrill: false })); toast(allPaused ? 'Resumed.' : 'Paused.'); selKeys.clear(); selecting = false; app.rerender(); },
         }),
-        cs.length > 0 && smallButton('Start over', {
-          onclick: () => { undoToast(`${plural(cs.length, 'card')} reset to new.`, store, () => q.resetCards(store, cs)); selKeys.clear(); selecting = false; app.rerender(); },
+        sched.length > 0 && smallButton('Start over', {
+          onclick: () => { undoToast(`${plural(sched.length, 'card')} reset to new.`, store, () => q.resetCards(store, sched)); selKeys.clear(); selecting = false; app.rerender(); },
         }),
         cs.length > 0 && smallButton('Save study group…', {
           onclick: () => app.go(`#/l/${id}/study/pick?${new URLSearchParams({ ids: cs.map((c) => c.id).join(',') })}`),
@@ -167,11 +162,7 @@ export function wordsView(app, { lang: id }, query) {
             undoToast(`${plural(keys.length, 'item')} deleted.`, store, () => {
               for (const k of keys) {
                 if (k.startsWith('w:')) {
-                  const lemma = k.slice(2);
-                  const w = ws.find((x) => x.lemma === lemma);
-                  (w?.cards || []).forEach((c) => store.remove(`card:${c.id}`));
-                  q.captures(store, id).filter((c) => c.lemma === lemma).forEach((c) => store.remove(`capture:${c.id}`));
-                  store.remove(`word:${id}:${lemma}`);
+                  q.deleteWord(store, id, k.slice(2));
                 } else if (k.startsWith('p:')) {
                   const p = pats.find((x) => x.id === k.slice(2));
                   (p?.cards || []).forEach((c) => store.remove(`card:${c.id}`));
@@ -226,10 +217,10 @@ export function wordsView(app, { lang: id }, query) {
       const k = `m:${m.id}`;
       const active = !selecting && chosenMk && m.id === chosenMk.id;
       const picked = selecting && selKeys.has(k);
-      const mcs = mkCards(m);
+      const resolved = isResolved(m);
       return h('button', {
         type: 'button',
-        class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}`,
+        class: `wrow${active ? ' on' : ''}${picked ? ' pick-row-picked' : ''}${resolved ? ' is-resolved' : ''}`,
         style: { border: 'none', background: active ? 'var(--sky3)' : picked ? '#EEF7FA' : 'none', width: '100%', textAlign: 'left' },
         onclick: () => {
           if (selecting) return toggleSel(k);
@@ -239,9 +230,9 @@ export function wordsView(app, { lang: id }, query) {
       },
         tickBox(k),
         h('span', { class: 'wrow-txt' },
-          h('b', { class: 'wrow-w ellipsis' }, isSlipping(mcs) ? '⚑ ' : '', isPaused(mcs) ? [icon('pause', 12), ' '] : '', m.right),
+          h('b', { class: 'wrow-w ellipsis' }, m.right),
           h('span', { class: 'wrow-m small muted ellipsis' }, `Not: ${m.wrong}`)),
-        h('span', { class: 'mistake-pill' }, 'Mistake'));
+        resolved ? resolvedPill() : h('span', { class: 'mistake-pill' }, 'Mistake'));
     });
 
     const wordRows = list.map((w) => {
@@ -362,19 +353,25 @@ export function wordsView(app, { lang: id }, query) {
 /** Detail pane for a mistake clicked in Words › Mistakes. */
 function mistakeDetailBody(app, l, m, card) {
   const { store } = app;
+  const resolved = isResolved(m);
+  const toPractise = q.activeFixCards(store, l.id).length;
   return h('div', { class: 'stack', style: { gap: '14px' } },
-    h('span', { class: 'mistake-pill', style: { alignSelf: 'flex-start' } }, 'Mistake'),
+    h('div', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'mistake-pill' }, 'Mistake'), resolved && resolvedPill()),
     h('div', { class: 'stack s' },
       h('span', { class: 'tiny muted' }, 'What you said'),
       h('p', { style: { margin: 0, fontSize: '18px', color: 'var(--muted)' } }, h('s', null, m.wrong))),
     h('div', { class: 'stack s' },
       h('span', { class: 'tiny muted' }, 'The fix'),
-      h('h2', { style: { fontSize: '24px', lineHeight: '1.25' } }, m.right)),
+      h('h2', { style: { fontSize: '24px', lineHeight: '1.25' } }, m.right),
+      alsoRight(m)),
     m.why && h('div', { class: 'ctx' }, h('span', { class: 'small' }, m.why)),
     m.lemma && h('span', { class: 'small muted' }, 'Word: ', h('a', { href: `#/l/${l.id}/words?w=${encodeURIComponent(m.lemma)}`, style: { fontWeight: 700 } }, m.lemma)),
-    card && h('span', { class: 'tiny muted' }, `${plural(card.fsrs.reps || 0, 'review')}${card.fsrs.lapses ? ` · forgotten ${card.fsrs.lapses}×` : ''} · ${cardWhen(card)}`),
+    !toPractise && h('span', { class: 'small muted' }, 'Nothing left to practise: every mistake here is resolved.'),
     h('div', { class: 'row wrap', style: { gap: '8px' } },
-      h('a', { class: 'btn-sky', style: { height: '38px', padding: '0 14px', fontSize: '13px' }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: 'fix' })}` }, 'Practice mistakes →'),
+      toPractise > 0 && h('a', { class: 'btn-sky', style: { height: '38px', padding: '0 14px', fontSize: '13px' }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: 'fix' })}` }, 'Practice mistakes →'),
+      resolved
+        ? smallButton('Bring back', { onclick: () => bringBack(store, m) })
+        : smallButton('Got it', { title: 'Retire this mistake: no more diario hints or practice', onclick: () => gotIt(store, m) }),
       smallButton('Edit mistake', { onclick: () => mistakeSheet(app, l, m) }),
       !l.signed && smallButton('Practice as pattern', { class: 'btn-small plain', onclick: () => patternSheet(app, l, null, { sentence: m.right }) }),
       h('button', {
@@ -445,7 +442,7 @@ export function everydayCards(app, l) {
   const stageAt = freq.map((w) => stages.get(lem(w)) ?? null);
   const month = Date.now() - 30 * 864e5;
   const filled = ws.filter((w) => w.stage >= 2 && !w.knownAt && (w.createdAt || 0) >= month).length;
-  const carded = new Set(ws.filter((w) => w.cards?.length).map((w) => w.lemma));
+  const carded = new Set(ws.filter((w) => w.cards?.some(q.isScheduled)).map((w) => w.lemma));
   const holes = freq.slice(0, Math.min(2000, freq.length)).filter((w, i) => (stageAt[i] ?? 0) < 2 && !carded.has(lem(w)));
   return [
     fieldCard(app, l, freq, stageAt, lem, unitName, freqList, carded),
@@ -534,7 +531,7 @@ function nextStep(app, l, w) {
   const rec = l.signed ? 'sign-recognize' : 'recognize';
   const prod = l.signed ? 'sign-produce' : 'produce';
   const line = (text, btn) => h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Next: '), text), btn);
-  const due = w.cards.filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
+  const due = w.cards.filter((c) => !c.suspended && q.isScheduled(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
   if (w.stage <= 1) {
     if (!has(rec)) return line('start practising what it means.', smallButton('Start practising', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
     return line(`get it right a few days running when you see it (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
@@ -753,7 +750,8 @@ function wordPane(app, l, w) {
   }));
 
   // Each practice mode as a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
-  const visibleCards = w.cards.filter((c) => !q.isLegacyConj(c));
+  // Not its mistakes: those have their own section on this page.
+  const visibleCards = w.cards.filter(q.isScheduled);
   const cardsList = h('div', { class: 'kind-chips' }, visibleCards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit or pause', onclick: () => editCard(app, c) },
     h('b', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
     h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : q.isCardResting(store, c) ? 'resting' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
@@ -796,7 +794,7 @@ function wordPane(app, l, w) {
       h('div', { class: 'stack' },
         met,
         h('div', { class: 'stack s' }, h('h2', null, 'Practice'),
-          w.cards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'Not in practice yet.'),
+          visibleCards.length ? cardsList : h('p', { class: 'muted small', style: { margin: 0 } }, 'Not in practice yet.'),
           missing.length > 0 && h('div', { class: 'row wrap' }, missing.map((k) => smallButton(`+ ${k.includes('recognize') ? (l.signed ? 'Sign → meaning' : 'Word → meaning') : l.signed ? 'Meaning → sign' : 'Meaning → word'}`, { onclick: () => q.addWordCards(store, id, lemma, [k]) })))))),
     h('div', { class: 'row wrap', style: { gap: '8px' } },
       h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ', icon('external', 13)),
@@ -807,11 +805,7 @@ function wordPane(app, l, w) {
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },
         onclick: () => {
-          undoToast(`“${lemma}” deleted.`, store, () => {
-            w.cards.forEach((c) => store.remove(`card:${c.id}`));
-            caps.forEach((c) => store.remove(`capture:${c.id}`));
-            store.remove(key);
-          });
+          undoToast(`“${lemma}” deleted.`, store, () => q.deleteWord(store, id, lemma));
           app.go(`#/l/${id}/words`);
         },
       }, 'Delete this word')));

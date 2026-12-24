@@ -4,7 +4,7 @@
 
 import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold, sanitizeProducePrompt } from '../../model/text.js';
-import { mistakeAnswers } from '../../model/mistakes.js';
+import { mistakeAnswers, isResolved } from '../../model/mistakes.js';
 import { findOverlapCandidates, classifyAnswer } from '../../model/synonyms.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
@@ -14,7 +14,7 @@ import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
 import { getBlob } from '../recorder.js';
 import { speakButton } from '../speech.js';
-import { mistakeSheet } from './mistakes.js';
+import { mistakeSheet, alsoRight } from './mistakes.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 import { verbTable, conjPerson } from './conjugation.js';
 import { isVerb, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
@@ -56,6 +56,7 @@ export function reviewView(app, params, query) {
   // Practice (from Study): a fixed set of cards; grading doesn't move their schedule.
   const practice = query.practice ? q.practiceCards(store, langId, { mix: query.mix, ids: query.ids, patterns: query.patterns, src: query.src, stage: query.stage, kind: query.kind, word: query.word, hardest: query.hardest === '1', recent: Number(query.recent) || 0, limit: Number(query.limit) || (query.mix || query.ids ? 9999 : 20) }) : null;
   const skippedThisRun = new Set(); // card ids skipped ungraded (said/typed a valid synonym)
+  const missedInRun = new Set(); // mistake cards missed in this run: no "Got it" on these until another day
   const deferredSiblings = new Set(); // wordKeys spaced to the end of this session after a sibling appeared
   const queueNow = () => {
     const raw = (practice ? practice : q.dueQueue(store, langId)).filter((c) => !skippedThisRun.has(c.id));
@@ -282,7 +283,7 @@ export function reviewView(app, params, query) {
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''), pat.hint && h('p', { class: 'small muted', style: { margin: 0 } }, pat.hint));
       else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), say(pex.text, cl)),
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''));
-      else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
+      else if (card.kind === 'fix') answer.push(h('div', { class: 'answer', style: { fontSize: '30px' } }, mistake.right), alsoRight(mistake), mistake.why && h('p', { class: 'muted', style: { margin: 0 } }, mistake.why),
         store.get(`mistake:${card.mistakeId}`) && h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => mistakeSheet(app, cl, store.get(`mistake:${card.mistakeId}`)) }, 'Edit'));
       else if (card.kind === 'recognize') answer.push(h('div', { class: 'abox' }, word.image?.url && word.pictureCue !== false && h('img', { class: 'abox-pic', src: word.image.thumb || word.image.url, alt: '' }),
         h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } }, fitText(h('div', { class: 'answer fit' }, card.back || meaning || '—')), word.grammar && h('span', { class: 'small muted' }, word.grammar))));
@@ -303,12 +304,10 @@ export function reviewView(app, params, query) {
     }
 
     const track = card.kind === 'fix' || card.kind === 'conj' ? null : stageTrack(stage);
-    const leech = (card.fsrs.lapses || 0) >= LEECH;
+    const leech = q.isScheduled(card) && (card.fsrs.lapses || 0) >= LEECH;
     const leechNote = leech && h('div', { class: 'leech small' }, h('b', null, 'This one keeps slipping. '), pat
       ? 'Try writing it into your next diario entry: using it is what makes it stick.'
-      : word.lemma
-        ? ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']
-        : 'Try editing the explanation or using the fix in your next diario entry.');
+      : ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']);
 
     // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
     const canType = typing() && ['produce', 'cloze', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
@@ -444,6 +443,7 @@ export function reviewView(app, params, query) {
         return;
       }
       typed = { text: field.value, right: answerMatches(field.value, rights) };
+      if (card.kind === 'fix' && !typed.right) missedInRun.add(card.id);
       // A pattern card: her own sentence counts if it uses the pattern (there's more than one right way).
       if (pat && !typed.right && pat.match && q.patternSpan(store, card.lang, pat, field.value)) typed.close = true;
       if (typed.right || typed.close) feel.check(store);
@@ -455,6 +455,7 @@ export function reviewView(app, params, query) {
     function reveal(asGiveUp = false) {
       if (shown) return;
       if (asGiveUp === true) gaveUp = true;
+      if (gaveUp && card.kind === 'fix') missedInRun.add(card.id);
       if (retryNote?.kind === 'alt') altReveal = { matched: retryNote.matched };
       retryNote = null;
       feel.flip(store);
@@ -463,14 +464,30 @@ export function reviewView(app, params, query) {
       draw();
     }
 
+    /** The card flies off, then the next one comes in. */
+    const leave = (exitCls, delay) => {
+      const finish = () => {
+        grading = false;
+        enterAnim = 'rise';
+        done++;
+        next();
+      };
+      if (delay) {
+        face.classList.remove('enter-rise', 'enter-undo');
+        face.classList.add(exitCls);
+        face.parentElement?.classList.add('is-exiting');
+        setTimeout(finish, delay);
+      } else finish();
+    };
     const grade = (g) => {
       if (grading) return;
       grading = true;
       const beforeStage = stage;
       const prevStartOn = card.wordKey ? (store.get(card.wordKey)?.startOn ?? null) : null;
-      undo = { card, reviewAt: Date.now(), prevStartOn, tense: activeTense, personIdx };
+      undo = { card, reviewAt: Date.now(), prevStartOn, tense: activeTense, personIdx, wasMissed: missedInRun.has(card.id) };
+      if (g === 1 && card.kind === 'fix') missedInRun.add(card.id);
       const label = pat ? pat.name : (word.lemma || (mistake?.wrong ? mistake.wrong.slice(0, 28) : 'Mistake'));
-      results.push({ lemma: pat ? pat.name : word.lemma, label, pattern: !!pat, mistake: card.kind === 'fix' && !word.lemma, lang: card.lang, grade: g, leech: (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
+      results.push({ lemma: pat ? pat.name : word.lemma, label, pattern: !!pat, mistake: card.kind === 'fix' && !word.lemma, lang: card.lang, grade: g, leech: q.isScheduled(card) && (card.fsrs.lapses || 0) + (g === 1 && card.fsrs.state === 'review' ? 1 : 0) >= LEECH });
       if (practice) {
         if (card.kind === 'conj') practiceAttempts.set(card.id, (practiceAttempts.get(card.id) || 0) + 1);
         practice.shift();
@@ -492,19 +509,23 @@ export function reviewView(app, params, query) {
       else feel.grade(store, g, Math.max(0, streak - 1));
 
       const exitCls = ['exit-again', 'exit-hard', 'exit-good', 'exit-easy'][g - 1] || 'exit-good';
-      const delay = feel.isReducedMotion() ? 0 : (g === 1 ? 230 : 195);
-      const finish = () => {
-        grading = false;
-        enterAnim = 'rise';
-        done++;
-        next();
-      };
-      if (delay) {
-        face.classList.remove('enter-rise', 'enter-undo');
-        face.classList.add(exitCls);
-        face.parentElement?.classList.add('is-exiting');
-        setTimeout(finish, delay);
-      } else finish();
+      leave(exitCls, feel.isReducedMotion() ? 0 : (g === 1 ? 230 : 195));
+    };
+    // "Got it" on a mistake: only in Practice, and only when she got it right the first time this run.
+    const canRetire = shown && practice && card.kind === 'fix' && !isResolved(mistake)
+      && !!store.get(`mistake:${card.mistakeId}`) && !missedInRun.has(card.id) && (canType ? !!typed?.right : !gaveUp);
+    const retire = () => {
+      if (grading) return;
+      grading = true;
+      const now = Date.now();
+      undo = { card, reviewAt: now, retired: true, prevResolvedAt: mistake.resolvedAt ?? null };
+      results.push({ lemma: word.lemma, label: word.lemma || mistake.wrong.slice(0, 28), pattern: false, mistake: !word.lemma, lang: card.lang, grade: 3, leech: false });
+      store.update(`mistake:${card.mistakeId}`, (x) => x && { ...x, resolvedAt: now, updatedAt: now });
+      const i = practice.findIndex((c) => c.id === card.id);
+      if (i >= 0) practice.splice(i, 1);
+      streak++;
+      feel.grade(store, 3, Math.max(0, streak - 1));
+      leave('exit-good', feel.isReducedMotion() ? 0 : 195);
     };
     const labels = [['Again', 'again'], ['Hard', 'hard'], ['Good', 'is-good'], ['Easy', 'easy']];
     // A typed answer suggests a grade (Good when right, Again when missed); "I don't know: show me" suggests Again. Enter takes it.
@@ -562,7 +583,8 @@ export function reviewView(app, params, query) {
       h('button', { class: 'btn-link small', style: { color: 'var(--muted)' }, onclick: openCueSheet }, card.cue ? 'Edit cue' : '+ Add cue'));
     const panel = h('section', { class: `rpanel${justRevealed ? ' just-revealed' : ''}` },
       shown
-        ? [verdict, ...answer.filter(Boolean), candBar, leechNote, grades, collisionBar]
+        ? [verdict, ...answer.filter(Boolean), candBar, leechNote, grades, collisionBar,
+          canRetire && h('button', { type: 'button', class: 'btn-link small', style: { alignSelf: 'center', color: 'var(--muted)' }, onclick: retire }, 'Got it — retire this mistake')]
         : [h('span', { class: 'small muted' }, canType ? 'Your answer' : 'Answer'), field, nudgeBox, !nudgeBox && h('p', { class: 'small', style: { margin: 0, color: '#44555D' } }, NUDGE[card.kind]),
           roseButton(canType ? 'Check' : 'Show answer', { onclick: () => (canType ? check() : reveal()) }),
           canType && !nudgeBox && h('button', { class: 'btn-link small', style: { alignSelf: 'center' }, onclick: () => reveal(true) }, "I don't know: show me"),
@@ -597,8 +619,10 @@ export function reviewView(app, params, query) {
 
   function undoLast() {
     if (!undo) return;
-    const { card: prev, reviewAt, prevStartOn, tense: prevTense, personIdx: prevPerson } = undo;
+    const { card: prev, reviewAt, prevStartOn, tense: prevTense, personIdx: prevPerson, retired, prevResolvedAt, wasMissed } = undo;
     if (practice) {
+      if (retired) store.update(`mistake:${prev.mistakeId}`, (x) => x && { ...x, resolvedAt: prevResolvedAt, updatedAt: Date.now() });
+      else if (!wasMissed) missedInRun.delete(prev.id); // a slip of the finger on Again
       if (prev.kind === 'conj') practiceAttempts.set(prev.id, Math.max(0, (practiceAttempts.get(prev.id) || 1) - 1));
       const i = practice.lastIndexOf(prev);
       if (i >= 0 && results.at(-1)?.grade === 1) practice.splice(i, 1);
@@ -610,6 +634,7 @@ export function reviewView(app, params, query) {
     }
     results.pop();
     done = Math.max(0, done - 1);
+    donePlayed = false;
     undo = null;
     resetCardState();
     enterAnim = 'undo';
@@ -646,7 +671,7 @@ export function reviewView(app, params, query) {
     }
     const later = q.laterToday(store, langId);
     const known = q.knownKeys(store, langId);
-    const soonest = q.cards(store, langId).filter((c) => !c.suspended && !q.isLegacyConj(c) && !q.isCardResting(store, c) && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
+    const soonest = q.cards(store, langId).filter((c) => !c.suspended && q.isScheduled(c) && !q.isCardResting(store, c) && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     const remembered = results.filter((r) => r.grade >= 3).length;
     const pct = done ? Math.round((remembered / done) * 100) : 0;
@@ -666,9 +691,10 @@ export function reviewView(app, params, query) {
         done > 0 && h('div', { class: 'done-stats' },
           h('div', { class: 'done-stat' }, doneNumEl, h('span', { class: 'tiny muted' }, practice ? 'practised' : 'reviewed')),
           h('div', { class: 'done-stat' }, pctNumEl, h('span', { class: 'tiny muted' }, `${remembered} remembered`))),
-        practice && !done && h('p', { style: { margin: 0 } }, 'Nothing matches that. Try a wider filter on the Study page.'),
+        practice && !done && h('p', { style: { margin: 0 } }, query.kind === 'fix' ? 'No past mistakes left to practise. Retired ones stay under Words › Mistakes.' : 'Nothing matches that. Try a wider filter on the Study page.'),
         !done && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
         summary(),
+        undo?.retired && smallButton('↶ Undo “Got it”', { style: { alignSelf: 'flex-start' }, onclick: undoLast }),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
         !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); card = soonest; pinConjPrompt(card); draw(); } })),
       foot: roseButton(`Back to ${backLabel} →`, { href: back }),
@@ -676,7 +702,11 @@ export function reviewView(app, params, query) {
   }
 
   const onKey = (e) => {
-    if (!card || grading || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
+    if ((!card && !undo?.retired) || grading || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
+    if (!card) { // the last card was a "Got it": Z still takes it back
+      if (e.key === 'z' || e.key === 'Z') undoLast();
+      return;
+    }
     if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed') && !e.target.closest('button, a, summary, select')) {
       e.preventDefault();
       feel.flip(store);
@@ -710,7 +740,7 @@ export function reviewView(app, params, query) {
   return {
     el: root,
     update: () => {
-      if (!card) return;
+      if (!card || grading) return; // mid-exit: the next card is about to draw anyway
       if (card.kind === 'fix') {
         if (!store.get(`card:${card.id}`) || !store.get(`mistake:${card.mistakeId}`)) {
           if (practice && practice[0]?.id === card.id) practice.shift();

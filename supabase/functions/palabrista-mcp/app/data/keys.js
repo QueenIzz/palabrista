@@ -21,6 +21,10 @@
 //   mistake:<id>                  { id, lang, wrong, right, alts?, why, where, captureId, createdAt }
 //                                 from the connector also: lemma, category, source ('diario' | 'voice' |
 //                                 'chat' | 'class' | 'other'), entryId (diario only), seen (times made), lastSeenAt
+//                                 resolvedAt: when she tapped "Got it" (null once reopened, so a sync merge keeps the clear)
+//                                 tidiedAt: when Claude reworded it or checked it was clear (update_mistakes)
+//                                 (its card `card:fix-<id>`, kind 'fix', is for Past mistakes practice only, never daily
+//                                  review: resolvedAt says whether it's active, not the card's fsrs or suspended)
 //   mistakecats:<lang>            her table of mistake kinds: { lang, categories: { gender: { status
 //                                   ('struggling' Me cuesta | 'improving' Mejorando | 'mastered' Ya lo domino), note, at } } }
 //   time:<id>                     minutes spent: { id, lang, activity, minutes, sourceId, at }

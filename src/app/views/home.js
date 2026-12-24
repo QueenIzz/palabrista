@@ -245,7 +245,7 @@ export function today(app, { lang: id }) {
   const stageLink = (i) => h('a', { class: 'stage-link', href: `#/l/${id}/words?stage=${i}` },
     h('span', { class: 'row', style: { gap: '8px' } }, h('span', { class: 'dot', style: { background: STAGE[i].bg, boxShadow: `inset 0 0 0 1px ${STAGE[i].bd}` } }), STAGE[i].name),
     h('b', null, counts[i].toLocaleString()));
-  const leeches = q.cards(store, id).filter((c) => !c.suspended && (c.fsrs.lapses || 0) >= 4).length;
+  const leeches = q.cards(store, id).filter((c) => !c.suspended && q.isScheduled(c) && (c.fsrs.lapses || 0) >= 4).length;
   const wordsCard = h('section', { class: 'card pad stack t-words' },
     h('div', { class: 'row between' }, h('h2', null, l.signed ? 'Signs' : 'Words'), h('a', { class: 'more-a', href: `#/l/${id}/words` }, 'See all →')),
     h('div', { class: 'row', style: { alignItems: 'baseline', gap: '8px' } }, h('span', { class: 'big-num' }, total.toLocaleString()), h('span', { class: 'small muted' }, `${unit(l, total)} · tap a stage`)),

@@ -8,6 +8,7 @@ import { addSheet } from './add.js';
 import { mistakeSheet } from './mistakes.js';
 import { patternSheet } from './patterns.js';
 import { PATTERN_Q } from '../../model/patterns.js';
+import { isResolved } from '../../model/mistakes.js';
 
 export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
@@ -56,6 +57,7 @@ export function cardsView(app, { lang: id }, query) {
     const lemma = lemmaOf(c);
     if (f.kind && !f.kind.split(',').includes(c.kind)) return false;
     if (fromSource && !fromSource.has(c.wordKey)) return false;
+    if (f.state && !q.isScheduled(c)) return false; // mistakes are practice only: no schedule to filter by
     if (f.state === 'due' && (c.suspended || q.isCardResting(store, c) || c.fsrs.state === 'new' || c.fsrs.due > now)) return false;
     if (f.state === 'paused' && !c.suspended) return false;
     if (f.state === 'slipping' && (c.fsrs.lapses || 0) < 4) return false;
@@ -69,10 +71,11 @@ export function cardsView(app, { lang: id }, query) {
     }
     return true;
   };
+  const lapsesOf = (c) => (q.isScheduled(c) ? c.fsrs.lapses || 0 : 0);
   const sorter = {
-    due: (a, b) => (a.suspended - b.suspended) || ((a.fsrs.state === 'new') - (b.fsrs.state === 'new')) || a.fsrs.due - b.fsrs.due,
+    due: (a, b) => (q.isScheduled(b) - q.isScheduled(a)) || (a.suspended - b.suspended) || ((a.fsrs.state === 'new') - (b.fsrs.state === 'new')) || a.fsrs.due - b.fsrs.due,
     added: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
-    lapses: (a, b) => (b.fsrs.lapses || 0) - (a.fsrs.lapses || 0),
+    lapses: (a, b) => lapsesOf(b) - lapsesOf(a),
     az: (a, b) => lemmaOf(a).localeCompare(lemmaOf(b), l.code || 'es'),
   }[f.sort] || ((a, b) => a.fsrs.due - b.fsrs.due);
   const list = all.filter(match).sort(sorter);
@@ -85,29 +88,35 @@ export function cardsView(app, { lang: id }, query) {
   const sources = q.sources(store, id);
   const toggle = (label, on, patch) => h('button', { class: `chip-s${on ? ' on' : ''}`, onclick: () => go(on ? Object.fromEntries(Object.keys(patch).map((k) => [k, ''])) : patch) }, label);
   const search = liveSearch(input({ class: 'inp search', type: 'search', placeholder: 'Search cards', value: f.q }), 'cards', (v) => { history.replaceState(null, '', `#/l/${id}/cards?${params({ c: '', q: v })}`); app.rerender(); });
-  const canStudy = !f.state && !f.q && list.length > 0;
-  const studyHref = `#/review?${new URLSearchParams(Object.entries({ lang: id, practice: '1', from: 'study', kind: f.kind, src: f.src, limit: String(list.length) }).filter(([, v]) => v))}`;
+  // Counted by the practice query itself, so it never promises cards practice leaves out
+  // (mistakes unless picked by kind, retired ones, paused cards, known words).
+  const studyN = !f.state && !f.q && list.length ? q.practiceCards(store, id, { kind: f.kind, src: f.src, limit: list.length }, now).length : 0;
+  const canStudy = studyN > 0;
+  const studyHref = `#/review?${new URLSearchParams(Object.entries({ lang: id, practice: '1', from: 'study', kind: f.kind, src: f.src, limit: String(studyN) }).filter(([, v]) => v))}`;
 
   const bar = h('div', { class: 'selbar' });
   const drawBar = () => {
     const picked = list.filter((c) => selected.has(c.id));
+    const sched = picked.filter(q.isScheduled); // pausing or starting over means nothing for a mistake
+    const allPaused = sched.every((c) => c.suspended);
     fill(bar, !picked.length
       ? h('span', { class: 'small muted' }, `${plural(list.length, 'card')}${list.length !== all.length ? ` of ${all.length}` : ''}`)
       : [h('b', { class: 'small' }, `${picked.length} picked`),
-        smallButton(picked.every((c) => c.suspended) ? 'Resume' : 'Pause', { onclick: () => { const to = !picked.every((c) => c.suspended); q.patchCards(store, picked, () => ({ suspended: to, pausedByDrill: false })); toast(to ? 'Paused.' : 'Resumed.'); } }),
-        smallButton('Start over', { title: 'Back to new: they come up as new cards again', onclick: () => undoToast(`${plural(picked.length, 'card')} start over as new.`, store, () => q.resetCards(store, picked)) }),
+        sched.length > 0 && smallButton(allPaused ? 'Resume' : 'Pause', { onclick: () => { q.patchCards(store, sched, () => ({ suspended: !allPaused, pausedByDrill: false })); toast(allPaused ? 'Resumed.' : 'Paused.'); } }),
+        sched.length > 0 && smallButton('Start over', { title: 'Back to new: they come up as new cards again', onclick: () => undoToast(`${plural(sched.length, 'card')} start over as new.`, store, () => q.resetCards(store, sched)) }),
         smallButton('Delete', { onclick: () => { undoToast(`${plural(picked.length, 'card')} deleted. Their words stay.`, store, () => picked.forEach((c) => store.remove(`card:${c.id}`))); selected.clear(); } }),
         h('button', { class: 'btn-link small', onclick: () => { selected.clear(); app.rerender(); } }, 'Clear')]);
   };
   drawBar();
   const tick = (c) => h('input', { type: 'checkbox', class: 'tick', 'aria-label': `Pick ${lemmaOf(c)}`, checked: selected.has(c.id) || null, onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? selected.add(c.id) : selected.delete(c.id); drawBar(); } });
   const open = (c) => (wide ? (history.replaceState(null, '', `#/l/${id}/cards?${params({ c: c.id })}`), app.rerender()) : editCard(app, c));
-  const dueText = (c) => (c.suspended ? 'Paused' : q.isCardResting(store, c) ? 'Resting' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
+  const dueText = (c) => (c.kind === 'fix' ? (isResolved(q.mistakeOf(store, c)) ? 'Resolved' : 'Practice only') : c.suspended ? 'Paused' : q.isCardResting(store, c) ? 'Resting' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
 
   // Marks before the front instead of words: ⚑ forgotten 4+ times, pause icon for paused. A legend explains them.
-  const slipping = (c) => (c.fsrs.lapses || 0) >= 4;
-  const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), c.suspended && h('b', { class: 'cmark', title: 'Paused' }, icon('pause', 12))].filter(Boolean);
-  const legend = shown.some((c) => slipping(c) || c.suspended) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, icon('pause', 12)), ' paused');
+  const slipping = (c) => lapsesOf(c) >= 4;
+  const paused = (c) => c.suspended && q.isScheduled(c);
+  const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), paused(c) && h('b', { class: 'cmark', title: 'Paused' }, icon('pause', 12))].filter(Boolean);
+  const legend = shown.some((c) => slipping(c) || paused(c)) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, icon('pause', 12)), ' paused');
   const frontCell = (c) => h('span', { class: 'cfront-in' }, ...marks(c), h('span', { class: 'ellipsis' }, frontText(store, c, caps, words)));
 
   const table = wide ? h('table', { class: 'ctable' },
@@ -119,7 +128,7 @@ export function cardsView(app, { lang: id }, query) {
         h('td', { class: 'cfront' }, frontCell(c)),
         h('td', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
         h('td', { class: 'small' }, dueText(c)),
-        h('td', { class: 'small num' }, c.fsrs.lapses || 0),
+        h('td', { class: 'small num' }, q.isScheduled(c) ? lapsesOf(c) : ''),
         h('td', { class: 'small' }, c.kind === 'fix' ? '' : c.patternKey ? patternOf(store, c)?.name || '' : l.signed ? lemma.toUpperCase() : lemma));
     })))
     // Phones: rows. Line 1 the front, line 2 "kind · due"; the tick box has a 44 px target.
@@ -138,7 +147,7 @@ export function cardsView(app, { lang: id }, query) {
     h('div', { class: 'row wrap', style: { gap: '8px' } },
       h('div', { class: 'grow' }, search),
       smallButton(wide ? 'Save as study group…' : 'Save group…', { onclick: () => app.go(saveGroupHref()) }),
-      wide && canStudy && h('a', { class: 'btn-sky', style: { height: '36px', padding: '0 14px', fontSize: '13px' }, href: studyHref }, `Study these ${list.length.toLocaleString()} →`)),
+      wide && canStudy && h('a', { class: 'btn-sky', style: { height: '36px', padding: '0 14px', fontSize: '13px' }, href: studyHref }, `Study these ${studyN.toLocaleString()} →`)),
     h('div', { class: 'chips cfilters' },
       sel(kinds, f.kind, 'kind', 'Kind:'),
       sel([['', 'any'], ['due', 'due now'], ['new', 'new'], ['learning', 'learning'], ['review', 'in review']], ['due', 'new', 'learning', 'review'].includes(f.state) ? f.state : '', 'state', 'Due:'),
@@ -155,7 +164,7 @@ export function cardsView(app, { lang: id }, query) {
     f.kind === 'fix' && smallButton('+ Note a mistake', { onclick: () => mistakeSheet(app, l), style: { alignSelf: 'flex-start' } }),
     list.length > shown.length && smallButton(`Show more (${list.length - shown.length})`, { onclick: () => go({ n: String(shown.length + 200) }) }),
     h('span', { class: 'tiny muted' }, wide ? 'Click a card to edit it · tick several to pause, reset or delete them' : 'Tap a card to edit it'),
-    !wide && canStudy && h('a', { class: 'study-these glass', href: studyHref }, h('span', null, h('b', null, plural(list.length, 'card')), ' match'), h('b', null, 'Study these →')));
+    !wide && canStudy && h('a', { class: 'study-these glass', href: studyHref }, h('span', null, h('b', null, plural(studyN, 'card')), ' to study'), h('b', null, 'Study these →')));
 
   return {
     el: screen({
@@ -190,8 +199,6 @@ export function cardEditor(app, c, done = () => {}) {
           smallButton('Edit the mistake', { class: 'btn-small solid', style: { alignSelf: 'flex-start' }, onclick: () => { done(); mistakeSheet(app, q.lang(store, c.lang), m); } })]
         : h('p', { class: 'small muted', style: { margin: 0 } }, 'The mistake behind this card was deleted.'),
       h('div', { class: 'row wrap editor-actions' },
-        h('button', { class: 'btn-outline', onclick: () => { q.patchCards(store, [c], (x) => ({ suspended: !x.suspended, pausedByDrill: false })); done(); } }, c.suspended ? 'Resume' : 'Pause'),
-        h('button', { class: 'btn-outline', title: 'Back to new: it comes up as a new card again', onclick: () => { undoToast('It starts over as new.', store, () => q.resetCards(store, [c])); done(); } }, 'Start over'),
         h('button', { class: 'btn-link', style: { color: 'var(--muted)', textDecoration: 'none' }, onclick: () => { undoToast('Card deleted.', store, () => store.remove(`card:${c.id}`)); done(); } }, 'Delete')));
   }
   if (c.kind === 'conj') {
