@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conjugate, findForm, isVerb } from '../src/model/conjugate.js';
+import { conjugate, findForm, isVerb, tenseRule } from '../src/model/conjugate.js';
 
 // The stem-changers are confirmed by the form table in the app; here a tiny stand-in.
 const real = new Set(['piensa', 'cuenta', 'pide', 'duerme', 'sigue', 'juega', 'envía', 'siente', 'vuelve', 'quiere', 'puede', 'empieza']);
@@ -95,4 +95,18 @@ test('short verbs, regular -estar/-andar, -guir/-quir, -cer, and irregular edge 
   assert.deepEqual(findForm(c('hablar'), 'habló', { exact: true }), [{ tense: 'pret', person: 2 }]);
   // Matches bare form against reflexive table entries
   assert.deepEqual(findForm({ pres: ['me levanto', 'te levantas', 'se levanta', 'nos levantamos', 'se levantan'] }, 'levanto', { exact: true }), [{ tense: 'pres', person: 0 }]);
+});
+
+test('tenseRule: how a tense is built, and what this verb does differently', () => {
+  const r = (v, t, isForm) => tenseRule(v, t, conjugate(v.replace(/se$/, ''), isForm)[t]);
+  assert.deepEqual(r('hablar', 'cond'), { use: '“Would” + verb', from: 'the whole verb', endings: ['ía', 'ías', 'ía', 'íamos', 'ían'], note: '' });
+  assert.equal(r('suponer', 'cond').note, 'Here the stem changes: suponer → supondr-');
+  assert.equal(r('tener', 'subj').note, 'Here the stem changes: tener → teng-');
+  assert.equal(r('buscar', 'pret').note, 'Watch: busqué');
+  assert.equal(r('comer', 'pres').from, 'drop -er');
+  assert.equal(r('tener', 'pret').endings, null);
+  assert.match(r('ser', 'pres').note, /irregular/);
+  assert.equal(r('oír', 'fut').note, '', 'only the accent moves');
+  assert.equal(tenseRule('levantarse', 'pres', ['me levanto', 'te levantas', 'se levanta', 'nos levantamos', 'se levantan']).note, '');
+  assert.equal(tenseRule('mesa', 'pres', ['a', 'b', 'c', 'd', 'e']), null);
 });

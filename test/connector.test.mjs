@@ -509,3 +509,22 @@ test('tidying old mistakes: needs_cleanup lists them with their sentence, update
   const m3 = db.rows.get('mistake:m3').value;
   assert.deepEqual([m3.alts, m3.wrong, m3.why], [null, 'pienso en ir mañana', 'rule']);
 });
+
+test('conj_examples: one sentence per tense, merged, listed as missing, and cleared', async () => {
+  const s = seed();
+  s['card:e'] = { id: 'e', lang: 'es', kind: 'conj', wordKey: 'word:es:tener', fsrs: { reps: 0, state: 'new' } };
+  const db = fakeDb(s);
+  const fill = (word) => callTool(db, 'fill_words', { lang: 'es', words: [{ lemma: 'tener', ...word }] });
+  const need = () => callTool(db, 'list_words', { lang: 'es', which: 'needs_conj' });
+  assert.deepEqual((await need()).words.map((w) => w.lemma), ['tener']);
+  const cond = { text: 'Yo tendría más cuidado.', en: 'I would be more careful.', form: 'tendría' };
+  await fill({ conj_examples: { cond } });
+  await fill({ conj_examples: { pret: { text: 'Ayer tuve suerte.', en: 'I was lucky yesterday.', form: 'tuve' } } });
+  assert.deepEqual(db.rows.get('word:es:tener').value.conjExamples.cond, cond, 'the other tense is kept');
+  assert.deepEqual((await need()).words[0].conj_missing, ['pres', 'impf', 'fut', 'subj']);
+  await assert.rejects(fill({ conj_examples: { cond: { ...cond, form: 'tendrías' } } }), /isn't in the sentence/);
+  await assert.rejects(fill({ conj_examples: { past: cond } }), /isn't a tense/);
+  await assert.rejects(callTool(db, 'fill_words', { lang: 'es', words: [{ lemma: 'perro', conj_examples: { cond } }] }), /for verbs/);
+  await fill({ clear: ['conj_examples'] });
+  assert.equal(db.rows.get('word:es:tener').value.conjExamples, null);
+});

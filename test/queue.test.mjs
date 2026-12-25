@@ -427,3 +427,52 @@ test('grading a Start-today or First word preserves normal word budget and fresh
   const q2 = q.dueQueue(store, 'es', T0 + 404);
   assert.deepEqual(q2.map((c) => c.wordKey), expectedAfterVip);
 });
+
+test('a new word is met first: Learn it holds its turn, and it is asked the same day', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 3, newPatternsPerDay: 0 });
+  for (let i = 0; i < 5; i++) q.addWordCards(store, 'es', `w${i}`, ['recognize', 'produce'], T0 + i);
+  const before = q.dueQueue(store, 'es', T0 + 10);
+  const first = before[0];
+  assert.equal(q.needsMeeting(store, first, T0 + 10), true);
+  q.meetWord(store, first.wordKey, T0 + 11);
+  assert.equal(q.needsMeeting(store, first, T0 + 12), false);
+  assert.deepEqual(q.dueQueue(store, 'es', T0 + 12).map((c) => c.id), before.map((c) => c.id), 'meeting a word reorders nothing');
+  assert.equal(q.newStartedToday(store, 'es', T0 + 12), 0, 'meeting is not a review');
+  assert.equal(q.needsMeeting(store, first, T0 + DAY + 12), true, 'left untried: shown again another day');
+  q.recordReview(store, first, 3, T0 + 13);
+  const produce = store.list('card:').find((c) => c.wordKey === first.wordKey && c.kind === 'produce');
+  assert.equal(q.needsMeeting(store, produce, T0 + DAY + 12), false, 'a started word is never met again');
+});
+
+test('needsMeeting: not for signs, conjugation, patterns or cards without a word', () => {
+  const store = setup();
+  store.put('lang:asl', { id: 'asl', name: 'ASL', signed: true });
+  store.put('word:asl:dog', { lang: 'asl', lemma: 'dog' });
+  const fsrs = newSchedule(T0);
+  assert.equal(q.needsMeeting(store, { lang: 'asl', kind: 'sign-recognize', wordKey: 'word:asl:dog', fsrs }, T0), false);
+  assert.equal(q.needsMeeting(store, { lang: 'es', kind: 'conj', wordKey: 'word:es:x', fsrs }, T0), false);
+  assert.equal(q.needsMeeting(store, { lang: 'es', kind: 'recognize', wordKey: 'word:es:gone', fsrs }, T0), false);
+  assert.equal(q.needsMeeting(store, null, T0), false);
+});
+
+test('Not now: back of the line, another word takes its place, and saving it again brings it back', () => {
+  const store = setup();
+  store.put('settings', { newPerDay: 2, newPatternsPerDay: 0 });
+  for (let i = 0; i < 4; i++) q.addWordCards(store, 'es', `w${i}`, ['recognize'], T0 + i);
+  q.startSooner(store, 'es', 'w0', 'today', T0 + 5);
+  assert.equal(q.dueQueue(store, 'es', T0 + 6)[0].wordKey, 'word:es:w0');
+  const n = q.dueQueue(store, 'es', T0 + 6).length;
+  q.bumpWord(store, 'word:es:w0', T0 + 7);
+  assert.ok(!q.newWordLine(store, 'es', T0 + 8).some((x) => x.wordKey === 'word:es:w0'), 'not again today');
+  assert.equal(q.wordStart(store, 'es', 'w0', T0 + 8).offset >= 1, true);
+  assert.ok(n >= 2 && q.dueQueue(store, 'es', T0 + 8).length === 2, 'the day still has its new words');
+  assert.equal(q.newWordLine(store, 'es', T0 + DAY).at(-1).wordKey, 'word:es:w0', 'tomorrow it is last');
+  q.addWordCards(store, 'es', 'w9', ['recognize'], T0 + DAY);
+  assert.equal(q.newWordLine(store, 'es', T0 + DAY + 1).at(-1).wordKey, 'word:es:w0', 'newer words go ahead of it');
+  q.saveCapture(store, { id: 'c0', lang: 'es', text: 'w0', lemma: 'w0', sentence: 'Vi w0 hoy.', span: [3, 5], createdAt: T0 + DAY + 2 }, [], { now: T0 + DAY + 2 });
+  assert.notEqual(q.newWordLine(store, 'es', T0 + DAY + 3).at(-1).wordKey, 'word:es:w0');
+  q.bumpWord(store, 'word:es:w0', T0 + DAY + 4);
+  q.startSooner(store, 'es', 'w0', 'week', T0 + DAY + 5);
+  assert.equal(q.newWordLine(store, 'es', T0 + DAY + 6)[0].wordKey, 'word:es:w0', 'First in line undoes Not now');
+});

@@ -21,6 +21,8 @@
 //   contrast: optional one-line note vs a near-synonym or confusable in her bank
 //   image:    { url, thumb, credit, page }  nouns only; shown instead of English on Recall cards
 //   region:   'spain' | 'latam' | 'any' (also on each example)
+//   conjExamples: { pres|pret|impf|fut|cond|subj: { text, en, form } }  verbs: the sentence shown in
+//             the Conjugation answer for that tense
 //   filledAt: when Claude last filled it
 // Words it adds carry addedVia: 'connector', cards it makes via: 'connector'.
 // Patterns (pattern:<lang>:<id>, model/patterns.js): structures with their own two cards; Claude
@@ -54,8 +56,8 @@ export const CATEGORY_STATUS = { struggling: 'Me cuesta', improving: 'Mejorando'
 // Where a mistake was made; `where` is what the app shows.
 const SOURCES = { diario: 'Diario', voice: 'Voice chat', chat: 'Chat', class: 'Class', other: 'Other' };
 // Claude's fields it may clear (never her meaning, notes or kind of word).
-const CLEARABLE = ['examples', 'grammar', 'contrast', 'image', 'region'];
-const WORD_FIELDS = ['meaning', 'pos', 'grammar', 'contrast', 'examples', 'image', 'region'];
+const CLEARABLE = ['examples', 'conj_examples', 'grammar', 'contrast', 'image', 'region'];
+const WORD_FIELDS = ['meaning', 'pos', 'grammar', 'contrast', 'examples', 'conjExamples', 'image', 'region'];
 
 export const INSTRUCTIONS = `Palabrista is one person's language-learning app (Spanish and ASL so far). These tools read and change her real words.
 
@@ -67,12 +69,13 @@ Filling words (fill_words), the main job:
 - Find words to fill with list_words (which: "needs_fill"). Do them in batches of 10-20.
 - examples: exactly 3 short, natural sentences a native speaker would say (at most ~12 words), everyday topics, intermediate level. Each has "text", an English "en", and "form": the word exactly as written in that sentence.
 - Verbs: the FIRST example uses the form she met (the first entry in met_as, if any); the other two use other common forms (another person or tense), so she sees the pattern. Other words: three different everyday uses.
+- conj_examples (verbs with a conj card; list_words which: "needs_conj" finds them, "conj_missing" says which tenses): one sentence per tense, { pres, pret, impf, fut, cond, subj }, each { text, en, form } like examples. It is shown in the answer when that tense is practised, so make the tense clearly needed (ayer… for pret, a real "would" for cond, quiero que… for subj), vary the person, and never use vos or vosotros. Tenses you leave out are kept.
 - grammar: one or two short lines, only what helps: gender and article for nouns (el/la), irregular or stem-changing forms for verbs, a common set phrase. No grammar lecture.
 - contrast: optional one-line note ONLY when a word collides with a near-synonym or confusable in her bank (e.g. pedir vs preguntar). "No meaningful difference in everyday speech" is completely valid for pairs like trozo/pedazo — never invent fake distinctions.
 - image: only for concrete, picturable nouns (perro, cuchara, playa), never for verbs, adjectives or abstract nouns. Use find_images, pick a clear photo of the thing itself, and pass its url, thumb, credit and page. If nothing clear comes up, leave it out.
 - region: "spain" or "latam" when a word or an example is said mostly in one place (grifo / llave, tarta / pay); leave it out when it is said everywhere. She lives in Texas and visits Madrid, so mention the other region's word in grammar when there is one.
 - Fill meaning or pos only when they are empty (her own are never replaced). Never put the Spanish word itself inside meaning (e.g. write "to make fun of", not "to make fun of (burlarse de)"); put reflexive/preposition usage in grammar instead.
-- To undo your own work, pass clear: ["examples", "grammar", "contrast", "image", "region"] (any of them). Her meaning, notes and kind of word are hers and can't be cleared.
+- To undo your own work, pass clear: ["examples", "conj_examples", "grammar", "contrast", "image", "region"] (any of them). Her meaning, notes and kind of word are hers and can't be cleared.
 - Sign languages (ASL): skip examples and images; grammar notes only if truly useful.
 
 Adding words and cards, when she asks to learn something new or "put it in the app":
@@ -127,12 +130,12 @@ const TOOLS = [
   {
     name: 'list_words',
     title: 'List words',
-    description: 'Her words in one language, newest first, with meaning, notes, grammar, examples, picture, status, cards and the forms/sentences she met them in. which: "needs_fill" (has cards, no examples yet; the default when nothing else is asked), "carded" (has cards), "all". To look words up use lemmas, or search with exact: true.',
+    description: 'Her words in one language, newest first, with meaning, notes, grammar, examples, picture, status, cards and the forms/sentences she met them in. which: "needs_fill" (has cards, no examples yet; the default when nothing else is asked), "needs_conj" (verbs with a conjugation card and no sentence for some tense), "carded" (has cards), "all". To look words up use lemmas, or search with exact: true.',
     inputSchema: {
       type: 'object',
       properties: {
         lang: { type: 'string', description: 'Language id from get_overview, e.g. "es".' },
-        which: { type: 'string', enum: ['needs_fill', 'carded', 'all'] },
+        which: { type: 'string', enum: ['needs_fill', 'needs_conj', 'carded', 'all'] },
         lemmas: { type: 'array', items: { type: 'string' }, description: 'Exactly these base words.' },
         search: { type: 'string', description: 'Words whose base word or meaning contains this (exact matches first).' },
         exact: { type: 'boolean', description: 'With search: only the base word that is exactly this.' },
@@ -159,6 +162,7 @@ const TOOLS = [
             properties: {
               lemma: { type: 'string' },
               examples: { type: 'array', items: EXAMPLE },
+              conj_examples: { type: 'object', description: 'Verbs only: one sentence per tense, shown in that tense\'s Conjugation answer. Tenses left out are kept.', properties: Object.fromEntries(TENSE_IDS.map((t) => [t, EXAMPLE])) },
               grammar: { type: 'string' },
               contrast: { type: 'string', description: 'Optional one-line contrast with a near-synonym or confusable in her bank. Leave empty if none.' },
               meaning: { type: 'string', description: 'Only used if the word has no meaning yet.' },
@@ -503,6 +507,9 @@ function statusOf(w, cards) {
   return 'learning';
 }
 
+/** The tenses a verb has no sentence for yet. */
+const conjMissing = (w) => TENSE_IDS.filter((t) => !w.conjExamples?.[t]?.text);
+
 const describe = (row, cardsBy, capsBy) => {
   const w = row.value;
   const cards = cardsBy.get(row.key) || [];
@@ -515,6 +522,8 @@ const describe = (row, cardsBy, capsBy) => {
     grammar: w.grammar || '',
     ...(w.contrast ? { contrast: w.contrast } : {}),
     examples: w.examples || [],
+    ...(w.conjExamples && Object.keys(w.conjExamples).length ? { conj_examples: w.conjExamples } : {}),
+    ...(cards.some((c) => c.kind === 'conj') && conjMissing(w).length ? { conj_missing: conjMissing(w) } : {}),
     image: w.image || null,
     region: w.region || undefined,
     status: statusOf(w, cards),
@@ -559,7 +568,7 @@ async function listWords(db, args) {
   const rank = (w) => (w.lemma === search ? 0 : w.lemma.startsWith(search) ? 1 : 2);
   const picked = words
     .filter((r) => r.value)
-    .filter((r) => which === 'all' || (cardsBy.has(r.key) && (which === 'carded' || !r.value.examples?.length)))
+    .filter((r) => which === 'all' || (cardsBy.has(r.key) && (which === 'carded' || (which === 'needs_conj' ? cardsBy.get(r.key).some((c) => c.kind === 'conj') && conjMissing(r.value).length > 0 : !r.value.examples?.length))))
     .filter((r) => !lemmas || lemmas.has(r.value.lemma))
     .filter((r) => !search || (exact ? r.value.lemma === search : r.value.lemma.includes(search) || (r.value.meaning || '').toLowerCase().includes(search)))
     .filter((r) => !status || statusOf(r.value, cardsBy.get(r.key) || []) === status)
@@ -615,6 +624,20 @@ function cleanExamples(list, lemma) {
   return out;
 }
 
+/** { tense: { text, en, form } }: every tense must be one the app drills, with its form in the sentence. */
+function cleanConjExamples(map, lemma) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) throw new ToolError(`conj_examples for "${lemma}" must be an object like { "cond": { text, en, form } }.`);
+  if (!/(ar|er|ir|ír)(se)?$/.test(lemma)) throw new ToolError(`"${lemma}": conj_examples are for verbs.`);
+  const out = {};
+  for (const [tense, e] of Object.entries(map)) {
+    if (!TENSE_IDS.includes(tense)) throw new ToolError(`"${lemma}": "${tense}" isn't a tense here; use ${TENSE_IDS.join(', ')}.`);
+    const [ex] = cleanExamples([e], lemma);
+    if (!ex?.form) throw new ToolError(`"${lemma}" (${tense}): needs text, en and form.`);
+    out[tense] = ex;
+  }
+  return out;
+}
+
 function cleanImage(img, lemma) {
   const url = str(img?.url, 1000);
   if (!/^https:\/\//.test(url)) throw new ToolError(`"${lemma}": the picture needs an https url.`);
@@ -626,6 +649,7 @@ function cleanImage(img, lemma) {
 const shown = (k, v) => {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
   if (k === 'examples') return v.map((e) => e.text);
+  if (k === 'conjExamples') return Object.keys(v).length ? Object.fromEntries(TENSE_IDS.filter((t) => v[t]).map((t) => [t, v[t].text])) : null;
   if (k === 'image') return v.url || null;
   return v;
 };
@@ -643,20 +667,22 @@ function diff(before, after, fields) {
 /** Check one word's fill before anything is written. */
 function readFill(item, lemma, l) {
   const examples = item.examples !== undefined ? cleanExamples(item.examples, lemma) : undefined;
+  const conjExamples = item.conj_examples ? cleanConjExamples(item.conj_examples, lemma) : undefined;
   const image = item.image ? cleanImage(item.image, lemma) : undefined;
   const region = cleanRegion(item.region, lemma);
   if (l.signed && image) throw new ToolError('Pictures are for spoken-language nouns only.');
   const clear = new Set(Array.isArray(item.clear) ? item.clear.map((c) => str(c, 20)) : []);
   for (const c of clear) if (!CLEARABLE.includes(c)) throw new ToolError(`"${lemma}": clear takes only ${CLEARABLE.join(', ')}. Her meaning, notes and kind of word are hers: never cleared.`);
   if (item.remove_image) clear.add('image');
-  return { examples, image, region, clear };
+  return { examples, conjExamples, image, region, clear };
 }
 
 /** Apply a fill to a copy of the word: clear first, then set; meaning and pos only when empty. */
-function applyFill(w, item, { examples, image, region, clear }) {
+function applyFill(w, item, { examples, conjExamples, image, region, clear }) {
   const next = { ...w };
-  for (const c of clear) next[c] = c === 'examples' ? [] : (c === 'grammar' || c === 'contrast') ? '' : null;
+  for (const c of clear) if (c === 'conj_examples') next.conjExamples = null; else next[c] = c === 'examples' ? [] : (c === 'grammar' || c === 'contrast') ? '' : null;
   if (examples) next.examples = examples;
+  if (conjExamples) next.conjExamples = { ...(next.conjExamples || {}), ...conjExamples };
   if (item.grammar !== undefined && !clear.has('grammar')) next.grammar = str(item.grammar, 600);
   if (item.contrast !== undefined && !clear.has('contrast')) next.contrast = str(item.contrast, 300);
   if (image) next.image = image;
@@ -938,7 +964,7 @@ async function refileWord(db, args) {
   const w = src.value;
 
   // 1. the right word: create it, or fill its empty fields from the old one
-  const KEEP = ['meaning', 'pos', 'notes', 'grammar', 'contrast', 'examples', 'image', 'usedAt', 'stageOverride', 'knownAt'];
+  const KEEP = ['meaning', 'pos', 'notes', 'grammar', 'contrast', 'examples', 'conjExamples', 'image', 'usedAt', 'stageOverride', 'knownAt'];
   await update(db, toKey, (t) => {
     if (!t) return { ...w, lemma: to, createdAt: w.createdAt || Date.now() };
     const next = { ...t };

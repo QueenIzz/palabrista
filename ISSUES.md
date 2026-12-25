@@ -1615,6 +1615,20 @@ Diagnosed 4-day new-word drought and ~962-card backlog (324 unreviewed per-tense
   - Strict round-robin picks the verb's least-recently-practised active tense with global tie-breaking across all verbs, pins `activeTense` across `Again`/`Hard` learning steps (and on card entry/Undo so animations & background sync never flip tense), cycles person from per-tense `tenseReps` (fixing 5-tense lockstep), and uses `tenseMisses` to steer Study `Hardest 20` / `Conjugation` practice.
   - Updated and deployed `palabrista-mcp` (`src/connector/logic.js` + rebuilt `app/`) to Supabase (`jeuxbniuedtwdazlhysw`) on 2026-12-23.
 
+## Meet a new word first, and a sentence per tense (2026-12-25, sw v96 — built, not deployed yet)
+
+Isabel: daily practice "feels frusterating and not like im learning anything". New words were quizzed
+before she had ever seen what they mean, and Conjugation cards asked tenses nobody had explained.
+Mocked on Stitch (review row, desktop and phone); she OK'd both.
+
+- [ ] **A new word is shown first**: the word, her sentence (or an example) and the meaning. Learn it
+  (first try about 4 cards later), Not now (very back of the new-word line, not again that day,
+  another new word takes its place; saving it again brings it back), I know it. Undo works on all three.
+- [ ] **Conjugation answers** show a sentence in that tense (`word.conjExamples[tense]`, one per tense,
+  so its person can differ from the one asked) and a short "How it works" (`tenseRule`).
+- [ ] **Connector**: `fill_words` takes `conj_examples`; `list_words` which: "needs_conj".
+- [ ] Next: teach one tense at a time, the conditional first. Mock first.
+
 ## Mistakes out of daily review (2026-12-24, sw v95)
 - [x] **Mistakes no longer come up in daily review.** Isabel approved the plan and skipped the Stitch mock for this one. Replaces the `slot: 'fix'` 1/day lane above; old cards and mistakes are kept, not migrated.
   - `isScheduled` (`queries.js`) keeps `fix` cards out of every queue, due count and "keeps slipping" flag.

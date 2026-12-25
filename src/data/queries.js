@@ -594,7 +594,9 @@ export function newPatternsStartedToday(store, langId, now) {
 /**
  * Single source of truth for the untouched-word introduction line for one language:
  * `startOn` ("Start today") → `priority: 'first'` → normal words alternating between
- * most-recently-met captures and longest-waiting backlog words → expired `later` words.
+ * most-recently-met captures and longest-waiting backlog words → expired `later` words → words she
+ * sent back with "Not now" (not again the same day). A word she met today ("Learn it") but hasn't
+ * tried yet goes ahead of the other normal words, and holds its turn in the alternation.
  * Each entry: `{ wordKey, card, tier, fresh, createdAt }`.
  */
 export function newWordLine(store, langId, now = Date.now()) {
@@ -626,6 +628,8 @@ export function newWordLine(store, langId, now = Date.now()) {
   const firstList = [];
   const normalItems = [];
   const laterList = [];
+  const metList = [];
+  const bumpedList = [];
 
   for (const [wk, list] of vocabByWord) {
     if (startedVocab.has(wk)) continue;
@@ -641,6 +645,9 @@ export function newWordLine(store, langId, now = Date.now()) {
     if (w.startOn && w.startOn <= from) startNowList.push({ ...item, tier: 'startNow', fresh: capAt > 0 });
     else if (w.priority === 'first') firstList.push({ ...item, tier: 'first', fresh: capAt > 0 });
     else if (w.priority === 'later') laterList.push({ ...item, tier: 'later', fresh: capAt > 0 });
+    else if (w.bumpedAt && capAt <= w.bumpedAt) { // saving it again brings it back
+      if (w.bumpedAt < from) bumpedList.push({ ...item, tier: 'normal', fresh: false, bumpedAt: w.bumpedAt });
+    } else if (w.metAt >= from) metList.push({ ...item, tier: 'normal', fresh: capAt > 0, metAt: w.metAt });
     else normalItems.push(item);
   }
 
@@ -648,6 +655,8 @@ export function newWordLine(store, langId, now = Date.now()) {
   startNowList.sort(byOldest);
   firstList.sort(byOldest);
   laterList.sort(byOldest);
+  metList.sort((a, b) => a.metAt - b.metAt);
+  bumpedList.sort((a, b) => a.bumpedAt - b.bumpedAt);
 
   const freshPool = normalItems.filter((x) => x.capAt > 0).sort((a, b) => b.capAt - a.capAt);
   const backlogPool = [...normalItems].sort(byOldest);
@@ -658,7 +667,7 @@ export function newWordLine(store, langId, now = Date.now()) {
   const normalWordsDone = todaySlots(store, langId, now).normalWord;
   // Alternate fresh capture vs. oldest backlog using ONLY normal-tier introductions so grading
   // Start-today or First-priority words never flips normal fresh/backlog parity mid-session.
-  let side = (Math.floor(from / DAY) + normalWordsDone) % 2;
+  let side = (Math.floor(from / DAY) + normalWordsDone + metList.length) % 2;
 
   while (normalMixed.length < normalItems.length) {
     const takeFresh = () => {
@@ -682,7 +691,28 @@ export function newWordLine(store, langId, now = Date.now()) {
     side = 1 - side;
   }
 
-  return [...startNowList, ...firstList, ...normalMixed, ...laterList];
+  return [...startNowList, ...firstList, ...metList, ...normalMixed, ...laterList, ...bumpedList];
+}
+
+/**
+ * Whether a card's word should be shown (word, sentence, meaning) before it's ever asked: none of its
+ * word cards has started, and she hasn't met it today. Spoken languages only.
+ */
+export function needsMeeting(store, card, now = Date.now()) {
+  if (!card?.wordKey || card.fsrs?.state !== 'new' || !VOCAB_KINDS.has(card.kind)) return false;
+  const w = store.get(card.wordKey);
+  if (!w || w.metAt >= startOfDay(now) || store.get(`lang:${card.lang}`)?.signed) return false;
+  return !cards(store, card.lang).some((c) => c.wordKey === card.wordKey && VOCAB_KINDS.has(c.kind) && c.fsrs.state !== 'new');
+}
+
+/** "Learn it" on a new word: she has seen what it means, so its card can ask her today. */
+export function meetWord(store, key, now = Date.now()) {
+  store.update(key, (w) => w && { ...w, metAt: now });
+}
+
+/** "Not now" on a new word: to the very back of the new-word line. Her cards for it stay as they are. */
+export function bumpWord(store, key, now = Date.now()) {
+  store.update(key, (w) => w && { ...w, bumpedAt: now, metAt: null, startOn: null, priority: null, laterUntil: null });
 }
 
 export function knownKeys(store, langId) {
@@ -1192,7 +1222,7 @@ export const LATER_DAYS = 60;
 /** A word's place in the new-card line: 'first', 'normal' or 'later' (low priority, back no sooner than 2 months). */
 export function setPriority(store, langId, lemma, priority, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
-  store.update(key, (w) => ({ ...w, priority: priority === 'normal' ? null : priority, laterUntil: priority === 'later' ? now + LATER_DAYS * DAY : null }));
+  store.update(key, (w) => ({ ...w, priority: priority === 'normal' ? null : priority, laterUntil: priority === 'later' ? now + LATER_DAYS * DAY : null, ...(w.bumpedAt ? { bumpedAt: null } : {}) }));
 }
 
 /** A new card whose word she set to "Later": review tags it "Low priority". */
@@ -1497,14 +1527,15 @@ export function wordStart(store, langId, lemma, now = Date.now()) {
     return { n: vocab.length, ahead, offset: Infinity, today: false, first: w.priority === 'first', paused: true };
   }
   const leftToday = Math.max(0, perDay - newStartedToday(store, langId, now));
-  const offset = today || ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / Math.max(1, perDay));
+  const soonest = today || ahead < leftToday ? 0 : 1 + Math.floor((ahead - leftToday) / Math.max(1, perDay));
+  const offset = idx < 0 && w.bumpedAt >= from ? Math.max(1, soonest) : soonest; // "Not now" today: not again today
   return { n: vocab.length, ahead, offset, today, first: w.priority === 'first', paused: false };
 }
 
 /** Start a word sooner: 'today' (first today, past the daily limit), 'week' (first in line), or null (undo both). */
 export function startSooner(store, langId, lemma, when, now = Date.now()) {
   const key = ensureWord(store, langId, lemma, { now });
-  store.update(key, (w) => ({ ...w, startOn: when === 'today' ? startOfDay(now) : null, priority: when === 'week' || when === 'today' ? 'first' : w.priority === 'first' ? null : w.priority, laterUntil: when ? null : w.laterUntil }));
+  store.update(key, (w) => ({ ...w, startOn: when === 'today' ? startOfDay(now) : null, priority: when === 'week' || when === 'today' ? 'first' : w.priority === 'first' ? null : w.priority, laterUntil: when ? null : w.laterUntil, ...(when && w.bumpedAt ? { bumpedAt: null } : {}) }));
 }
 
 /** "today", "tomorrow", "Thursday", "Jan 3": a day `offset` days from now. */

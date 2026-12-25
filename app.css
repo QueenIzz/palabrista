@@ -1827,6 +1827,39 @@ body.kb-open .pick-bar { display: none; }
   100% { transform: translateY(28px) scale(.90); opacity: 0; }
 }
 
+/* A brand-new word: shown before it's asked */
+.meet .rprompt { position: relative; background: radial-gradient(circle at 22% 42%, #FBE4DC 0, rgba(251, 228, 220, .45) 26%, rgba(255, 255, 255, 0) 58%), radial-gradient(circle at 92% 8%, var(--sky3) 0, rgba(228, 243, 247, 0) 48%), #fff; }
+.meet .rprompt > *:not(.spark) { position: relative; z-index: 1; }
+.new-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--coral); color: var(--coral-ink); font: 750 18px var(--title); letter-spacing: -.02em; transform: rotate(-2deg); box-shadow: 0 3px 0 rgba(61, 22, 14, .14); }
+.spark { display: block; flex: none; width: 16px; height: 16px; background: currentColor; clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%); }
+.rprompt > .spark { position: absolute; pointer-events: none; }
+.spark.a { width: 46px; height: 46px; right: 16%; top: 17%; color: var(--sky2); }
+.spark.b { width: 22px; height: 22px; right: 9%; top: 28%; color: var(--coral); }
+.spark.c { width: 26px; height: 26px; left: 9%; bottom: 14%; color: var(--sky1); }
+.spark.d { width: 16px; height: 16px; left: 46%; top: 13%; color: var(--coral); opacity: .5; }
+.meet .rprompt .ctx { background: rgba(255, 255, 255, .86); border: 1px solid rgba(24, 34, 38, .08); padding: 14px 16px; }
+.meet .rprompt .ctx .speak { background: var(--soft); }
+.meet .btn-coral.full { height: 56px; font-size: 18px; flex: none; }
+.meet-later { height: 48px; flex: none; border-radius: 12px; border: 1px solid rgba(24, 34, 38, .09); background: #fff; color: var(--ink); font-size: 15px; font-weight: 700; box-shadow: 0 3px 0 rgba(24, 34, 38, .08); transition: transform .13s var(--ease-spring), box-shadow .13s var(--ease-out); }
+.meet-later:hover { transform: translateY(-1px); box-shadow: 0 4px 0 rgba(24, 34, 38, .10); }
+.meet-later:active { transform: translateY(2.5px) scale(.98); box-shadow: none; }
+.meet-known { align-self: center; min-height: 36px; padding: 0 12px; color: var(--slate); }
+.meet-hint { text-align: center; }
+.meet.pop .new-badge { animation: badge-pop .45s .1s var(--ease-spring) both; }
+.meet.pop .rprompt > .spark { animation: spark-in .6s .16s var(--ease-spring) both; }
+.meet.pop .rprompt > .spark.b { animation-delay: .24s; }
+.meet.pop .rprompt > .spark.c { animation-delay: .32s; }
+@keyframes badge-pop { 0% { transform: scale(.4) rotate(-10deg); opacity: 0; } 100% { transform: rotate(-2deg); opacity: 1; } }
+@keyframes spark-in { 0% { transform: scale(0) rotate(-60deg); } 100% { transform: none; } }
+@media (max-width: 899px) {
+  .new-badge { height: 38px; font-size: 16px; }
+  .spark.a { width: 34px; height: 34px; top: 12%; right: 12%; }
+  .spark.b { width: 16px; height: 16px; top: 24%; }
+  .spark.c { width: 18px; height: 18px; bottom: 4%; }
+  .spark.d { top: 6%; }
+}
+.tense-rule { display: flex; flex-direction: column; gap: 3px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, .5); border: 1px solid rgba(24, 34, 38, .08); }
+
 /* Smooth answer reveal & typed confirmation */
 .rpanel.just-revealed > * { animation: ans-unfold .24s var(--ease-out) both; }
 .rpanel.just-revealed > *:nth-child(2) { animation-delay: .03s; }
@@ -1981,7 +2014,7 @@ body.kb-open .pick-bar { display: none; }
   .chip-s, .chip-p, .tog, .seg-pill-b, .slot-chip, .qchip, .pill-btn, .tchip,
   .nav-i, .hn, .add-pill, .nav-add, .round, .round-w, .x, .sv-ans, .sv-tok, .sv-idiom, .sv-soft-cta, .tray-peek-x, .back-top, .tc-play,
   .ptile-v2, .mix-row, .src, .lang-card, .pick-cta-row, .more-link, .stage-link, a.t-goals,
-  .progress > div, .progress > span, .rcard-plate, .rpanel .grade, .plan-item, .plan-item .plan-dot {
+  .progress > div, .progress > span, .rcard-plate, .rpanel .grade, .meet-later, .plan-item, .plan-item .plan-dot {
     transition: none !important;
   }
   .chip-s.on, .chip-p.on, .seg-pill-b.on, .tog.on,
@@ -1989,7 +2022,7 @@ body.kb-open .pick-bar { display: none; }
   .rpanel.just-revealed > *, .verdict.right, .stage-up-toast, .done-card,
   .plan-item .plan-dot.just-ticked, .plan-item .plan-dot.just-ticked svg path, .today-all-done,
   .tok.just-saved, .dtry.just-hit, .dtry.just-hit .dcheck, .tc-studio.recording, .tc-past-item.just-sealed,
-  .alt-nudge, .typed.nudge {
+  .alt-nudge, .typed.nudge, .meet.pop .new-badge, .meet.pop .rprompt > .spark {
     animation: none !important;
   }
 }

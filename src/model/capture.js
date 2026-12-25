@@ -152,8 +152,16 @@ export function exampleFor(card, captures, word = null) {
 
 /** Claude's example sentences on a word (`word.examples`), shaped like captures so cards can show them. */
 export function wordExamples(word) {
-  return (word?.examples || []).filter((e) => e?.text).map((e) => {
-    const at = e.form ? e.text.toLocaleLowerCase().indexOf(e.form.toLocaleLowerCase()) : -1;
-    return { sentence: e.text, span: at >= 0 ? [at, at + e.form.length] : null, text: e.form || '', en: e.en || '', example: true };
-  });
+  return (word?.examples || []).filter((e) => e?.text).map(asExample);
+}
+
+function asExample(e) {
+  const at = e.form ? e.text.toLocaleLowerCase().indexOf(e.form.toLocaleLowerCase()) : -1;
+  return { sentence: e.text, span: at >= 0 ? [at, at + e.form.length] : null, text: e.form || '', en: e.en || '', example: true };
+}
+
+/** A verb's sentence for one tense (`word.conjExamples[tense]`), for that tense's Conjugation answer. */
+export function conjExample(word, tense) {
+  const e = word?.conjExamples?.[tense];
+  return e?.text ? asExample(e) : null;
 }

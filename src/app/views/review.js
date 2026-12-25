@@ -1,6 +1,7 @@
 // Review: one card at a time, the prompt beside the answer (stacked on phones). Try first (say it,
 // or type it: accents never count), then show, then grade. Each button shows when the card
 // would come back. Word cards show a different saved sentence each time they come up.
+// A brand-new word is shown first (word, sentence, meaning) and only asked a few cards later.
 
 import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, toast } from '../ui.js';
 import { answerMatches, fold, sanitizeProducePrompt } from '../../model/text.js';
@@ -8,7 +9,7 @@ import { mistakeAnswers, isResolved } from '../../model/mistakes.js';
 import { findOverlapCandidates, classifyAnswer } from '../../model/synonyms.js';
 import * as q from '../../data/queries.js';
 import { schedule, whenLabel } from '../../model/fsrs.js';
-import { exampleFor, clozeParts } from '../../model/capture.js';
+import { exampleFor, clozeParts, conjExample } from '../../model/capture.js';
 import { patternExample } from '../../model/patterns.js';
 import { formatTime } from '../../model/transcript.js';
 import { youtubePlayer, videoPlayer } from '../youtube.js';
@@ -17,7 +18,7 @@ import { speakButton } from '../speech.js';
 import { mistakeSheet, alsoRight } from './mistakes.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 import { verbTable, conjPerson } from './conjugation.js';
-import { isVerb, PERSONS, TENSES, TENSE_ES } from '../../model/conjugate.js';
+import { isVerb, PERSONS, TENSES, TENSE_ES, tenseRule } from '../../model/conjugate.js';
 import * as feel from '../feel.js';
 
 /** Seen · Recognize · Recall · Use (or Known): passed in blue, current dark, later ones soft. */
@@ -58,12 +59,17 @@ export function reviewView(app, params, query) {
   const skippedThisRun = new Set(); // card ids skipped ungraded (said/typed a valid synonym)
   const missedInRun = new Set(); // mistake cards missed in this run: no "Got it" on these until another day
   const deferredSiblings = new Set(); // wordKeys spaced to the end of this session after a sibling appeared
+  const MEET_GAP = 4; // cards between meeting a new word and its first try
+  const metUntil = new Map(); // wordKey → the step (cards shown so far) from which it may be asked
+  let step = 0;
+  let meeting = false; // this card introduces its word instead of asking it
   const queueNow = () => {
     const raw = (practice ? practice : q.dueQueue(store, langId)).filter((c) => !skippedThisRun.has(c.id));
-    if (!deferredSiblings.size || raw.length < 2) return raw;
-    const front = raw.filter((c) => !deferredSiblings.has(c.wordKey));
-    const back = raw.filter((c) => deferredSiblings.has(c.wordKey));
-    return [...front, ...back];
+    if ((!deferredSiblings.size && !metUntil.size) || raw.length < 2) return raw;
+    const justMet = (c) => (metUntil.get(c.wordKey) || 0) > step;
+    const waits = (c) => justMet(c) || deferredSiblings.has(c.wordKey);
+    // With nothing else left, the words she just met come up early, in the order she met them.
+    return [...raw.filter((c) => !waits(c)), ...raw.filter(justMet), ...raw.filter((c) => waits(c) && !justMet(c))];
   };
   const total0 = queueNow().length;
   let done = 0;
@@ -152,7 +158,9 @@ export function reviewView(app, params, query) {
 
   const next = () => {
     resetCardState();
+    step++;
     card = queueNow()[0] || null;
+    meeting = !practice && q.needsMeeting(store, card);
     pinConjPrompt(card);
     draw();
   };
@@ -176,6 +184,7 @@ export function reviewView(app, params, query) {
     const now = Date.now();
     const opts = schedule(card.fsrs, now);
 
+    const entering = enterAnim;
     const face = h('section', { class: `rcard${enterAnim ? ` enter-${enterAnim}` : ''}` });
     enterAnim = null;
     const tok = cardToken;
@@ -227,6 +236,10 @@ export function reviewView(app, params, query) {
       h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' } }, '“', marked(c.sentence, c.span), '”'), shown && say(c.sentence, cl, 'Hear the sentence')),
       shown && c.after && h('span', { class: 'tiny muted' }, c.after),
       shown && c.en && h('span', { class: 'small muted' }, c.en));
+    if (meeting) {
+      drawMeeting({ face, cl, word, cap, meaning, say, entering });
+      return;
+    }
     // Claude's picture stands in for the English on Recall cards (unless she turned it off for this word).
     const pic = card.kind === 'produce' && word.image?.url && word.pictureCue !== false ? word.image : null;
 
@@ -277,8 +290,13 @@ export function reviewView(app, params, query) {
         const t = verbTable(cl, word.lemma, word.pos);
         const row = t?.[activeTense];
         const form = row?.[personIdx] || '?';
+        const ex = conjExample(word, activeTense);
+        const rule = row && tenseRule(word.lemma, activeTense, row);
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, form), { lang: cl.code }), say(form, cl)),
-          row && h('p', { class: 'small muted', style: { margin: 0 } }, row.map((f, i) => (i === personIdx ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))));
+          row && h('p', { class: 'small muted', style: { margin: 0 } }, row.map((f, i) => (i === personIdx ? h('b', { style: { color: 'var(--ink)' } }, f) : f)).flatMap((x, i) => (i ? [' · ', x] : [x]))),
+          exampleBox(ex),
+          rule && h('div', { class: 'tense-rule small' }, h('b', null, 'How it works'),
+            h('span', null, rule.use, '.', rule.endings && [' To build it: ', rule.from, ', then add ', h('b', null, rule.endings.map((e) => `-${e}`).join(', ')), '.'], rule.note && [' ', rule.note, '.'])));
       } else if (card.kind === 'pattern-recognize') answer.push(h('div', { class: 'answer', style: { fontSize: '26px' } }, pex.en || '—'),
         h('p', { class: 'muted', style: { margin: 0 } }, h('b', null, pat.name), pat.meaning ? ` · ${pat.meaning}` : ''), pat.hint && h('p', { class: 'small muted', style: { margin: 0 } }, pat.hint));
       else if (card.kind === 'pattern-produce') answer.push(h('div', { class: 'with-speak' }, h('div', { class: 'answer', style: { fontSize: '26px', fontWeight: 500 } }, pmarked), say(pex.text, cl)),
@@ -464,21 +482,7 @@ export function reviewView(app, params, query) {
       draw();
     }
 
-    /** The card flies off, then the next one comes in. */
-    const leave = (exitCls, delay) => {
-      const finish = () => {
-        grading = false;
-        enterAnim = 'rise';
-        done++;
-        next();
-      };
-      if (delay) {
-        face.classList.remove('enter-rise', 'enter-undo');
-        face.classList.add(exitCls);
-        face.parentElement?.classList.add('is-exiting');
-        setTimeout(finish, delay);
-      } else finish();
-    };
+    const leave = (exitCls, delay) => flyOff(face, exitCls, delay, () => { done++; });
     const grade = (g) => {
       if (grading) return;
       grading = true;
@@ -594,7 +598,66 @@ export function reviewView(app, params, query) {
     face.append(h('div', { class: 'rprompt' }, h('span', { class: 'tag glass rkind' }, h('b', null, kindName), ' · ', dir(cl)), q.isLowPriority(store, card) && h('span', { class: 'tag glass rlow', title: 'Low priority: it waited until your other new words were done' }, icon('clock', 12), ' Low priority'), track, ...front.filter(Boolean), speechNote), panel);
     if (field && !shown && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => field.focus({ preventScroll: false }));
     if (shown && matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => root.querySelector('.grade.good')?.focus({ preventScroll: true }));
+    mountCard(face, cl);
+  }
 
+  /** The card flies off, then the next one comes in. */
+  function flyOff(face, exitCls, delay, before = () => {}) {
+    const finish = () => {
+      grading = false;
+      enterAnim = 'rise';
+      before();
+      next();
+    };
+    if (delay) {
+      face.classList.remove('enter-rise', 'enter-undo');
+      face.classList.add(exitCls);
+      face.parentElement?.classList.add('is-exiting');
+      setTimeout(finish, delay);
+    } else finish();
+  }
+
+  /** A brand-new word: what it is and what it means, before it's ever asked. */
+  function drawMeeting({ face, cl, word, cap, meaning, say, entering }) {
+    const key = card.wordKey;
+    const choose = (exitCls, act) => {
+      if (grading) return;
+      grading = true;
+      undo = { card, meet: true, word: store.get(key), wasUntil: metUntil.get(key) };
+      act();
+      flyOff(face, exitCls, feel.isReducedMotion() ? 0 : 195);
+    };
+    const learn = () => choose('exit-good', () => { q.meetWord(store, key); metUntil.set(key, step + 1 + MEET_GAP); feel.check(store); });
+    const notNow = () => choose('exit-hard', () => { q.bumpWord(store, key); feel.tap(store); });
+    const known = () => choose('exit-easy', () => { q.markKnown(store, card.lang, word.lemma); feel.tap(store); });
+    const spark = (c) => h('i', { class: `spark ${c}`, 'aria-hidden': 'true' });
+    const pic = word.image?.url && word.pictureCue !== false ? word.image : null;
+    face.classList.add('meet');
+    if (entering !== 'undo') face.classList.add('pop'); // Undo flies the card back in: no second fanfare
+    face.append(
+      h('div', { class: 'rprompt' }, spark('a'), spark('b'), spark('c'), spark('d'),
+        h('span', { class: 'new-badge', lang: cl.code || null }, h('i', { class: 'spark', 'aria-hidden': 'true' }), cl.code === 'es' ? '¡Palabra nueva!' : 'New word!'),
+        h('div', { class: 'with-speak' }, fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), say(word.lemma, cl)),
+        cap?.sentence && h('div', { class: 'ctx' },
+          h('span', { class: 'small muted' }, cap.example ? 'In a sentence' : 'Where you met it'),
+          h('div', { class: 'with-speak' }, h('span', { class: 'grow', style: { fontStyle: 'italic' }, lang: cl.code || null }, '“', marked(cap.sentence, cap.span), '”'), say(cap.sentence, cl, 'Hear the sentence')),
+          cap.en && h('span', { class: 'small muted' }, cap.en)),
+        speechErr && h('div', { class: 'leech small', role: 'status' }, speechErr)),
+      h('section', { class: 'rpanel' },
+        h('span', { class: 'small muted' }, 'What it means'),
+        h('div', { class: 'abox' }, pic && h('img', { class: 'abox-pic', src: pic.thumb || pic.url, alt: '' }),
+          h('div', { class: 'stack', style: { gap: '4px', minWidth: 0 } },
+            meaning ? fitText(h('div', { class: 'answer fit' }, meaning)) : h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'No meaning yet: add one'),
+            word.grammar && h('span', { class: 'small muted' }, word.grammar))),
+        h('button', { type: 'button', class: 'btn-coral full meet-learn', onclick: learn }, 'Learn it'),
+        h('button', { type: 'button', class: 'meet-later', onclick: notNow }, 'Not now'),
+        h('button', { type: 'button', class: 'btn-link small meet-known', onclick: known }, 'I know it'),
+        h('span', { class: 'tiny muted meet-hint' }, 'Learn it: first try in a few cards. Not now: back of the line.')));
+    mountCard(face, cl);
+  }
+
+  /** The card on its stack, under the progress bar. */
+  function mountCard(face, cl) {
     const remaining = queueNow().length;
     const all = Math.max(total0, done + remaining);
     const stack = h('div', { class: 'rcard-stack' },
@@ -618,7 +681,8 @@ export function reviewView(app, params, query) {
   }
 
   function undoLast() {
-    if (!undo) return;
+    if (!undo || grading) return;
+    if (undo.meet) return undoMeeting();
     const { card: prev, reviewAt, prevStartOn, tense: prevTense, personIdx: prevPerson, retired, prevResolvedAt, wasMissed } = undo;
     if (practice) {
       if (retired) store.update(`mistake:${prev.mistakeId}`, (x) => x && { ...x, resolvedAt: prevResolvedAt, updatedAt: Date.now() });
@@ -641,10 +705,28 @@ export function reviewView(app, params, query) {
     lastStageUp = null;
     feel.flip(store);
     card = prev;
+    meeting = false;
     if (card.kind === 'conj') {
       cardTense = prevTense;
       cardPersonIdx = prevPerson;
     }
+    draw();
+    toast('Undone.');
+  }
+
+  /** Take back Learn it, Not now or I know it: the word goes back to how it was, and is shown again. */
+  function undoMeeting() {
+    const { card: prev, word, wasUntil } = undo;
+    if (word) store.put(prev.wordKey, word);
+    wasUntil ? metUntil.set(prev.wordKey, wasUntil) : metUntil.delete(prev.wordKey);
+    undo = null;
+    step--;
+    donePlayed = false;
+    resetCardState();
+    enterAnim = 'undo';
+    feel.flip(store);
+    card = prev;
+    meeting = true;
     draw();
     toast('Undone.');
   }
@@ -694,20 +776,24 @@ export function reviewView(app, params, query) {
         practice && !done && h('p', { style: { margin: 0 } }, query.kind === 'fix' ? 'No past mistakes left to practise. Retired ones stay under Words › Mistakes.' : 'Nothing matches that. Try a wider filter on the Study page.'),
         !done && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
         summary(),
-        undo?.retired && smallButton('↶ Undo “Got it”', { style: { alignSelf: 'flex-start' }, onclick: undoLast }),
+        (undo?.retired || undo?.meet) && smallButton(undo.meet ? '↶ Undo' : '↶ Undo “Got it”', { style: { alignSelf: 'flex-start' }, onclick: undoLast }),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); card = soonest; pinConjPrompt(card); draw(); } })),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); meeting = false; card = soonest; pinConjPrompt(card); draw(); } })),
       foot: roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }
 
   const onKey = (e) => {
-    if ((!card && !undo?.retired) || grading || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
-    if (!card) { // the last card was a "Got it": Z still takes it back
+    if ((!card && !undo?.retired && !undo?.meet) || grading || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.sheet-wrap') || e.target.closest('input, textarea')) return;
+    if (!card) { // the last card was a "Got it" or a new word: Z still takes it back
       if (e.key === 'z' || e.key === 'Z') undoLast();
       return;
     }
-    if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed') && !e.target.closest('button, a, summary, select')) {
+    if (meeting && (e.key === ' ' || e.key === 'Enter')) {
+      if (e.repeat || e.target.closest('button, a, summary, select')) return;
+      e.preventDefault();
+      if (e.key === 'Enter') root.querySelector('.meet-learn')?.click();
+    } else if (!shown && (e.key === ' ' || e.key === 'Enter') && !root.querySelector('.typed') && !e.target.closest('button, a, summary, select')) {
       e.preventDefault();
       feel.flip(store);
       shown = true;

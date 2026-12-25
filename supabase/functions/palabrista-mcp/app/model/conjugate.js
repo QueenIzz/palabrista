@@ -208,6 +208,41 @@ export function conjugate(verb, isForm = () => false) {
   return out;
 }
 
+const TENSE_USE = {
+  pres: 'What happens now, or usually',
+  pret: 'Something that happened and finished',
+  impf: 'What used to happen, or was going on',
+  fut: '“Will” + verb',
+  cond: '“Would” + verb',
+  subj: 'After a wish, doubt or feeling (quiero que…, no creo que…)',
+};
+
+/**
+ * How a tense is built, for the Conjugation answer: { use, from, endings, note }. `row` is the verb's
+ * five forms in that tense; `note` says what this verb does differently ('' when it's regular).
+ */
+export function tenseRule(verb, tense, row) {
+  const v = String(verb).toLowerCase().trim().replace(/se$/, '');
+  const type = v.match(/(ar|er|ir|ír)$/)?.[1]?.replace('í', 'i');
+  if (!type || !TENSE_USE[tense] || row?.length !== 5) return null;
+  const forms = row.map((f) => f.split(' ').pop()); // me levanto → levanto
+  const whole = tense === 'fut' || tense === 'cond';
+  const endings = tense === 'fut' ? FUT : tense === 'cond' ? COND : END[type][tense];
+  const base = whole ? v : v.slice(0, -2);
+  const rule = { use: TENSE_USE[tense], from: whole ? 'the whole verb' : `drop -${v.slice(-2)}`, endings, note: '' };
+  const odd = [...new Set(forms.filter((f, i) => f !== base + endings[i]))];
+  if (!odd.length) return rule;
+  const stem = forms[0].endsWith(endings[0]) ? forms[0].slice(0, -endings[0].length) : null;
+  if (stem && forms.every((f, i) => f === stem + endings[i])) {
+    if (strip(stem) !== strip(base)) rule.note = `Here the stem changes: ${v} → ${stem}-`;
+  } else if (odd.length >= 4) {
+    // tuve, dije, fui: the usual endings don't apply, so don't show them.
+    rule.endings = null;
+    rule.note = 'This verb is irregular here: learn these forms as they are';
+  } else rule.note = `Watch: ${odd.join(', ')}`;
+  return rule;
+}
+
 /** Whether a word looks like a Spanish infinitive. */
 export const isVerb = (w) => /^(?:ir|ser|ver|dar|oír|oir|reír|reir)(?:se)?$|^[a-zñáéíóúü]{2,}(ar|er|ir|ír)(se)?$/.test(String(w));
 
