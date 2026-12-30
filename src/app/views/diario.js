@@ -207,6 +207,8 @@ function writer(app, l, { entry, use }) {
   let savedAt = entry ? entry.updatedAt : 0;
   let ms = entry?.writeMs || 0;
   let since = Date.now();
+  const isToday = !entry || dayKey(entry.createdAt) === dayKey(Date.now());
+  const promptEyebrow = h('span', { class: 'eyebrow' }, prompt ? (isToday ? "Today's prompt" : 'Prompt') : 'Free write');
   const promptEl = h('h2', { class: 'dprompt' }, prompt || freeTitle(l));
   const ta = h('textarea', { class: 'dtext', placeholder: isSpanish(l) ? 'Escribe aquí…' : 'Write here…', lang: l.code || null, spellcheck: 'false', 'aria-label': 'Your entry' });
   ta.value = entry?.text || '';
@@ -262,8 +264,8 @@ function writer(app, l, { entry, use }) {
   drawMarks();
   drawStatus();
   requestAnimationFrame(grow);
-  const another = () => { offset++; prompt = promptFor(l, offset, store); promptEl.textContent = prompt; saveDraftPrompt(id, prompt, offset); if (ta.value.trim()) save(); };
-  const free = () => { prompt = null; promptEl.textContent = freeTitle(l); saveDraftPrompt(id, null, offset); if (ta.value.trim()) save(); ta.focus(); };
+  const another = () => { offset++; prompt = promptFor(l, offset, store); promptEyebrow.textContent = isToday ? "Today's prompt" : 'Prompt'; promptEl.textContent = prompt; saveDraftPrompt(id, prompt, offset); if (ta.value.trim()) save(); };
+  const free = () => { prompt = null; promptEyebrow.textContent = 'Free write'; promptEl.textContent = freeTitle(l); saveDraftPrompt(id, null, offset); if (ta.value.trim()) save(); ta.focus(); };
   const done = () => {
     clearTimeout(t);
     if (!save()) { ta.focus(); return null; }
@@ -278,7 +280,8 @@ function writer(app, l, { entry, use }) {
     document.removeEventListener('visibilitychange', onHide);
     flushNow();
   };
-  return { ta, promptEl, status, saved, another, free, save, done, stop, tried, eid, field: h('div', { class: 'dfield' }, back, ta) };
+  const field = h('div', { class: 'dfield', onclick: (e) => { if (e.target === field) ta.focus(); } }, back, ta);
+  return { ta, promptEyebrow, promptEl, status, saved, another, free, save, done, stop, tried, eid, field };
 }
 
 /** The past mistake to get right today: a recent one she hasn't retired, her "Me cuesta" kinds first. */
@@ -412,9 +415,17 @@ function phoneList(app, l, list, known, lem, month, query, nav) {
   const today = dayKey(Date.now());
   if (query.m) {
     const inMonth = list.filter((e) => monthKey(new Date(e.createdAt)) === monthKey(month));
-    return { el: screen({ back: { href: `#/l/${id}/diario`, label: 'Diario' }, title: cap1(month.toLocaleDateString(locale(l), { month: 'long', year: 'numeric' })),
-      body: [monthCal(l, id, list, month, null, (e) => (e ? `#/l/${id}/diario/${e.id}` : `#/l/${id}/diario/new`)),
-        h('div', { class: 'stack s' }, inMonth.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`)))], nav }) };
+    return {
+      el: screen({
+        back: { href: `#/l/${id}/diario`, label: 'Diario' },
+        body: [
+          monthCal(l, id, list, month, null, (e) => (e ? `#/l/${id}/diario/${e.id}` : `#/l/${id}/diario/new`)),
+          inMonth.length > 0
+            ? h('section', { class: 'card dentry-card' }, inMonth.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`)))
+            : h('p', { class: 'small muted', style: { margin: '0 4px' } }, 'No entries this month.'),
+        ],
+      }),
+    };
   }
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const strip = h('div', { class: 'wstrip glass' }, (isSpanish(l) ? HEADS_ES : HEADS_EN).map((x, i) => {
@@ -448,7 +459,7 @@ function phoneList(app, l, list, known, lem, month, query, nav) {
             h('a', { class: 'btn-big grow', href: mine ? `#/l/${id}/diario/${mine.id}` : `#/l/${id}/diario/new`, onclick: () => mine && doneToday.add(mine.id) }, mine ? 'View today’s entry' : 'Start writing'),
             mine && h('a', { class: 'btn-small', style: { alignSelf: 'center' }, href: `#/l/${id}/diario/new` }, 'Keep writing'))),
         h('div', { class: 'row between sec-head' }, h('h2', null, week.length > 0 ? 'This week' : 'Entries'), h('a', { class: 'small', style: { fontWeight: 800, textDecoration: 'none' }, href: `#/l/${id}/diario?m=${monthKey(now)}` }, 'Calendar →')),
-        week.length > 0 && h('div', { class: 'stack s' }, week.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`))),
+        week.length > 0 && h('section', { class: 'card dentry-card' }, week.map((e) => entryCard(l, e, known, lem, `#/l/${id}/diario/${e.id}`))),
         earlier.length > 0 && h('h2', { class: 'sec-head' }, 'Earlier'),
         earlier.length > 0 && h('div', { class: 'stack s' }, earlier.map((m) => h('a', { class: 'dmonth', href: `#/l/${id}/diario?m=${m.k}` }, h('span', null, h('b', null, cap1(m.d.toLocaleDateString(locale(l), { month: 'long' }))), h('span', { class: 'small muted' }, ` · ${plural(m.n, 'entry', 'entries')}`)), '›'))),
         !list.length && h('p', { class: 'small muted', style: { margin: '0 4px' } }, 'Your entries will be here. A few lines a day is plenty.')],
@@ -558,11 +569,26 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     h('button', { class: 'btn-done', onclick: () => { const done = w.done(); if (done) { edits.delete(done); doneToday.add(done); app.go(`#/l/${id}/diario/${done}`); } } }, 'Done'));
   // The past mistake, with "Got it". Redrawn only when it's a different one, so autosave never moves the button mid-tap.
   const fixEl = h('div', { class: 'row between dtray-fix' });
-  const tray = h('div', { class: 'dtray' },
-    peekEl,
+  const tenseEl = tense && h('span', { class: 'tiny dtray-note' }, h('b', null, 'Tense: '), TENSE_PROMPT[tense][0]);
+  const metaEl = h('div', { class: 'dtray-meta' }, tenseEl, fixEl);
+  let metaOpen = false;
+  let metaCount = tense ? 1 : 0;
+  const hintsBtn = h('button', {
+    type: 'button', class: 'hints-tog', 'aria-expanded': 'false',
+    onpointerdown: (e) => e.preventDefault(), // keep keyboard open while toggling hints
+    onclick: () => { metaOpen = !metaOpen; syncMetaToggle(); },
+  });
+  const trayRow = h('div', { class: `dtray-row${tryList.length ? '' : ' no-chips'}` },
     tryList.length > 0 && chipsEl,
-    tense && h('span', { class: 'tiny dtray-note' }, h('b', null, 'Tense: '), TENSE_PROMPT[tense][0]),
-    fixEl);
+    hintsBtn);
+  const tray = h('div', { class: 'dtray' }, peekEl, trayRow, metaEl);
+  const syncMetaToggle = () => {
+    tray.classList.toggle('meta-open', metaOpen);
+    hintsBtn.hidden = !metaCount;
+    hintsBtn.setAttribute('aria-expanded', String(metaOpen));
+    hintsBtn.textContent = metaOpen ? 'Hints ▾' : `Hints · ${metaCount} ▴`;
+    metaEl.hidden = !metaCount;
+  };
   let fixShown;
   const drawFix = () => {
     const m = todaysMistake(store, l);
@@ -570,6 +596,9 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
     if (sig === fixShown) return;
     fixShown = sig;
     fixEl.hidden = !m;
+    metaCount = (tense ? 1 : 0) + (m ? 1 : 0);
+    if (!metaCount) metaOpen = false;
+    syncMetaToggle();
     tray.hidden = !m && !tryList.length && !tense;
     fill(fixEl, m && [
       h('span', { class: 'tiny dtray-note' }, h('b', null, 'Fix: '), h('s', { class: 'muted' }, m.wrong), ' → ', m.right),
@@ -583,13 +612,15 @@ export function entryView(app, { lang: id, entry: eid }, query = {}) {
   return {
     el: h('div', { class: 'screen dwrite' }, h('main', { class: 'col' }, top,
       h('section', { class: 'card dpage stack' },
-        h('div', { class: 'row between dprompt-row' },
-          w.promptEl,
-          h('div', { class: 'row', style: { gap: '6px', flex: 'none' } },
-            h('button', { type: 'button', class: 'pill-btn', onclick: w.another }, '↻ Another'),
-            h('button', { type: 'button', class: 'pill-btn', onclick: w.free }, 'Free'))),
+        h('div', { class: 'dprompt-head' },
+          h('div', { class: 'dprompt-bar' },
+            w.promptEyebrow,
+            h('div', { class: 'dprompt-acts' },
+              h('button', { type: 'button', class: 'pill-btn', onclick: w.another }, '↻ Another'),
+              h('button', { type: 'button', class: 'pill-btn', onclick: w.free }, 'Free'))),
+          w.promptEl),
         w.field,
-        h('span', { class: 'tiny muted' }, w.status)),
+        h('div', { class: 'dstatus tiny muted' }, w.status)),
       tray)),
     update: () => drawFix(),
     destroy: () => {
@@ -642,7 +673,7 @@ function correctSheet(app, l, entry, { onSaved } = {}) {
   const reply = textarea({ placeholder: "Paste your AI assistant's reply", style: { minHeight: '140px' } });
   const pasteFlow = [
     h('p', { class: 'small muted', style: { margin: 0 } }, 'Copy the prompt, paste it into your AI assistant, then paste the reply here. Each mistake goes on its word to practise.'),
-    smallButton('Copy the prompt', { class: 'btn-small solid', onclick: async () => toast((await copyText(prompt)) ? 'Copied.' : 'Copy failed.') }),
+    smallButton('Copy the prompt', { class: 'btn-small solid', style: { alignSelf: 'flex-start' }, onclick: async () => toast((await copyText(prompt)) ? 'Copied.' : 'Copy failed.') }),
     reply,
     roseButton('Add to my mistakes', {
       onclick: () => {
