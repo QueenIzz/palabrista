@@ -5,6 +5,7 @@ import { LEVELS, SKILLS, CAN_DO, skillProgress, skillLevels } from '../../model/
 import { coverage } from './words.js';
 import { goalsView } from './goals.js';
 import * as q from '../../data/queries.js';
+import { playableOf } from '../../model/playable.js';
 import { newId } from '../../data/keys.js';
 import { addSheet } from './add.js';
 import { firstRunView } from './signin.js';
@@ -126,14 +127,15 @@ function sourceRow(store, l, src, now) {
   const saved = q.captures(store, l.id).some((c) => c.sourceId === src.id && c.createdAt >= since);
   const timed = store.list('time:').some((t) => t.sourceId === src.id && t.at >= since);
   const ticked = src.doneOn === dayKey(now);
+  const logsItself = ['youtube', 'audio'].includes(playableOf(src)?.kind);
   return {
-    title: `${l.signed ? 'Watch' : src.type === 'book' ? 'Read' : src.type === 'audio' ? 'Listen to' : 'Continue'} ${src.title}`,
+    title: `${l.signed ? 'Watch' : src.type === 'book' ? 'Read' : ['audio', 'song'].includes(src.type) ? 'Listen to' : 'Continue'} ${src.title}`,
     meta: saved ? 'Saved words from it today' : timed ? 'Logged time on it today' : ticked ? 'Done for today' : 'From your Library · tap the circle when done',
     done: saved || timed || ticked,
     href: `#/l/${l.id}/source/${src.id}`,
     toggle: saved || timed ? null : () => store.update(`source:${src.id}`, (x) => ({ ...x, doneOn: ticked ? null : dayKey(now) })),
-    // Hand-logging is one tap from Today (a show on the TV doesn't log itself).
-    action: !src.youtubeId && { label: 'Log time', href: `#/l/${l.id}/time?new=1&source=${src.id}` },
+    // Hand-logging is one tap from Today (a show on the TV or in the Spotify app doesn't log itself).
+    action: !logsItself && { label: 'Log time', href: `#/l/${l.id}/time?new=1&source=${src.id}` },
   };
 }
 

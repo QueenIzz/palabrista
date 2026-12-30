@@ -6,7 +6,7 @@ import * as q from '../../data/queries.js';
 import { newId } from '../../data/keys.js';
 import { captureFromClip } from '../../model/capture.js';
 import { formatTime, parseTime } from '../../model/transcript.js';
-import { parseMediaUrl, sourceIdForUrl, typeForLink } from '../../model/media.js';
+import { parseMediaUrl, sourceIdForUrl, findSourceForMedia, typeForLink } from '../../model/media.js';
 import { youtubePlayer } from '../youtube.js';
 import { recorderWidget } from '../recorder.js';
 
@@ -64,7 +64,7 @@ export function signView(app, { lang: id }, query) {
     const m = link.value.trim() ? parseMediaUrl(link.value) : null;
     let sourceId = activeSourceId;
     if (m && !sourceId) {
-      let sid = sourceIdForUrl(m);
+      let sid = findSourceForMedia(q.sources(store, id), m)?.id || sourceIdForUrl(m);
       const ex = store.get(`source:${sid}`);
       if (ex && ex.lang !== id) sid = newId();
       sourceId = sid;

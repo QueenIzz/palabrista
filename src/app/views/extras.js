@@ -242,7 +242,7 @@ export function timeView(app, { lang: id }, query) {
   const activityForSource = (sid) => {
     const s = sid ? store.get(`source:${sid}`) : null;
     if (!s) return 'Watching';
-    if (['audio', 'podcast'].includes(s.type)) return 'Listening';
+    if (['audio', 'podcast', 'song'].includes(s.type)) return 'Listening';
     if (['book', 'story', 'article'].includes(s.type)) return 'Reading';
     if (s.type === 'class') return 'Class';
     return 'Watching';

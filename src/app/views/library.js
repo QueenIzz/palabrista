@@ -5,11 +5,13 @@ import * as q from '../../data/queries.js';
 import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, stopSourceTimer } from '../timer.js';
 import { newId } from '../../data/keys.js';
 import { tokenize, fold, findPhrases, suggestIdiom, sentenceAround } from '../../model/text.js';
-import { parseTranscript, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
-import { parseMediaUrl, typeForLink, sourceIdForUrl } from '../../model/media.js';
+import { parseTranscript, detectFormat, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
+import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection } from '../../model/media.js';
+import { playableOf, canClipCapture, transcriptOffsetSec, effectiveSegmentTime, hasTimingDrift } from '../../model/playable.js';
+import { buildLrclibGetUrl, buildLrclibSearchUrl, cleanTrackTitle, rankLrclibMatches, transcriptFromLrclib } from '../../model/lyrics.js';
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
-import { youtubePlayer } from '../youtube.js';
+import { mountPlayer } from '../player.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
 import { readBookFile, splitParagraphs } from '../books.js';
@@ -19,6 +21,7 @@ export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
   show: { label: 'Show / TV', ic: 'TV', bg: '#FCE2DA', verb: 'Watch' },
   audio: { label: 'Podcast / audio', ic: 'Pd', bg: '#E4F3F7', verb: 'Listen' },
+  song: { label: 'Song', ic: '♪', bg: '#FCE2DA', verb: 'Listen' },
   book: { label: 'Book', ic: 'Bk', bg: '#F5F6F4', verb: 'Read' },
   story: { label: 'Story', ic: 'St', bg: '#F5F6F4', verb: 'Read' },
   article: { label: 'Article / web', ic: 'Ar', bg: '#F5F6F4', verb: 'Read' },
@@ -61,10 +64,10 @@ export function practiseRows(kinds, make, onChange, label = 'How to practise it'
 const STATUS = { using: 'Now', want: 'Want', done: 'Finished' };
 // "Now" said by type: Watching now, Reading now, Listening now.
 const nowLabel = (type) => ({ Watch: 'Watching now', Read: 'Reading now', Listen: 'Listening now' })[(TYPES[type] || TYPES.other).verb] || 'Doing now';
-const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'story', 'article'], listen: ['audio'] };
-const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', book: 'book', story: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
-const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', book: '#F1EEE6', story: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
-const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', book: 'Book', story: 'Story', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
+const typeGroup = { watch: ['video', 'show', 'social', 'class'], read: ['book', 'story', 'article'], listen: ['audio', 'song'] };
+const TYPE_ICON = { video: 'yt', show: 'tv', audio: 'pod', song: 'music', book: 'book', story: 'book', article: 'article', social: 'yt', class: 'tv', other: 'article' };
+const TYPE_TINT = { video: '#E4F3F7', show: '#FCE2DA', audio: '#E4F3F7', song: '#FCE2DA', book: '#F1EEE6', story: '#F1EEE6', article: '#F5F6F4', social: '#FCE2DA', class: '#E4F3F7', other: '#F5F6F4' };
+const SHORT = { video: 'YouTube', show: 'Show', audio: 'Podcast', song: 'Song', book: 'Book', story: 'Story', article: 'Article', social: 'Social', class: 'Class', other: 'Other' };
 
 /** How far along, as 0–1, when the progress note says "18:40 of 42:00", "p. 38 of 96" or "14 of 25 min". */
 export function progressPart(s) {
@@ -106,15 +109,20 @@ export function libraryView(app, { lang: id }, query) {
     big ? h('span', { class: 'eyebrow', style: { color: 'var(--rose-ink)' } }, 'Continue') : icon(TYPE_ICON[s.type] || 'article', 22),
     big ? h('span', { class: 'row', style: { gap: '10px' } }, h('span', { class: 'lib-play' }, icon('play', 16)), s.progress && h('b', { class: 'lib-at' }, String(s.progress)))
       : h('span', { class: 'tiny', style: { fontWeight: 700, marginLeft: 'auto', alignSelf: 'flex-end' } }, SHORT[s.type] || ''));
-  const bar = (s) => { const p = progressPart(s); return p != null && h('div', { class: `lib-bar${s.status === 'done' ? ' done' : ''}` }, h('div', { style: { width: `${Math.round(p * 100)}%` } })); };
+  const bar = (s) => { const p = s.type === 'song' ? null : progressPart(s); return p != null && h('div', { class: `lib-bar${s.status === 'done' ? ' done' : ''}` }, h('div', { style: { width: `${Math.round(p * 100)}%` } })); };
   const savedLine = (s) => { const n = savedOf(s).length; const st = starsOf(s); return n ? h('span', { class: 'small' }, h('b', null, `${n} saved`), st ? [' · ', h('span', { class: 'star-n' }, `★ ${st}`)] : '') : h('b', { class: 'small' }, 'Nothing saved yet'); };
-  const sub = (s) => [s.type === 'video' ? (s.level || '') : SHORT[s.type], s.status === 'done' ? 'finished' : s.status === 'want' ? `Want to ${(TYPES[s.type] || TYPES.other).verb.toLowerCase()}` : s.progress].filter(Boolean).join(' · ');
+  const sub = (s) => [s.type === 'video' ? (s.level || '') : SHORT[s.type], s.artist || s.showTitle, s.status === 'done' ? 'finished' : s.status === 'want' ? `Want to ${(TYPES[s.type] || TYPES.other).verb.toLowerCase()}` : s.progress].filter(Boolean).join(' · ');
 
+  const emptyHint = (s) => {
+    if (s.type === 'song') return 'Open to find lyrics and tap words as you listen.';
+    const kind = playableOf(s)?.kind;
+    return kind ? `Add a transcript to tap words as you ${kind === 'youtube' ? 'watch' : 'listen'}.` : 'Add its link to watch it here with a transcript.';
+  };
   const card = (s) => {
     const last = savedOf(s).find((c) => c.sentence);
     return h('a', { class: 'lib-card', href: `#/l/${id}/source/${s.id}` }, tile(s),
       h('b', { class: 'lib-title' }, s.title), h('span', { class: 'small muted' }, sub(s) || ' '), bar(s), savedLine(s),
-      last ? h('span', { class: 'small muted lib-quote' }, `“${last.sentence}”`) : !savedOf(s).length && h('span', { class: 'small muted' }, s.youtubeId ? 'Add a transcript to tap words as you watch.' : 'Add its link to watch it here with a transcript.'));
+      last ? h('span', { class: 'small muted lib-quote' }, `“${last.sentence}”`) : !savedOf(s).length && h('span', { class: 'small muted' }, emptyHint(s)));
   };
   const row = (s) => h('a', { class: 'lib-row', href: `#/l/${id}/source/${s.id}` },
     h('span', { class: 'lib-ic', style: { background: TYPE_TINT[s.type] || TYPE_TINT.other } }, icon(TYPE_ICON[s.type] || 'article', 20)),
@@ -126,7 +134,7 @@ export function libraryView(app, { lang: id }, query) {
     const verb = (TYPES[hero.type] || TYPES.other).verb;
     return h('a', { class: 'card lib-hero', href: `#/l/${id}/source/${hero.id}` }, tile(hero, true),
       h('div', { class: 'stack', style: { gap: '8px', minWidth: 0, flex: 1 } },
-        h('span', { class: 'small muted' }, [SHORT[hero.type], hero.touchedAt ? `you left off ${ago(hero.touchedAt)}` : ''].filter(Boolean).join(' · ')),
+        h('span', { class: 'small muted' }, [SHORT[hero.type], hero.artist || hero.showTitle, hero.touchedAt ? `you left off ${ago(hero.touchedAt)}` : ''].filter(Boolean).join(' · ')),
         h('b', { class: 'lib-hero-title' }, hero.title),
         bar(hero),
         h('span', { class: 'small' }, h('b', null, plural(words.length, 'word')), ' saved', starsOf(hero) ? [' · ', h('span', { class: 'star-n' }, `★ ${plural(starsOf(hero), 'line')}`), ' with words you’re learning'] : ''),
@@ -257,7 +265,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   let autoTitle = '';
   const normLink = (v) => {
     const s = String(v || '').trim();
-    return /^(?:www\.)?(?:youtube\.com|youtu\.be|m\.youtube\.com|instagram\.com|netflix\.com)\//i.test(s) ? `https://${s}` : s;
+    return /^(?:www\.)?(?:youtube\.com|youtu\.be|m\.youtube\.com|instagram\.com|netflix\.com|open\.spotify\.com|spotify\.link)\//i.test(s) ? `https://${s}` : s;
   };
 
   const textTypes = ['article', 'story', 'book', 'other'];
@@ -266,11 +274,44 @@ export function newSourceView(app, { lang: id, source: sid }) {
     typeRow.replaceChildren(...keys.map((k) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); } }, TYPES[k].label)));
     statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
+  // What Spotify says about the link in the box: its title fills in, the rest is saved with the item.
+  let meta = null; // { url, title, artist?, showTitle?, artwork?, durationSec? }
+  let metaJob = null;
+  let linkTitle = ''; // the title a link filled in, so the next link may replace it
+  let saving = false;
+  let gone = false;
+  const spotifyNote = (m) => {
+    if (isSpotifyCollection(m)) return 'Playlists, albums and shows can be imported item-by-item from Import from Spotify.';
+    if (m.spotifyType === 'track') return 'Spotify song: opens with the player and lyrics lookup.';
+    if (m.spotifyType === 'episode') return 'Spotify podcast episode: opens with audio and automatic transcript lookup.';
+    if (m.spotifyType !== 'short') return '';
+    return app.cloud?.user?.() ? 'Spotify short link: looking it up…' : 'Spotify short link: paste the full open.spotify.com link, or sign in so Palabrista can resolve it.';
+  };
+  const lookUpSpotify = (m) => {
+    metaJob = spotifyMeta(app, m).then((got) => {
+      if (parseMediaUrl(normLink(link.value))?.url !== m.url) return; // she has moved on to another link
+      if (!got) {
+        if (m.spotifyType === 'short' && app.cloud?.user?.()) detected.textContent = 'Couldn’t look that link up. Paste the full open.spotify.com link.';
+        return;
+      }
+      meta = got;
+      if (got.url !== m.url) { // a short link, now that we know where it goes
+        const real = parseMediaUrl(got.url);
+        link.value = got.url;
+        st.type = typeForLink(real);
+        detected.textContent = spotifyNote(real);
+        drawChoices();
+      }
+      if (got.title && (!title.value.trim() || title.value === linkTitle)) title.value = linkTitle = got.title;
+    });
+  };
   link.addEventListener('input', () => {
+    metaJob = null;
     const m = parseMediaUrl(normLink(link.value));
     if (!m) return (detected.textContent = '');
     st.type = typeForLink(m);
-    detected.textContent = m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: save lines with the browser extension while watching on a computer.' : '';
+    if (m.kind === 'spotify' && (m.spotifyType === 'short' || m.spotifyId?.length >= 22)) lookUpSpotify(m);
+    detected.textContent = m.kind === 'spotify' ? spotifyNote(m) : m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: save lines with the browser extension while watching on a computer.' : '';
     drawChoices();
     if (!title.value && m.kind === 'youtube') fetchTitle(m.url).then((t) => t && !title.value && (title.value = t));
   });
@@ -379,12 +420,12 @@ export function newSourceView(app, { lang: id, source: sid }) {
           type: 'button',
           class: 'btn-link small', style: { color: 'var(--muted)' },
           onclick: () => {
-            undoToast(old.youtubeId ? 'Transcript removed: paste the new one.' : 'Text removed: paste the new one.', store, () => {
+            undoToast(old.type === 'song' ? 'Lyrics removed.' : playableOf(old) ? 'Transcript removed: paste the new one.' : 'Text removed: paste the new one.', store, () => {
               store.remove(`transcript:${old.id}`);
             });
             app.go(`#/l/${id}/source/${old.id}`);
           },
-        }, old.youtubeId ? 'Replace transcript' : 'Replace text'),
+        }, old.type === 'song' ? 'Replace lyrics' : playableOf(old) ? 'Replace transcript' : 'Replace text'),
         h('button', {
           type: 'button',
           class: 'btn-link small', style: { color: 'var(--muted)' },
@@ -405,12 +446,13 @@ export function newSourceView(app, { lang: id, source: sid }) {
     store.put(`source:${newSid}`, {
       ...(existing || {}), ...(old || {}),
       id: newSid, lang: id, type: st.type, status: st.status,
-      progress: progress.value.trim(), notes: notes.value.trim(),
+      // Adding a link she already has keeps her place and notes unless she typed new ones.
+      progress: progress.value.trim() || (!old && existing?.progress) || '', notes: notes.value.trim() || (!old && existing?.notes) || '',
       createdAt: old?.createdAt || existing?.createdAt || Date.now(), touchedAt: Date.now(),
       ...extra,
     });
   };
-  const save = () => {
+  const save = async () => {
     if (mode === 'text') {
       const raw = textBox.value.trim();
       if (!raw) return textBox.focus();
@@ -435,16 +477,29 @@ export function newSourceView(app, { lang: id, source: sid }) {
       if (start) localStorage.setItem(`palabrista.read.${newSid}`, String(start));
       return app.go(`#/l/${id}/source/${newSid}`);
     }
+    if (saving) return;
+    if (metaJob) { // paste and Add in one go: give Spotify a moment to say what it is
+      saving = true;
+      await Promise.race([metaJob, new Promise((r) => setTimeout(r, 2500))]);
+      saving = false;
+    }
     const rawLink = normLink(link.value);
     const m = rawLink ? parseMediaUrl(rawLink) : null;
     if (!title.value.trim() && !m) return title.focus();
-    let newSid = old?.id || (m ? sourceIdForUrl(m) : newId());
+    let newSid = old?.id || (m ? findSourceForMedia(q.sources(store, id), m)?.id || sourceIdForUrl(m) : newId());
     if (!old) {
       const ex = store.get(`source:${newSid}`);
       if (ex && ex.lang !== id) newSid = newId();
     }
-    putSource(newSid, { title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null });
-    app.go(`#/l/${id}/source/${newSid}`);
+    // Another recording: what belonged to the old one goes.
+    const moved = old && (m?.url || '') !== (parseMediaUrl(old.url || '')?.url || '');
+    const about = meta && meta.url === m?.url ? Object.fromEntries(['artist', 'showTitle', 'artwork', 'durationSec'].filter((k) => meta[k]).map((k) => [k, meta[k]])) : {};
+    putSource(newSid, {
+      title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null,
+      ...(moved ? { rss: null, artwork: '', durationSec: null, artist: '', showTitle: '', transcriptOffset: null } : {}),
+      ...about,
+    });
+    if (!gone) app.go(`#/l/${id}/source/${newSid}`);
   };
 
   if (mode !== 'link' && !textTypes.includes(st.type)) st.type = 'article';
@@ -457,7 +512,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
       body: h('section', { class: 'card pad stack add-card' }, body),
       foot: h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, old ? 'Save' : 'Add it'), footSub),
     }),
-    destroy: () => { readSeq++; },
+    destroy: () => { readSeq++; gone = true; },
   };
 }
 
@@ -470,16 +525,46 @@ async function fetchTitle(url) {
   }
 }
 
+/** What Spotify says about a link: from her own connection when there is one, else its public card. Null when neither answers. */
+async function spotifyMeta(app, m) {
+  const fromApi = async (x) => {
+    if (!x.spotifyId || !app.spotify?.connected?.()) return null;
+    try {
+      return x.spotifyType === 'track' ? await app.spotify.getTrack(x.spotifyId) : x.spotifyType === 'episode' ? await app.spotify.getEpisode(x.spotifyId) : null;
+    } catch {
+      return null;
+    }
+  };
+  const got = await fromApi(m);
+  if (got) return got;
+  if (!app.cloud?.user?.()) return null;
+  try {
+    const r = await app.cloud.client.invoke('palabrista-media', { action: 'oembed', url: m.url });
+    const real = parseMediaUrl(r?.canonicalUrl) || m;
+    const more = real.url === m.url ? null : await fromApi(real);
+    return more || { url: real.url, title: r?.title || '', artwork: r?.artwork || '' };
+  } catch {
+    return null;
+  }
+}
+
 /* ── A source: player + transcript reader ─────────────────────────────────────────────────── */
 
 export function sourceView(app, { lang: id, source: sid }) {
   const { store } = app;
   const l = q.lang(store, id);
-  const src = store.get(`source:${sid}`);
+  let src = store.get(`source:${sid}`);
   if (!src) return { el: screen({ back: { href: `#/l/${id}/library`, label: 'Library' }, body: h('div', { class: 'card pad' }, 'This item is not in your Library any more.') }) };
-  // A text with no video and no times (a story, an article, a book) gets the reading view.
-  const tr0 = store.get(`transcript:${sid}`);
-  if (!src.youtubeId && tr0?.segments?.length && tr0.segments.every((x) => x.t == null)) return readerView(app, l, src);
+  let playable = playableOf(src);
+  // A text with nothing to play and no times (a story, an article, a book) gets the reading view.
+  // Plain lyrics and untimed transcripts stay here, next to their player.
+  const untimed = (tr) => !!tr?.segments?.length && tr.segments.every((x) => x.t == null);
+  if (!playable && untimed(store.get(`transcript:${sid}`))) return readerView(app, l, src);
+  const mountedKey = playable?.key ?? null;
+  const mountedType = src.type;
+  const isSong = src.type === 'song';
+  const isYoutube = playable?.kind === 'youtube';
+  const hasStage = playable?.kind === 'spotify' || playable?.kind === 'audio';
 
   let player = null;
   let follow = true;
@@ -488,9 +573,13 @@ export function sourceView(app, { lang: id, source: sid }) {
   let linesEl = null;
   let lastTranscriptKey = null;
   let lastSavedKey = null;
+  let lastSegKey = null;
   let manualUntil = 0;
-  const startAt = placeStart(src.progress);
-  const playerBox = h('div', { class: 'player' });
+  let started = false; // it has really played on this visit
+  let previewMode = false; // Spotify is only playing its 30-second preview
+  let actualAudioDuration = null;
+  const startAt = playable && !playable.canProgress ? null : placeStart(src.progress);
+  const playerBox = h('div', { class: hasStage ? `player-audio${playable.kind === 'spotify' ? ' embed' : ''}` : 'player' });
   const transcriptBox = h('div', { class: 'reader-transcript' });
   const savedBox = h('div', { class: 'stack' });
   const rateBtn = smallButton('1×', { class: 'btn-small plain' });
@@ -502,6 +591,11 @@ export function sourceView(app, { lang: id, source: sid }) {
   };
 
   const transcript = () => store.get(`transcript:${sid}`);
+  // A transcript timed to another recording (the RSS cut, say, while Spotify plays) can't follow this one.
+  const timing = () => {
+    const tr = transcript();
+    return { tr, offset: transcriptOffsetSec(src, tr), matches: !tr?.timeline || !playable || tr.timeline === playable.timeline };
+  };
 
   function scrollActiveLine({ instant = false } = {}) {
     if (!linesEl || nowIdx < 0) return;
@@ -523,9 +617,15 @@ export function sourceView(app, { lang: id, source: sid }) {
   }
 
   function onTime(t, state = 1) {
-    const segs = transcript()?.segments;
-    if (!segs) return;
-    const i = activeSegmentIndex(segs, t, { prev: nowIdx, state, startAt: startAt || 0 });
+    if (state === 1) {
+      started = true;
+      if (hasStage && !previewMode && !notice.hidden) drawNotice(); // "Tap play" has done its job
+    }
+    // She signed in to Spotify and it's playing the whole thing now.
+    if (previewMode && player?.duration() > 35 && !player.isPreview?.()) { previewMode = false; drawNotice(); drawFollow(); }
+    const { tr, offset, matches } = timing();
+    if (!tr?.segments || !matches || previewMode) return;
+    const i = activeSegmentIndex(tr.segments, t - offset, { prev: nowIdx, state, startAt: startAt || 0 });
     if (i === nowIdx) return;
     linesEl?.querySelector('.line.now')?.classList.remove('now');
     nowIdx = i;
@@ -551,23 +651,29 @@ export function sourceView(app, { lang: id, source: sid }) {
 
   let justSaved = null;
   function drawTranscript() {
-    const tr = transcript();
+    const { tr, offset, matches } = timing();
+    drawFollow();
     if (!tr?.segments?.length) {
       if (lastTranscriptKey === 'empty') return;
       lastTranscriptKey = 'empty';
+      lastSegKey = null;
       linesEl = null;
-      fill(transcriptBox, addTranscriptCard(app, l, src));
+      nowIdx = -1;
+      fill(transcriptBox, isSong ? addLyricsCard(app, l, src) : addTranscriptCard(app, l, src));
       return;
     }
     const stages = q.stageMap(store, id);
     const lemFixes = store.list(`lemmafix:${id}:`).map((x) => `${x.form}=${x.lemma}`).sort().join('|');
     const stageKey = [...stages.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}:${v}`).join('|');
     const segKey = `${tr.addedAt || ''}:${tr.segments.length}:${tr.segments[0]?.text || ''}:${tr.segments.at(-1)?.text || ''}`;
-    const nextKey = `${segKey}#${justSaved || ''}#${lemFixes}#${stageKey}`;
+    if (lastSegKey != null && segKey !== lastSegKey) { linesEl = null; nowIdx = -1; } // other lyrics: start over
+    lastSegKey = segKey;
+    const nextKey = `${segKey}#${offset}#${matches ? 1 : 0}#${justSaved || ''}#${lemFixes}#${stageKey}`;
     if (nextKey === lastTranscriptKey && linesEl) return;
     lastTranscriptKey = nextKey;
 
-    if (nowIdx < 0 && startAt > 0) nowIdx = activeSegmentIndex(tr.segments, startAt, { state: 1 });
+    if (nowIdx < 0 && startAt > 0 && matches) nowIdx = activeSegmentIndex(tr.segments, startAt - offset, { state: 1 });
+    const stanzas = tr.format === 'lyrics' || tr.format === 'lrc';
     const lem = q.lemmatizer(store, id);
     const stageOfTok = (w) => stages.get(lem(w)) ?? 0;
     const named = q.namesIn(store, id, tr.segments);
@@ -614,8 +720,9 @@ export function sourceView(app, { lang: id, source: sid }) {
         pos = t.end;
       }
       if (pos < seg.text.length) out.push(seg.text.slice(pos));
-      return h('div', { class: `line${i === nowIdx ? ' now' : ''}`, 'data-i': i },
-        seg.t != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => { manualUntil = 0; player?.seek(seg.t); } }, formatTime(seg.t)) : null,
+      const at = matches ? effectiveSegmentTime(seg.t, offset) : null;
+      return h('div', { class: `line${i === nowIdx ? ' now' : ''}${stanzas && seg.p && i > 0 ? ' stanza-start' : ''}`, 'data-i': i },
+        at != null ? h('button', { class: 'line-t', title: 'Play from here', onclick: () => playFrom(at) }, formatTime(at)) : null,
         h('div', { class: 'line-x' }, out));
     });
     if (linesEl) {
@@ -631,8 +738,8 @@ export function sourceView(app, { lang: id, source: sid }) {
     linesEl.addEventListener('touchmove', pauseFollow, { passive: true });
     linesEl.addEventListener('pointerdown', (e) => { if (e.target === linesEl) pauseFollow(); }, { passive: true });
 
-    fill(transcriptBox, h('section', { class: 'transcript' },
-      h('div', { class: 'transcript-head row between' }, h('h2', { style: { fontSize: '17px' } }, 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
+    fill(transcriptBox, h('section', { class: `transcript${isSong ? ' lyrics-panel' : ''}` },
+      h('div', { class: 'transcript-head row between' }, h('h2', { style: { fontSize: '17px' } }, isSong ? 'Lyrics' : 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
       linesEl,
       h('div', { class: 'legend' },
         h('span', null, h('b', { class: 'tok s0', style: { padding: 0 } }, 'new')),
@@ -641,7 +748,8 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', null, h('span', { class: 'tok star', style: { padding: 0 } }, 'learning'), ' (tap to keep the line)'),
         h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
       h('div', { class: 'row wrap', style: { padding: '8px 4px 0', flex: 'none' } },
-        smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
+        isSong ? smallButton(tr.source === 'lrclib' ? 'Change lyrics' : 'Find lyrics', { class: 'btn-small plain', onclick: () => lyricsSheet(app, l, src) })
+          : smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
 
     if (nowIdx > 0) requestAnimationFrame(() => scrollActiveLine({ instant: true }));
   }
@@ -660,8 +768,16 @@ export function sourceView(app, { lang: id, source: sid }) {
         c.inbox && h('span', { class: 'pill', style: { background: 'var(--rose-soft)' } }, 'inbox')))) : null);
   }
 
+  function playFrom(sec) {
+    if (previewMode) return toast('Only the 30-second preview plays here, so it can’t jump to a line.');
+    manualUntil = 0;
+    player?.seek(sec);
+  }
+
   function pick(seg, start, end) {
-    const segs = transcript().segments;
+    const { tr, offset, matches } = timing();
+    // A capture keeps the moment in the recording, so her timing fix goes in here.
+    const segs = offset ? tr.segments.map((x) => ({ ...x, t: effectiveSegmentTime(x.t, offset), end: effectiveSegmentTime(x.end, offset) })) : tr.segments;
     picked = { seg, start, end };
     syncPicked();
     if (segs[seg].t != null && player) player.pause();
@@ -680,36 +796,80 @@ export function sourceView(app, { lang: id, source: sid }) {
         drawTranscript();
         drawSaved();
       },
-      replay: (from, to) => player?.playClip(from, to),
+      replay: player && matches && !previewMode ? (from, to) => player.playClip(from, to) : null,
+      // The recording these times count in: the transcript's own, when it says.
+      timeline: tr.timeline ?? playable?.timeline ?? null,
+      audioDuration: actualAudioDuration,
     });
   }
 
   // Where she is in the video, kept in "Where you are" ("18:40 of 42:00") so Continue on Today and
   // the Library knows. Saved every 30 s while it plays, on pause and on leaving; a note she wrote
   // herself that isn't a time ("S1 E3") is left alone. The video opens where she left off.
+  // Nothing is kept for a song or a preview, or before it has played (a fresh embed says 0:00).
   let kept = startAt || 0;
   const keepPlace = (force) => {
+    if (!playable?.canProgress || previewMode || player?.isPreview?.() || (hasStage && !started)) return;
     const t = player?.time();
     const d = player?.duration();
     const cur = store.get(`source:${sid}`);
-    if (t == null || !d || !cur || !isPlaceNote(cur.progress)) return;
+    if (t == null || !d || !cur || !isPlaceNote(cur.progress) || (playableOf(cur)?.key ?? null) !== mountedKey) return;
     if (Math.abs(t - kept) < (force ? 2 : 30)) return;
     kept = t;
     const note = placeNote(t, d);
     if (note !== cur.progress) store.update(`source:${sid}`, (s) => ({ ...s, progress: note }));
   };
-  if (src.youtubeId) player = youtubePlayer(playerBox, src.youtubeId, { onTime, start: startAt && startAt > 10 ? startAt - 3 : 0 });
-  const placeTick = src.youtubeId && setInterval(() => keepPlace(!player?.playing()), 5000);
+  const ownTimer = () => sourceTimer()?.sid === sid;
+  const notice = h('div', { class: 'preview-note', role: 'status', hidden: true });
+  function drawNotice(problem = '') {
+    fill(notice, previewMode ? `30s preview here — open in Spotify for the full ${playable?.spotifyType === 'episode' ? 'episode' : 'song'}` : problem);
+    notice.hidden = !previewMode && !problem;
+  }
+  const followBox = h('label', { class: 'row small', style: { gap: '6px', marginLeft: 'auto' } },
+    h('input', {
+      type: 'checkbox',
+      checked: true,
+      onchange: (e) => {
+        follow = e.target.checked;
+        if (follow) {
+          manualUntil = 0;
+          scrollActiveLine();
+        }
+      },
+    }),
+    'Follow along');
+  /** On audio, following only shows when there are times that fit what's playing. */
+  function drawFollow() {
+    if (!hasStage) return;
+    const { tr, matches } = timing();
+    followBox.hidden = previewMode || !matches || !tr?.segments?.some((x) => x.t != null);
+  }
+  player = mountPlayer(playerBox, playable, {
+    onTime,
+    start: playable?.canProgress && startAt > 10 ? startAt - 3 : 0,
+    onReady: ({ duration }) => { actualAudioDuration = duration || null; },
+    onPreview: () => {
+      previewMode = true;
+      linesEl?.querySelector('.line.now')?.classList.remove('now');
+      nowIdx = -1;
+      drawNotice();
+      drawFollow();
+    },
+    onError: (e) => { if (playable?.kind === 'audio') drawNotice(e.code === 'blocked' ? e.message : 'This audio could not load.'); },
+    // A podcast's own audio counts what really played, even with the phone locked.
+    onPlayed: (secs) => { if (!ownTimer()) q.logAutoTime(store, id, 'Listening', secs, { sourceId: sid, carry: timeCarry }); },
+  });
+  const placeTick = playable?.canProgress && setInterval(() => keepPlace(!player?.playing()), 5000);
   const onLeave = () => keepPlace(true);
-  if (src.youtubeId) addEventListener('pagehide', onLeave);
+  if (placeTick) addEventListener('pagehide', onLeave);
   // Time here logs itself: watching while the video plays, reading while she's active on a text
   // (5 minutes from the last touch, since reading is quiet). Not while her Start timer runs here.
-  const activity = ['audio', 'podcast'].includes(src.type) ? 'Listening' : (src.youtubeId || ['show', 'video', 'social'].includes(src.type)) ? 'Watching' : 'Reading';
-  const ownTimer = () => sourceTimer()?.sid === sid;
+  const activity = hasStage || ['audio', 'podcast', 'song'].includes(src.type) ? 'Listening' : (isYoutube || ['show', 'video', 'social'].includes(src.type)) ? 'Watching' : 'Reading';
   const reading = activeWithin(5 * 60_000);
-  const clock = activeTimer(src.youtubeId ? () => !!player?.playing() : () => !ownTimer() && reading(),
+  // (A podcast's own audio is counted by its player: see onPlayed above.)
+  const clock = playable?.kind === 'audio' ? null : activeTimer(isYoutube ? () => !!player?.playing() : () => !ownTimer() && reading(),
     (s) => { q.logAutoTime(store, id, activity, s, { sourceId: sid, carry: timeCarry }); });
-  // The Start timer, for a show on the TV, a book or a podcast.
+  // The Start timer, for a show on the TV, a book, or something playing in the Spotify app.
   const timerBox = h('div', { class: 'src-timer row' });
   let timerTick = null;
   const drawTimer = () => {
@@ -718,6 +878,8 @@ export function sourceView(app, { lang: id, source: sid }) {
     const mine = t?.sid === sid;
     const el = h('b', { class: 'src-clock' });
     const show = () => { el.textContent = formatTime((Date.now() - t.startedAt) / 1000); };
+    // Audio that logs itself needs no timer, only a way to stop one started before.
+    if (playable?.kind === 'audio' && !mine) return fill(timerBox);
     if (mine) { show(); timerTick = setInterval(show, 1000); }
     fill(timerBox,
       mine ? [h('span', { class: 'small' }, `${activity} · `, el),
@@ -734,43 +896,57 @@ export function sourceView(app, { lang: id, source: sid }) {
           drawTimer();
         } }), t && h('span', { class: 'tiny muted' }, 'stops the one running elsewhere')]);
   };
-  if (!src.youtubeId) drawTimer();
+  if (!isYoutube) drawTimer();
+
+  // Audio: what's playing, the player, and only the controls it has.
+  const logTime = () => smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` });
+  const stageHead = h('div', { class: 'audio-head' });
+  let lastHeadKey = null;
+  const drawStageHead = () => {
+    const { title, artist, artwork, kind } = playable;
+    const key = JSON.stringify([title, artist, artwork, src.url]);
+    if (key === lastHeadKey) return;
+    lastHeadKey = key;
+    // The icon sits under the picture, so it shows when there's none or it can't load.
+    fill(stageHead,
+      h('span', { class: 'audio-art' }, icon(isSong ? 'music' : 'pod', 26), artwork && h('img', { src: artwork, alt: '', onerror: (e) => e.currentTarget.remove() })),
+      h('div', { class: 'audio-about' }, h('b', { class: 'audio-title' }, title),
+        h('span', { class: 'small muted' }, [artist, SHORT[src.type], kind === 'audio' ? 'RSS audio' : ''].filter(Boolean).join(' · '))),
+      src.url && parseMediaUrl(src.url)?.kind === 'spotify' && h('a', { class: 'btn-small audio-open', href: src.url, target: '_blank', rel: 'noopener' }, 'Open in Spotify ', icon('external', 13)));
+  };
+  if (hasStage) { drawStageHead(); drawFollow(); }
+  const stage = hasStage && h('section', { class: 'card pad-s audio-stage' },
+    stageHead, playerBox, notice,
+    h('div', { class: 'player-bar' },
+      playable.canRate && rateBtn,
+      timerBox,
+      playable.kind === 'spotify' && logTime(),
+      followBox),
+    playable.kind === 'spotify' && h('span', { class: 'tiny muted' }, 'Listening in the Spotify app? The timer keeps going with the phone locked.'));
 
   const header = h('div', { class: 'reader-player stack s' },
-    src.youtubeId ? [playerBox, h('div', { class: 'player-bar' },
+    stage || (isYoutube ? [playerBox, h('div', { class: 'player-bar' },
       h('button', { type: 'button', class: 'btn-small plain', 'aria-label': 'Play or pause', onclick: () => player?.toggle() }, icon('play', 12), ' / ', icon('pause', 12)),
       smallButton('↺ 5 s', { class: 'btn-small plain', onclick: () => { manualUntil = 0; player?.seek(Math.max(0, player.time() - 5)); } }),
       rateBtn,
-      h('label', { class: 'row small', style: { gap: '6px', marginLeft: 'auto' } },
-        h('input', {
-          type: 'checkbox',
-          checked: true,
-          onchange: (e) => {
-            follow = e.target.checked;
-            if (follow) {
-              manualUntil = 0;
-              scrollActiveLine();
-            }
-          },
-        }),
-        'Follow along'))]
+      followBox)]
       : h('div', { class: 'card pad-s stack s' },
         h('div', { class: 'row between' },
           h('span', { class: 'small muted' }, [TYPES[src.type]?.label, src.progress].filter(Boolean).join(' · ')),
           src.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener', style: { fontWeight: 700 } }, 'Open ', icon('external', 13))),
         h('div', { class: 'row wrap' },
           l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
-          smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
+          logTime()),
         timerBox,
-        h('span', { class: 'tiny muted' }, 'The timer keeps going with the phone locked or the app closed.')));
+        h('span', { class: 'tiny muted' }, 'The timer keeps going with the phone locked or the app closed.'))));
 
   const extras = h('div', { class: 'reader-extras stack' },
-    src.youtubeId && h('div', { class: 'row wrap' },
+    isYoutube && h('div', { class: 'row wrap' },
       l.signed && smallButton('Save a sign', { href: `#/l/${id}/sign?source=${sid}` }),
-      smallButton('Log time', { href: `#/l/${id}/time?new=1&source=${sid}` })),
+      logTime()),
     savedBox);
 
-  const layout = h('div', { class: `reader-grid${src.youtubeId ? ' has-video' : ''}` },
+  const layout = h('div', { class: `reader-grid${isYoutube ? ' has-video' : ''}` },
     h('div', { class: 'reader-stage' }, header, transcriptBox),
     extras);
 
@@ -785,14 +961,20 @@ export function sourceView(app, { lang: id, source: sid }) {
       body: layout,
     }),
     update() {
-      if (!store.has(`source:${sid}`)) return app.rerender();
-      const t = transcript();
-      if (!src.youtubeId && t?.segments?.length && t.segments.every((x) => x.t == null)) return app.rerender();
+      const cur = store.get(`source:${sid}`);
+      if (!cur) return app.rerender();
+      src = cur;
+      playable = playableOf(src);
+      // Something else to play (its link changed, a podcast's own audio turned up): start the screen
+      // over, which takes this player down and mounts the right one.
+      if ((playable?.key ?? null) !== mountedKey || src.type !== mountedType) return app.rerender();
+      if (!playable && untimed(transcript())) return app.rerender();
+      if (hasStage) drawStageHead();
       drawTranscript();
       drawSaved();
     },
     destroy: () => {
-      clock.stop();
+      clock?.stop();
       clearInterval(timerTick);
       if (placeTick) { clearInterval(placeTick); removeEventListener('pagehide', onLeave); keepPlace(true); }
       player?.destroy();
@@ -801,24 +983,141 @@ export function sourceView(app, { lang: id, source: sid }) {
 }
 
 function addTranscriptCard(app, l, src) {
-  const text = textarea({ placeholder: src.youtubeId ? 'On YouTube: ⋯ under the video → Show transcript → select it all → copy → paste here.' : 'Paste a transcript, subtitles (.srt / .vtt), or the text of an article or page.', style: { minHeight: '160px' } });
-  const file = h('input', { type: 'file', accept: '.srt,.vtt,.txt,text/plain', hidden: true, onchange: async (e) => { text.value = await e.target.files[0].text(); } });
+  const plays = playableOf(src);
+  const text = textarea({ placeholder: src.youtubeId ? 'On YouTube: ⋯ under the video → Show transcript → select it all → copy → paste here.' : plays ? 'Paste the episode’s transcript or subtitles (.srt / .vtt).' : 'Paste a transcript, subtitles (.srt / .vtt), or the text of an article or page.', style: { minHeight: '160px' } });
+  const file = h('input', { type: 'file', accept: '.srt,.vtt,.lrc,.json,.txt,text/plain,application/json', hidden: true, onchange: async (e) => { if (e.target.files[0]) text.value = await e.target.files[0].text(); } });
   const save = () => {
     const parsed = parseTranscript(text.value);
     if (!parsed.segments.length) return toast('No lines found in that. Paste the transcript text itself.');
     app.store.put(`transcript:${src.id}`, { sourceId: src.id, format: parsed.format, segments: parsed.segments, addedAt: Date.now() });
-    toast(`${plural(parsed.segments.length, 'line')}${parsed.format === 'text' ? '' : ' with times'}. Tap any word to save it.`);
+    const timed = parsed.segments.some((x) => x.t != null);
+    toast(`${plural(parsed.segments.length, 'line')}${timed ? ' with times' : ''}. Tap any word to save it.`);
   };
   return h('section', { class: 'card pad stack' },
     h('h2', null, 'Add the words'),
-    h('p', { class: 'small muted', style: { margin: 0 } }, src.youtubeId ? 'With the transcript here, the line being said lights up as the video plays, and any word you tap is saved with its sentence and its moment.' : 'Paste the text and every word becomes tappable, tinted by how well you know it.'),
+    h('p', { class: 'small muted', style: { margin: 0 } }, src.youtubeId ? 'With the transcript here, the line being said lights up as the video plays, and any word you tap is saved with its sentence and its moment.' : plays ? 'Every word becomes tappable, tinted by how well you know it. If the transcript has times, the line being said lights up as it plays.' : 'Paste the text and every word becomes tappable, tinted by how well you know it.'),
     text,
     h('div', { class: 'row wrap' }, roseButton('Use this text', { style: { width: 'auto', flexGrow: 1 }, onclick: save }), h('label', { class: 'btn-small' }, 'Load a file', file)));
 }
 
+/* ── A song's lyrics ──────────────────────────────────────────────────────────────────────── */
+
+// What LRCLIB answered for each song this session, so opening it again doesn't ask again.
+const lyricsFound = new Map(); // source id → { about, title, artist, matches }
+
+/** LRCLIB's best matches, asked straight from the browser. Throws when it can't be reached. */
+async function findLyrics({ title, artist, durationSec }) {
+  const get = async (url) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout?.(15_000) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`LRCLIB answered ${r.status}`);
+    return r.json();
+  };
+  const clean = cleanTrackTitle(title);
+  const rank = (list) => {
+    const seen = new Set();
+    return rankLrclibMatches(list.filter((x) => x && !seen.has(x.id) && seen.add(x.id)), { title, artist, durationSec });
+  };
+  // The exact song and the wider search together: she can still pick another version.
+  const [exact, wide] = await Promise.allSettled([artist ? get(buildLrclibGetUrl({ title, artist, durationSec })) : null, get(buildLrclibSearchUrl({ title: clean, artist }))]);
+  if (wide.status === 'rejected' && !exact.value) throw wide.reason;
+  const ranked = rank([exact.value, ...(wide.value || [])]);
+  return ranked.length || !artist ? ranked : rank((await get(buildLrclibSearchUrl({ query: `${clean} ${artist}` }))) || []);
+}
+
+/** Find a song's lyrics (it looks by itself the first time), or paste them. `bare`: inside a sheet, which has its own heading. */
+function addLyricsCard(app, l, src, { onDone, bare = false } = {}) {
+  const { store } = app;
+  const sid = src.id;
+  const about = `${src.title}|${src.artist || ''}`; // renamed since: look again
+  const before = lyricsFound.get(sid)?.about === about ? lyricsFound.get(sid) : null;
+  const onEnter = (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+  // A song added without its name still has its link as a title: nothing to search for.
+  const title = input({ value: before?.title ?? (/^(https?|spotify):/i.test(src.title || '') ? '' : src.title || ''), placeholder: 'Song title', onkeydown: onEnter });
+  const artist = input({ value: before?.artist ?? (src.artist || ''), placeholder: 'Who sings it', onkeydown: onEnter });
+  const status = h('p', { class: 'small muted', role: 'status', style: { margin: 0 } });
+  const list = h('div', { class: 'lrclib-list' });
+  const findBtn = h('button', { type: 'button', class: 'btn-coral', onclick: () => search() }, 'Find lyrics');
+  let seq = 0;
+
+  const keep = (record) => {
+    const key = `transcript:${sid}`;
+    const put = () => store.put(key, record);
+    if (store.get(key)?.segments?.length) undoToast('Lyrics changed.', store, put);
+    else {
+      put();
+      toast(`${plural(record.segments.length, 'line')}${record.segments.some((x) => x.t != null) ? ' with times' : ''}. Tap any word to save it.`);
+    }
+    onDone?.();
+  };
+  const row = (m) => h('div', { class: 'lrclib-row' },
+    h('div', { class: 'lrclib-about' }, h('b', null, m.trackName),
+      h('span', { class: 'small muted' }, [m.artistName, m.duration ? formatTime(m.duration) : ''].filter(Boolean).join(' · '))),
+    h('span', { class: `pill lrclib-kind${m.hasSynced ? ' synced' : ''}`, title: m.hasSynced ? 'Each line lights up as it’s sung' : 'Just the words, without times' }, m.hasSynced ? 'Synced' : 'Plain'),
+    h('button', {
+      type: 'button', class: 'btn-small solid', 'aria-label': `Use these lyrics: ${m.trackName}, ${m.artistName}`,
+      onclick: () => {
+        const record = transcriptFromLrclib(m, { sourceId: sid });
+        if (!record) return toast('Those lyrics came out empty. Try another match.');
+        keep(record);
+      },
+    }, 'Use these lyrics'));
+  const show = (matches) => {
+    status.textContent = matches.length ? '' : 'No lyrics found. Check the title and artist, or paste them below.';
+    status.hidden = !!matches.length;
+    fill(list, matches.slice(0, 4).map(row));
+  };
+  async function search() {
+    const wanted = { title: title.value.trim(), artist: artist.value.trim() };
+    if (!wanted.title) return title.focus();
+    const mine = ++seq;
+    findBtn.disabled = true;
+    status.hidden = false;
+    status.textContent = 'Looking for the lyrics…';
+    fill(list);
+    try {
+      const matches = await findLyrics({ ...wanted, durationSec: src.durationSec || null });
+      if (mine !== seq) return;
+      lyricsFound.set(sid, { about, ...wanted, matches });
+      show(matches);
+    } catch {
+      if (mine === seq) status.textContent = 'Couldn’t reach the lyrics search. Try again, or paste them below.';
+    } finally {
+      if (mine === seq) findBtn.disabled = false;
+    }
+  }
+
+  const text = textarea({ placeholder: 'Paste the lyrics. Blank lines keep the verses apart, and [0:12.30] times work too.', style: { minHeight: '160px' } });
+  const file = h('input', { type: 'file', accept: '.lrc,.txt,text/plain', hidden: true, onchange: async (e) => { if (e.target.files[0]) text.value = await e.target.files[0].text(); } });
+  const usePasted = () => {
+    const format = detectFormat(text.value);
+    const parsed = parseTranscript(text.value, format === 'text' ? 'lyrics' : format); // lyrics go line by line, not by sentence
+    if (!parsed.segments.length) return toast('No lines found in that. Paste the lyrics themselves.');
+    keep({ sourceId: sid, format: parsed.format, segments: parsed.segments, addedAt: Date.now() });
+  };
+
+  if (before) show(before.matches);
+  else if (title.value.trim()) search();
+  else { status.textContent = 'Type the song’s title to look for its lyrics.'; }
+  return h(bare ? 'div' : 'section', { class: `${bare ? '' : 'card pad '}stack` },
+    !bare && h('h2', null, 'Add the lyrics'),
+    h('div', { class: 'lyrics-find' }, field('Song', title), field('Artist', artist), findBtn),
+    status, list,
+    h('details', { class: 'lyrics-paste' }, h('summary', { class: 'small' }, 'Paste or load lyrics instead'),
+      h('div', { class: 'stack s' }, text,
+        h('div', { class: 'row wrap' }, smallButton('Use this text', { type: 'button', class: 'btn-small solid', onclick: usePasted }), h('label', { class: 'btn-small' }, 'Load a file', file)))));
+}
+
+/** Other lyrics for a song that already has some; the old ones come back with Undo. */
+function lyricsSheet(app, l, src) {
+  const s = sheet(h('div', { class: 'stack' },
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Find lyrics'), h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    addLyricsCard(app, l, src, { bare: true, onDone: () => s.close() })), { label: 'Find lyrics' });
+}
+
 /* ── The capture sheet ────────────────────────────────────────────────────────────────────── */
 
-export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onSaved, replay }) {
+export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onSaved, replay, timeline = null, audioDuration = null }) {
   // Redesigned capture sheet: inline tappable sentence for effortless phrase selection, 1-tap idiom
   // suggestion when a known phrase matches around the tapped word, homograph switcher for ambiguous
   // forms, and live stage-aware actions (never allowing "I know it" or duplicate "Learn it" on a
@@ -854,7 +1153,9 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   const freqMeaning = (key) => q.bundledMeaning(store, l.id, key) || '';
   const meaningPlaceholder = () => freqMeaning(lemma.value.trim() || tapped()) || 'in your words';
   const meaning = input({ value: word()?.meaning || '', placeholder: meaningPlaceholder() });
-  const hasTime = seg.t != null && !!src.youtubeId;
+  // Can this moment be a listening card? Only on a player that plays clips, in time with these lines.
+  const clipTr = store.get(`transcript:${src.id}`);
+  const hasTime = canClipCapture({ t: seg.t, timeline }, src, clipTr) && !(timeline === 'rss' && hasTimingDrift(src, clipTr, audioDuration));
   const lookup = h('a', { target: '_blank', rel: 'noopener', class: 'small sv-lookup' }, 'look it up', icon('external', 13));
   // The stage a new (or known) word starts at: her pick, never below what it has already earned.
   const target = () => fold(lemma.value.trim() || tapped());
@@ -986,7 +1287,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
               draw();
             },
           }, `Reset to “${origText}”`)),
-        hasTime && replay && h('button', { type: 'button', class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · `, icon('play', 12), ' replay this line')),
+        seg.t != null && replay && h('button', { type: 'button', class: 'btn-link tiny', style: { alignSelf: 'flex-start', textDecoration: 'none' }, onclick: () => replay(seg.t, seg.end ?? seg.t + 4) }, `${formatTime(seg.t)} · `, icon('play', 12), ' replay this line')),
       idiom && h('button', {
         type: 'button', class: 'sv-idiom',
         onclick: () => {
@@ -1084,7 +1385,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   });
 
   function newCapture(withMeaning) {
-    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: withMeaning ? meaning.value.trim() : '', url: src.url || null, now: Date.now() });
+    const capture = captureFromSegment({ id: newId(), lang: l.id, sourceId: src.id, segments: segs, segIndex: picked.seg, start: a, end: b, lemma: lemma.value.trim() || tapped(), meaning: withMeaning ? meaning.value.trim() : '', url: src.url || null, timeline: seg.t != null ? timeline : null, now: Date.now() });
     if (capture.page == null && src.type === 'book' && src.progress) capture.page = src.progress;
     return capture;
   }
@@ -1170,7 +1471,7 @@ export function inboxView(app, { lang: id }) {
   const waysFor = (c) => {
     const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
     const st = c.lemma ? q.stageMap(store, id).get(fold(c.lemma)) ?? 0 : 0;
-    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!clozeParts(c), hasTime: c.t != null && !!src?.youtubeId, stage: st, prefs: q.settings(store).practice });
+    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!clozeParts(c), hasTime: canClipCapture(c, src, store.get(`transcript:${c.sourceId}`)), stage: st, prefs: q.settings(store).practice });
   };
 
   const row = (c) => {

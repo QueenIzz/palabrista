@@ -12,7 +12,9 @@ import { schedule, whenLabel } from '../../model/fsrs.js';
 import { exampleFor, clozeParts, conjExample } from '../../model/capture.js';
 import { patternExample } from '../../model/patterns.js';
 import { formatTime } from '../../model/transcript.js';
-import { youtubePlayer, videoPlayer } from '../youtube.js';
+import { playableOf, canClipCapture } from '../../model/playable.js';
+import { videoPlayer } from '../youtube.js';
+import { mountPlayer } from '../player.js';
 import { getBlob } from '../recorder.js';
 import { speakButton } from '../speech.js';
 import { mistakeSheet, alsoRight } from './mistakes.js';
@@ -173,6 +175,9 @@ export function reviewView(app, params, query) {
     const caps = word.lemma ? q.captures(store, card.lang).filter((c) => c.lemma === word.lemma) : [];
     const cap = card.captureId ? store.get(`capture:${card.captureId}`) : exampleFor(card, caps, word);
     const src = cap?.sourceId ? store.get(`source:${cap.sourceId}`) : null;
+    const srcTr = src ? store.get(`transcript:${src.id}`) : null;
+    const clipPlayable = canClipCapture(cap, src, srcTr) ? playableOf(src) : null;
+    const ownClip = !!cap?.recording && (card.kind === 'sign-produce' || !src?.youtubeId);
     // Pattern cards: a structure, a different example sentence each time.
     const pat = card.patternKey ? q.patterns(store, card.lang).find((p) => p.key === card.patternKey) || { name: '?', examples: [] } : null;
     const pex = pat ? patternExample(card, pat) || { text: '', en: '' } : null;
@@ -199,7 +204,7 @@ export function reviewView(app, params, query) {
         if (playNow) playCurrentClip();
         return;
       }
-      if (cap?.recording && (card.kind === 'sign-produce' || !src?.youtubeId)) {
+      if (ownClip) {
         isLocalClip = true;
         if (playNow) clipPending = true;
         if (clipBox.dataset.loading) return;
@@ -210,17 +215,22 @@ export function reviewView(app, params, query) {
           player = videoPlayer(clipBox, URL.createObjectURL(b), { onError: () => { if (!destroyed && tok === cardToken) { speechErr = 'Tap the video or Play again to start the sound.'; draw(); } } });
           if (clipPending) { clipPending = false; player.play(); }
         });
-      } else if (src?.youtubeId && cap?.t != null) {
+      } else if (clipPlayable) {
         isLocalClip = false;
         const from = Math.max(0, cap.t - 0.3);
         const end = (cap.end ?? cap.t + 5) + 0.3;
-        player = youtubePlayer(clipBox, src.youtubeId, { start: cap.t, autoplay: playNow });
+        const audio = clipPlayable.kind === 'audio';
+        clipBox.classList.toggle('clip-audio', audio);
+        player = mountPlayer(clipBox, clipPlayable, {
+          start: cap.t, autoplay: playNow,
+          onError: audio ? (e) => { if (!destroyed && tok === cardToken) { speechErr = e.code === 'blocked' ? e.message : 'This audio could not load.'; draw(); } } : undefined,
+        });
         if (playNow) player.playClip(from, end);
       } else clipBox.replaceChildren(h('div', { class: 'pad small', style: { color: '#fff' } }, src?.url ? ['Open ', h('a', { href: src.url, target: '_blank', style: { color: '#fff' } }, src.title), cap?.t != null ? ` at ${formatTime(cap.t)}` : ''] : 'No clip saved for this one.'));
     };
     const playCurrentClip = () => {
       if (!player) return mountClip(true);
-      if (!isLocalClip && cap?.t != null && src?.youtubeId) player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3);
+      if (!isLocalClip && clipPlayable) player.playClip(Math.max(0, cap.t - 0.3), (cap.end ?? cap.t + 5) + 0.3);
       else player.playClip?.(0, 9999);
     };
     const playTap = () => {
@@ -263,9 +273,20 @@ export function reviewView(app, params, query) {
         card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue),
         meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
-      // No autoplay with sound (phones block it): prepare the player quietly and start from her tap.
-      front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'), clipBox, playBtn());
-      mountClip(false);
+      front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'));
+      if (clipPlayable || ownClip) {
+        // No autoplay with sound (phones block it): prepare the player quietly and start from her tap.
+        front.push(clipBox, playBtn());
+        mountClip(false);
+      } else {
+        // The clip is gone (the audio was removed, or cut differently): the device's voice reads the
+        // sentence instead, with her word left blank until she answers so it's still a listening card.
+        const parts = cap && clozeParts(cap);
+        front.push(cap?.sentence
+          ? h('div', { class: 'with-speak' }, h('h1', { class: 'prompt cloze' }, parts ? [parts.before, h('span', { class: 'blank' }, shown ? parts.answer : '\u00A0'), parts.after] : cap.sentence), say(cap.sentence, cl, 'Hear the sentence'))
+          : h('span', { class: 'muted' }, 'No clip saved for this one.'),
+        src?.url && h('a', { class: 'small', href: src.url, target: '_blank', rel: 'noopener' }, 'Open the source ', icon('external', 13)));
+      }
     } else if (card.kind === 'sign-recognize') {
       front.push(clipBox, h('h1', { class: 'prompt', style: { fontSize: '26px' } }, 'What does this sign mean?'), playBtn());
       mountClip(false);

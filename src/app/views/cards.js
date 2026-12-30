@@ -9,6 +9,7 @@ import { mistakeSheet } from './mistakes.js';
 import { patternSheet } from './patterns.js';
 import { PATTERN_Q } from '../../model/patterns.js';
 import { isResolved } from '../../model/mistakes.js';
+import { canClipCapture } from '../../model/playable.js';
 
 export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
@@ -229,7 +230,8 @@ export function cardEditor(app, c, done = () => {}) {
   }
   const lemma = lemmaOf(c);
   const w = c.wordKey ? store.get(c.wordKey) : null;
-  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && (c.kind === 'cloze' ? (x.sentence && x.span) : c.kind === 'listen' ? x.t != null : x.sentence));
+  const canClip = (x) => canClipCapture(x, x.sourceId ? store.get(`source:${x.sourceId}`) : null, x.sourceId ? store.get(`transcript:${x.sourceId}`) : null);
+  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && (c.kind === 'cloze' ? (x.sentence && x.span) : c.kind === 'listen' ? canClip(x) : x.sentence));
   const autoFront = { recognize: lemma, produce: w?.meaning, 'sign-produce': w?.meaning || lemma.toUpperCase(), cloze: 'the sentence with a blank' }[c.kind] || '';
   const autoBack = { recognize: w?.meaning, produce: lemma, cloze: lemma, 'sign-recognize': lemma.toUpperCase(), 'sign-produce': lemma.toUpperCase(), listen: lemma }[c.kind] || '';
   const front = input({ value: c.front || '', placeholder: autoFront || 'as it is', disabled: c.kind === 'cloze' || c.kind === 'listen' || c.kind === 'sign-recognize' || c.kind === 'fix' || null });

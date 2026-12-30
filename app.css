@@ -284,6 +284,38 @@ button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
   .reader-grid .transcript { max-height: calc(100vh - 140px); }
 }
 
+/* a song or a podcast: what's playing, a short player, and the controls it has */
+.audio-stage { display: flex; flex-direction: column; gap: var(--s3); }
+.audio-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.audio-art { position: relative; width: 56px; height: 56px; flex: none; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--sky3); color: var(--slate); }
+.audio-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.audio-about { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.audio-title { font-family: var(--title); font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.audio-open { flex: none; }
+.player-audio { width: 100%; }
+.player-audio.embed { min-height: 152px; }
+.player-audio iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
+.player-audio audio { display: block; width: 100%; }
+.player-audio .player-off { padding: var(--s4); border-radius: 12px; background: var(--soft); color: var(--muted); font-size: 13px; }
+.preview-note { padding: var(--s2) var(--s3); border-radius: 12px; background: var(--rose-soft); color: var(--rose-ink); font-size: 13px; line-height: 18px; }
+.line.stanza-start { margin-top: var(--s4); }
+.lyrics-panel .line-x { font-size: 17px; }
+.lyrics-find { display: flex; flex-direction: column; gap: var(--s3); }
+.lrclib-list { display: flex; flex-direction: column; gap: var(--s2); }
+.lrclib-list:empty { display: none; }
+.lrclib-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; }
+.lrclib-about { flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.lrclib-kind.synced { background: var(--active-bg); color: var(--active-ink); }
+.lrclib-row .btn-small { margin-left: auto; }
+.lyrics-paste summary { cursor: pointer; color: var(--muted); font-weight: 700; }
+.lyrics-paste[open] summary { margin-bottom: var(--s3); }
+@media (min-width: 900px) {
+  .audio-art { width: 72px; height: 72px; }
+  .audio-title { font-size: 20px; }
+  .lyrics-find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lyrics-find .btn-coral { grid-column: 1 / -1; }
+}
+
 /* review */
 .rcard { min-height: 440px; border-radius: 20px; border: 1px solid rgba(24, 34, 38, .08); background: #fff; box-shadow: var(--shadow); padding: 26px 24px 20px; display: flex; flex-direction: column; gap: 14px; }
 .prompt { margin: 0; font-family: var(--title); font-size: 34px; line-height: 1.12; font-weight: 750; letter-spacing: -.03em; }
@@ -300,6 +332,9 @@ button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
 .progress > div { height: 100%; border-radius: 999px; background: var(--slate); }
 .clip { border-radius: 16px; overflow: hidden; background: var(--sky1); aspect-ratio: 16 / 9; position: relative; }
 .clip iframe, .clip video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* a podcast's clip is only sound: no 16:9 box */
+.clip.clip-audio { aspect-ratio: auto; background: var(--soft); padding: var(--s2); }
+.clip-audio audio { display: block; width: 100%; }
 
 /* words */
 .dots { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }

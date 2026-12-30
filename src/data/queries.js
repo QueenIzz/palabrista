@@ -7,6 +7,7 @@ import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../
 import { cardsFromCapture, defaultPracticeKinds, WORD_KINDS, PRODUCTION } from '../model/capture.js';
 import { review as fsrsReview, newSchedule, W as FSRS_W } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
+import { findSourceForMedia } from '../model/media.js';
 import { fold } from '../model/text.js';
 import { nameFinder } from '../model/names.js';
 import { isResolved, mistakeSeenAt } from '../model/mistakes.js';
@@ -1418,7 +1419,9 @@ export function fileArrivals(store, now = Date.now(), only = ONLY_LANG) {
     const raw = store.get(key);
     if (!raw?.arrived || parked.has(raw.lang)) continue;
     const langId = ids.includes(raw.lang) ? raw.lang : ids[0];
-    const { capture, source } = normalizeArrival(raw, { lemmatize: lemmatizer(store, langId), langs: ids, fallbackLang: ids[0], now });
+    // An item saved before Spotify links were normalized is found by where its link points, not its id.
+    const findSource = (m) => findSourceForMedia(store.list('source:').filter((s) => s.lang === langId), m);
+    const { capture, source } = normalizeArrival(raw, { lemmatize: lemmatizer(store, langId), langs: ids, fallbackLang: ids[0], now, findSource });
     if (source && !store.has(`source:${source.id}`)) store.put(`source:${source.id}`, source);
     if (capture.lemma) ensureWord(store, capture.lang, capture.lemma, { now });
     store.put(key, capture);
