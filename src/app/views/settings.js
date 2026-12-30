@@ -28,12 +28,13 @@ function randomToken() {
 }
 
 // Spanish-only hides everything about choosing a language (why: model/features.js).
-const SECTIONS = [['you', 'You'], ...(ONLY_LANG ? [] : [['languages', 'Languages']]), ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
+const SECTIONS = [['you', 'You'], ...(ONLY_LANG ? [] : [['languages', 'Languages']]), ['study', 'Study'], ['capture', 'Save words from anywhere'], ['ai', 'AI assistant connector'], ['spotify', 'Spotify'], ['account', 'Account & sync'], ['backup', 'Backup'], ['help', 'Help']];
 const stepRow = (n, text, action) => h('div', { class: 'set-step' }, h('span', { class: 'help-n s' }, n), h('span', { class: 'grow' }, text), action);
 
 // Keep newly minted one-time secrets visible across background sync rerenders while the user copies them.
 let recentToken = null; // { userId, token }
 let recentLink = null; // { userId, url }
+let spotifyPaste = { value: '', error: '' }; // the code she's pasting, and why the last try didn't work
 
 export function settingsView(app, params, query) {
   const { store, cloud } = app;
@@ -178,6 +179,75 @@ export function settingsView(app, params, query) {
       })) : h('p', { class: 'small', style: { margin: 0 } }, 'Sign in first.'),
     linkOut);
 
+  // Spotify: the sign-in lives on this device only (spotifyAuth.js)
+  const spotifyCard = (langId) => {
+    const sp = app.spotify;
+    const privacy = h('p', { class: 'sp-note' }, 'Your Spotify sign-in stays on this device only and is cleared when you sign out of Palabrista.');
+    const body = () => {
+      if (!sp?.configured?.()) {
+        return h('p', { class: 'sp-status sp-note' }, h('span', null, 'Spotify connect isn’t turned on yet — add a Spotify Client ID in ', h('code', { class: 'kbd-code' }, 'src/app/spotifyConfig.js'), ' to enable it. You can still paste Spotify links in your Library.'));
+      }
+      if (!user) {
+        return [h('p', { class: 'sp-status sp-note' }, 'Sign in to Palabrista first so your Spotify connection stays tied to your account on this device.'),
+          h('div', null, smallButton('Sign in', { href: '#/signin' }))];
+      }
+      if (sp.connected()) {
+        const acc = sp.account();
+        return [
+          h('div', { class: 'sp-status on' },
+            h('span', { class: 'sp-dot', 'aria-hidden': 'true' }),
+            h('b', { class: 'sp-who' }, acc?.displayName ? `Connected as ${acc.displayName}` : 'Connected to Spotify'),
+            acc?.product === 'premium' && h('span', { class: 'sp-plan' }, 'Spotify Premium'),
+            h('button', { type: 'button', class: 'btn-small sp-off', onclick: () => { sp.disconnect(); toast('Spotify disconnected.'); app.rerender(); } }, 'Disconnect')),
+          privacy,
+          langId && h('div', null, smallButton('Import from Spotify →', { href: `#/l/${langId}/library?spotify=import` })),
+        ];
+      }
+      const connect = h('button', { type: 'button', class: 'btn-coral', onclick: async () => {
+        connect.disabled = true;
+        try {
+          const url = await sp.startConnect();
+          spotifyPaste = { value: '', error: '' };
+          location.assign(url);
+          // Still here? On iPhone, Spotify opened over the app: have the box for the code ready.
+          setTimeout(() => location.hash.startsWith('#/settings') && !spotifyPaste.value && app.rerender(), 1500);
+        } catch (e) {
+          connect.disabled = false;
+          toast(e.message);
+        }
+      } }, 'Connect Spotify');
+      return [h('div', null, connect), privacy, sp.hasPendingAuth() && pasteCard()];
+    };
+    const pasteCard = () => {
+      const error = h('p', { class: 'sp-error', role: 'alert' }, spotifyPaste.error);
+      const box = input({ class: 'inp sp-code', value: spotifyPaste.value, placeholder: 'Paste code from Spotify', 'aria-label': 'Code from Spotify', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: (e) => { spotifyPaste.value = e.target.value; } });
+      const done = h('button', { type: 'submit', class: 'btn-coral' }, 'Finish connecting');
+      const say = (text) => { error.textContent = spotifyPaste.error = text; };
+      return h('form', { class: 'sp-paste', onsubmit: async (e) => {
+        e.preventDefault();
+        if (done.disabled) return;
+        done.disabled = true;
+        say('');
+        try {
+          const { account: acc } = await sp.finishCallback(box.value);
+          spotifyPaste = { value: '', error: '' };
+          toast(acc?.displayName ? `Spotify connected as ${acc.displayName}.` : 'Spotify connected.');
+          if (location.hash.startsWith('#/settings')) app.rerender();
+        } catch (err) {
+          say(err.message);
+          done.disabled = false;
+        }
+      } },
+      h('h3', null, 'Finish connecting on iPhone'),
+      h('p', { class: 'small muted', style: { margin: 0 } }, 'If Spotify opened in Safari, paste the code you copied here.'),
+      box, error, h('div', null, done));
+    };
+    return h('section', { class: 'card pad stack set-card', id: 'set-spotify' },
+      h('h2', null, 'Spotify'),
+      h('p', { class: 'small muted', style: { margin: 0 } }, 'Import liked songs, playlists, saved podcast episodes and what’s playing right now into your Library.'),
+      body());
+  };
+
   // backup
   const backup = h('section', { class: 'card pad stack set-card', id: 'set-backup' },
     h('h2', null, 'Backup'),
@@ -277,6 +347,7 @@ export function settingsView(app, params, query) {
       h('div', null, smallButton('+ Add a language', { onclick: () => addLangSheet(app) }))),
     capture: tokenCard,
     ai: claudeCard,
+    spotify: spotifyCard(curLang?.id),
     backup,
     help: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Help'),
       h('div', { class: 'row wrap' }, smallButton('How Palabrista works', { onclick: () => openHelp(0) }), smallButton('Shortcuts and tips', { onclick: () => openHelp('tips') })),

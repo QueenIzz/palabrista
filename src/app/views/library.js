@@ -6,7 +6,7 @@ import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, st
 import { newId } from '../../data/keys.js';
 import { tokenize, fold, findPhrases, suggestIdiom, sentenceAround } from '../../model/text.js';
 import { parseTranscript, detectFormat, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
-import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection } from '../../model/media.js';
+import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection, sourceFromSpotifyItem } from '../../model/media.js';
 import { playableOf, canClipCapture, transcriptOffsetSec, effectiveSegmentTime, hasTimingDrift } from '../../model/playable.js';
 import { buildLrclibGetUrl, buildLrclibSearchUrl, cleanTrackTitle, rankLrclibMatches, transcriptFromLrclib } from '../../model/lyrics.js';
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
@@ -188,6 +188,15 @@ export function libraryView(app, { lang: id }, query) {
     h('b', { class: 'small' }, 'Tip: transcripts for any YouTube video'),
     h('span', { class: 'small muted' }, 'The ', h('a', { href: 'https://chromewebstore.google.com/detail/youtube-transcript/jgibaoklabopileepldnlkbbcibhbgmd', target: '_blank', rel: 'noopener', style: { fontWeight: 800 } }, 'YouTube Transcript'), ' extension copies the captions. Paste them on the video’s page and every word becomes tappable.'));
 
+  const canImport = !!app.spotify?.configured?.();
+  if (query.spotify === 'import') {
+    // Asked for by the address (Settings): once, so take it out of there first.
+    const { spotify: _, ...rest } = query;
+    const clean = `#/l/${id}/library${Object.keys(rest).length ? `?${new URLSearchParams(rest)}` : ''}`;
+    history.replaceState(null, '', clean);
+    setTimeout(() => location.hash === clean && !document.querySelector('.sheet-wrap') && spotifyImportSheet(app, l), 0);
+  }
+
   const chip = (label, on, to) => h('a', { class: `chip-p${on ? ' on' : ''}`, href: href(to) }, label);
   const filters = h('div', { class: 'row lib-filters' },
     h('div', { class: 'chips nowrap' },
@@ -213,7 +222,7 @@ export function libraryView(app, { lang: id }, query) {
         wide: true,
         body: [
           h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')),
-            h('div', { class: 'row', style: { gap: '10px' } }, h('a', { class: 'btn-white main', href: `#/l/${id}/library/new` }, '+ Add to library'), h('button', { class: 'btn-glass', onclick: findSheet }, icon('search', 16), ' Find something new'))),
+            h('div', { class: 'row', style: { gap: '10px' } }, h('a', { class: 'btn-white main', href: `#/l/${id}/library/new` }, '+ Add to library'), h('button', { class: 'btn-glass', onclick: findSheet }, icon('search', 16), ' Find something new'), canImport && h('button', { class: 'btn-glass', onclick: () => spotifyImportSheet(app, l) }, icon('music', 16), ' Import from Spotify'))),
           h('div', { class: 'lib-grid' },
             h('div', { class: 'stack' }, heroCard, filters, shown.length ? h('div', { class: 'lib-cards' }, shown.map(card)) : !hero && empty),
             h('div', { class: 'stack' }, inboxCard, findCard, tip)),
@@ -225,6 +234,7 @@ export function libraryView(app, { lang: id }, query) {
   return {
     el: screen({
       body: [h('div', { class: 'row between lib-head' }, h('div', null, h('p', { class: 'kicker' }, kicker), h('h1', { class: 'title' }, 'Library')), h('div', { class: 'row', style: { gap: '8px' } }, h('button', { class: 'round glass', 'aria-label': 'Find something new', onclick: findSheet }, icon('search', 18)), h('a', { class: 'round add-round', href: `#/l/${id}/library/new`, 'aria-label': 'Add to library' }, icon('plus', 20)))),
+        canImport && h('button', { class: 'sp-open glass', onclick: () => spotifyImportSheet(app, l) }, icon('music', 16), 'Import from Spotify', h('span', { 'aria-hidden': 'true' }, '→')),
         heroCard, inboxCard, filters, shown.length ? h('div', { class: 'stack s' }, shown.map(row)) : !hero && empty, findCard, tip],
       nav: langNav(id, 'library', () => app.go(`#/l/${id}/library/new`)),
     }),
@@ -255,6 +265,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const typeRow = h('div', { class: 'toggles' });
   const statusRow = h('div', { class: 'toggles' });
   const detected = h('span', { class: 'small muted' });
+  const importRow = h('div', { hidden: true }); // under the hint, for a link to a whole list
   const textBox = textarea({ class: 'inp area add-text', placeholder: 'Paste a story, an article or a chapter. Blank lines keep your paragraphs.' });
   const textCount = h('span', { class: 'tiny muted' });
   const fileText = textarea({ class: 'inp area add-text' });
@@ -289,6 +300,16 @@ export function newSourceView(app, { lang: id, source: sid }) {
     if (m.spotifyType !== 'short') return '';
     return app.cloud?.user?.() ? 'Spotify short link: looking it up…' : 'Spotify short link: paste the full open.spotify.com link, or sign in so Palabrista can resolve it.';
   };
+  const offerImport = (m) => {
+    importRow.hidden = !isSpotifyCollection(m);
+    if (importRow.hidden) return;
+    const playlist = m.spotifyType === 'playlist';
+    fill(importRow, smallButton('Open Import from Spotify →', { type: 'button', onclick: () => spotifyImportSheet(app, l, {
+      initialTab: playlist ? 'playlists' : m.spotifyType === 'show' ? 'episodes' : 'liked',
+      playlistId: playlist ? m.spotifyId : null,
+      playlistName: playlist ? title.value.trim() : '',
+    }) }));
+  };
   const lookUpSpotify = (m) => {
     metaJob = spotifyMeta(app, m).then((got) => {
       if (parseMediaUrl(normLink(link.value))?.url !== m.url) return; // she has moved on to another link
@@ -302,6 +323,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
         link.value = got.url;
         st.type = typeForLink(real);
         detected.textContent = spotifyNote(real);
+        offerImport(real);
         drawChoices();
       }
       if (got.title && (!title.value.trim() || title.value === linkTitle)) title.value = linkTitle = got.title;
@@ -310,6 +332,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   link.addEventListener('input', () => {
     metaJob = null;
     const m = parseMediaUrl(normLink(link.value));
+    offerImport(m);
     if (!m) return (detected.textContent = '');
     st.type = typeForLink(m);
     if (m.kind === 'spotify' && (m.spotifyType === 'short' || m.spotifyId?.length >= 22)) lookUpSpotify(m);
@@ -407,7 +430,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
             if (k === 'text') textBox.focus();
           },
         }, t))),
-      mode === 'link' && [field('Link', link), detected],
+      mode === 'link' && [field('Link', link), detected, importRow],
       mode === 'text' && h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'The text · a story, an article, a chapter'), textBox, textCount),
       mode === 'file' && fileBox(),
       h('label', { class: 'field' }, h('span', { class: 'field-l' }, mode === 'link' ? 'Title' : 'Title · optional'), title),
@@ -549,6 +572,181 @@ async function spotifyMeta(app, m) {
   } catch {
     return null;
   }
+}
+
+/* ── Import from Spotify ──────────────────────────────────────────────────────────────────── */
+
+const IMPORT_TABS = [['liked', 'Liked Songs'], ['playlists', 'Playlists'], ['episodes', 'Saved Episodes'], ['now', 'Now Playing']];
+const IMPORT_EMPTY = {
+  liked: 'No liked songs yet. Songs you like in Spotify show up here.',
+  playlists: 'No playlists yet. Ones you make or follow in Spotify show up here.',
+  episodes: 'No saved episodes yet. Episodes you save in Spotify show up here.',
+  now: 'Nothing is playing right now. Start something in Spotify, then check again.',
+  playlist: 'Nothing to import from this playlist.',
+};
+const EDITORIAL = 'Spotify hides its own editorial playlists from personal apps — copy songs into one of your own playlists to import them.';
+
+/** Her liked songs, playlists, saved episodes and what's playing, each one tap from the Library. */
+export function spotifyImportSheet(app, l, { initialTab = 'liked', playlistId = null, playlistName = '' } = {}) {
+  const { store } = app;
+  const sp = app.spotify;
+  const show = (...body) => sheet(h('div', { class: 'stack sp-import' },
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Import from Spotify'), h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    body), { label: 'Import from Spotify', onClose: () => { closed = true; } });
+  const settingsButton = (label) => h('button', { type: 'button', class: 'btn-coral', onclick: () => { s.close(); app.go('#/settings?s=spotify'); } }, label);
+  const message = (text, action, title) => h('div', { class: 'sp-empty', role: 'status' }, title && h('b', null, title), h('p', { class: 'sp-note' }, text), action);
+  let closed = false;
+  let s;
+  if (!sp?.connected?.()) {
+    s = show(message('Connect it once in Settings, then add your liked songs, playlists and saved podcast episodes from here.', settingsButton('Open Settings → Spotify'), 'Connect Spotify first'));
+    return s;
+  }
+
+  let tab = IMPORT_TABS.some(([k]) => k === initialTab) ? initialTab : 'liked';
+  let playlist = playlistId ? { id: playlistId, name: playlistName } : null; // the one she's looking into
+  const nowBox = h('div', { class: 'sp-now', hidden: true });
+  const tabsBox = h('div', { class: 'seg-pill sp-tabs', role: 'group', 'aria-label': 'What to import' });
+  const listBox = h('div', { class: 'sp-list' });
+
+  /* one item */
+  const find = (item) => findSourceForMedia(q.sources(store, l.id), parseMediaUrl(item.url));
+  const buttons = []; // the same song can be in the banner and in a list: they change together
+  const add = (item) => {
+    const existing = find(item);
+    let sid = existing?.id || sourceIdForUrl(parseMediaUrl(item.url));
+    if (!existing && store.has(`source:${sid}`)) sid = newId(); // another language's
+    const src = sourceFromSpotifyItem(item, { lang: l.id, existing, id: sid });
+    store.put(`source:${src.id}`, src);
+    feel.check(store);
+    for (const b of buttons) if (b.url === item.url) b.sync();
+    toast(['Added “', src.title, '” to Library. ', h('a', { href: `#/l/${l.id}/source/${src.id}` }, h('b', null, 'Open →'))]);
+  };
+  const addButton = (item) => {
+    let justAdded = 0; // a double tap on Add shouldn't leave the sheet
+    const btn = h('button', { type: 'button', onclick: () => {
+      const src = find(item);
+      if (!src) { justAdded = Date.now(); add(item); } else if (Date.now() - justAdded > 700) app.go(`#/l/${l.id}/source/${src.id}`);
+    } });
+    const sync = () => {
+      const added = !!find(item);
+      btn.className = `btn-small ${added ? 'sp-added' : 'sp-add'}`;
+      btn.textContent = added ? 'Added ✓' : '+ Add';
+      btn.setAttribute('aria-label', added ? `${item.title}: already in your Library, open it` : `Add ${item.title}`);
+    };
+    sync();
+    buttons.push({ url: item.url, sync });
+    return btn;
+  };
+  const art = (src, ic) => h('span', { class: 'sp-art' }, icon(ic, 20), src && h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() }));
+  const text = (title, sub) => h('span', { class: 'sp-text' }, h('b', { class: 'ellipsis' }, title), h('span', { class: 'small muted ellipsis' }, sub));
+  const itemRow = (item, { kind = false } = {}) => h('div', { class: 'sp-row' },
+    art(item.artwork, item.type === 'song' ? 'music' : 'pod'),
+    text(item.title, [item.artist || item.showTitle, kind && SHORT[item.type], formatTime(item.durationSec)].filter(Boolean).join(' · ')),
+    addButton(item));
+  const playlistRow = (p) => h('button', { type: 'button', class: 'sp-row', onclick: () => { playlist = p; draw(); } },
+    art(p.image, 'music'), text(p.name || 'Untitled playlist', [p.owner, p.count != null && plural(p.count, 'item')].filter(Boolean).join(' · ')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
+
+  /* what's playing: the banner on top, and its own tab */
+  const now = { item: null, loading: false, loaded: false, error: null };
+  const loadNow = async () => {
+    if (now.loading) return;
+    Object.assign(now, { loading: true, error: null });
+    if (tab === 'now') drawList();
+    try {
+      now.item = await sp.getNowPlaying();
+      now.loaded = true;
+    } catch (e) {
+      now.error = e;
+    }
+    now.loading = false;
+    if (closed) return;
+    drawNow();
+    if (tab === 'now') drawList();
+  };
+  const drawNow = () => {
+    nowBox.hidden = !now.item || tab === 'now'; // that tab says it already
+    if (!nowBox.hidden) fill(nowBox, h('span', { class: 'sp-now-l' }, 'Playing now'), itemRow(now.item, { kind: true }));
+  };
+
+  /* the lists, each kept while the sheet is open */
+  const lists = new Map(); // tab or playlist → { rows, seen, next, loading, error }
+  const listKey = () => (tab === 'playlists' && playlist ? `playlist:${playlist.id}` : tab);
+  const loadList = async (key) => {
+    if (!lists.has(key)) lists.set(key, { rows: [], seen: new Set(), next: 0, loading: false, error: null });
+    const list = lists.get(key);
+    if (list.loading || list.next == null) return;
+    Object.assign(list, { loading: true, error: null });
+    if (listKey() === key) drawList();
+    try {
+      const opts = { offset: list.next };
+      const page = await (key === 'liked' ? sp.getLikedSongs(opts) : key === 'episodes' ? sp.getSavedEpisodes(opts) : key === 'playlists' ? sp.getPlaylists(opts) : sp.getPlaylistItems(key.slice('playlist:'.length), opts));
+      for (const item of page.items) {
+        if (list.seen.has(item.url)) continue; // twice in a playlist, or the list moved between pages
+        list.seen.add(item.url);
+        list.rows.push(key === 'playlists' ? playlistRow(item) : itemRow(item));
+      }
+      list.next = page.nextOffset;
+    } catch (e) {
+      list.error = e;
+    }
+    list.loading = false;
+    if (!closed && listKey() === key) drawList();
+  };
+
+  const problem = (e, retry) => {
+    if (e.code === 'reconnect_required' || e.code === 'not_connected') return message('Spotify needs you to connect again. Everything you already added is safe.', settingsButton('Reconnect in Settings →'));
+    if (e.code === 'editorial_playlist') return message(EDITORIAL);
+    return message(e.message, smallButton('Try again', { type: 'button', onclick: retry }));
+  };
+  const loadingNote = () => h('p', { class: 'sp-note sp-loading', role: 'status' }, 'Asking Spotify…');
+
+  function drawList() {
+    if (tab === 'now') {
+      fill(listBox, now.loading ? loadingNote() : now.error ? problem(now.error, loadNow)
+        : now.item ? [itemRow(now.item, { kind: true }), h('div', { class: 'sp-more' }, smallButton('Check again', { type: 'button', onclick: loadNow }))]
+          : message(IMPORT_EMPTY.now, smallButton('Check again', { type: 'button', onclick: loadNow })));
+      return;
+    }
+    const key = listKey();
+    const list = lists.get(key);
+    const more = () => loadList(key);
+    fill(listBox,
+      tab === 'playlists' && playlist && h('div', { class: 'sp-crumb' },
+        h('button', { type: 'button', class: 'btn-small plain', onclick: () => { playlist = null; draw(); } }, '← All playlists'),
+        playlist.name && h('b', { class: 'ellipsis' }, playlist.name)),
+      list?.rows,
+      !list || list.loading ? loadingNote()
+        : list.error ? problem(list.error, more)
+          : list.next != null ? h('div', { class: 'sp-more' }, smallButton('Load more', { type: 'button', onclick: more }))
+            : !list.rows.length && message(IMPORT_EMPTY[tab === 'playlists' && playlist ? 'playlist' : tab]));
+  }
+
+  function draw() {
+    fill(tabsBox, IMPORT_TABS.map(([k, label]) => h('button', {
+      type: 'button', class: `seg-pill-b${tab === k ? ' on' : ''}`, 'aria-pressed': String(tab === k),
+      onclick: () => {
+        if (k === tab && !(k === 'playlists' && playlist)) return;
+        playlist = null;
+        tab = k;
+        draw();
+        tabsBox.querySelector('.on')?.focus({ preventScroll: true });
+      },
+    }, label)));
+    drawNow();
+    drawList();
+    if (tab === 'now') {
+      if (!now.loaded && !now.loading && now.error?.code !== 'quota_exceeded') loadNow();
+      return;
+    }
+    // Coming back to a list that failed tries it again, except when Spotify's limit is used up.
+    const list = lists.get(listKey());
+    if (!list || (list.error && list.error.code !== 'quota_exceeded')) loadList(listKey());
+  }
+
+  s = show(nowBox, tabsBox, listBox);
+  draw();
+  if (tab !== 'now') loadNow();
+  return s;
 }
 
 /* ── A source: player + transcript reader ─────────────────────────────────────────────────── */

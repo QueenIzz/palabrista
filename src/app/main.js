@@ -11,8 +11,9 @@ import { ensureConjCards } from './views/conjugation.js';
 import { loadLists, listsReady } from '../data/wordlists.js';
 import { clearSubjCache } from '../model/patterns.js';
 import { createCloud } from './cloud.js';
+import { createSpotifyAuth, CALLBACK_KEY } from './spotifyAuth.js';
 import { routes } from './routes.js';
-import { h, bindApp, closeSheets, closePopMenu } from './ui.js';
+import { h, bindApp, closeSheets, closePopMenu, toast } from './ui.js';
 import { signInView, openingView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
@@ -39,6 +40,7 @@ function maybeSyncBundledMeanings() {
 const app = {
   store,
   cloud: null,
+  spotify: createSpotifyAuth({ getUserId: () => app.cloud?.user()?.id || null }),
   go: (hash) => (location.hash = hash),
   back: (fallback) => (history.length > 1 ? history.back() : (location.hash = fallback)),
   rerender: () => draw(),
@@ -164,6 +166,37 @@ const fileArrivalsReady = async () => {
   fileArrivals(store);
 };
 
+/**
+ * Finish connecting Spotify when spotify.html has left its answer on this device. Called whenever one
+ * may have arrived; with nothing waiting, or nobody signed in yet, it does nothing.
+ */
+let spotifyCheck = null;
+function checkSpotifyCallback() {
+  spotifyCheck ??= (async () => {
+    const inSettings = () => location.hash.startsWith('#/settings');
+    try {
+      const done = await app.spotify.consumePendingCallback();
+      if (done) toast(done.account?.displayName ? `Spotify connected as ${done.account.displayName}.` : 'Spotify connected.');
+      // Another tab may have finished it first, so the address is cleaned up either way.
+      const landed = !!app.cloud?.user() && /^#\/settings\?(.*&)?spotify=callback(&|$)/.test(location.hash);
+      if (landed) history.replaceState(null, '', '#/settings?s=spotify');
+      // Back from Spotify without an answer: Settings now offers the box to paste the code.
+      if (done || landed || (inSettings() && app.spotify.hasPendingAuth())) refresh();
+    } catch (e) {
+      toast(e.message);
+      if (inSettings()) refresh();
+    } finally {
+      spotifyCheck = null;
+    }
+  })();
+  return spotifyCheck;
+}
+// Back in the Home Screen app after Spotify's sheet closes, or an answer saved by another tab.
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkSpotifyCallback());
+addEventListener('storage', (e) => {
+  if (e.key === CALLBACK_KEY && e.newValue) checkSpotifyCallback();
+});
+
 async function boot() {
   await store.load();
   app.cloud = createCloud(store, {
@@ -177,10 +210,13 @@ async function boot() {
   let lastState = app.cloud.status.state;
   app.cloud.onStatus((st) => {
     if ((st.state === 'signed-out') !== (lastState === 'signed-out')) draw();
+    const cameIn = lastState === 'signed-out' && st.state !== 'signed-out';
     lastState = st.state;
+    if (cameIn) checkSpotifyCallback();
   });
   draw();
   await app.cloud.init().catch((e) => console.warn('sync', e));
+  checkSpotifyCallback();
   await fileArrivalsReady();
   if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

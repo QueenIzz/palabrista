@@ -94,3 +94,31 @@ export function findSourceForMedia(sources, media) {
     || all.find((s) => s.url && parseMediaUrl(s.url)?.url === media.url)
     || null;
 }
+
+/**
+ * A song or episode from her Spotify → the Library item to save. `existing` is the item she already
+ * has for it, if any: everything she did there stays (place, notes, status, title, its podcast audio)
+ * and only what was missing is filled in. `id`: for when the link's own id is taken.
+ */
+export function sourceFromSpotifyItem(item, { lang, existing = null, id = null, now = Date.now() }) {
+  const media = parseMediaUrl(item.url);
+  const old = existing || {};
+  const oldTitle = /^(https?:\/\/|spotify:)/i.test(old.title || '') ? '' : old.title; // saved before we knew its name
+  return {
+    ...old,
+    id: old.id || id || sourceIdForUrl(media),
+    lang,
+    // Songs were filed as audio before they had a type of their own.
+    type: !old.type || old.type === 'audio' ? item.type : old.type,
+    title: oldTitle || item.title || media.url,
+    url: media.url,
+    youtubeId: null,
+    artist: old.artist || item.artist || '',
+    showTitle: old.showTitle || item.showTitle || '',
+    artwork: old.artwork || item.artwork || '',
+    durationSec: old.durationSec || item.durationSec || null,
+    status: old.status || 'using',
+    createdAt: old.createdAt || now,
+    touchedAt: now,
+  };
+}
