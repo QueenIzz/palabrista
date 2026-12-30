@@ -13,8 +13,9 @@
 //                                   transcriptOffset: { sec, addedAt } (her timing fix, added to each line's time;
 //                                   counts only while addedAt matches the transcript's, so new text starts at 0)
 //   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text, p?, page?, speaker? }], addedAt }
-//                                 format: 'srt' | 'vtt' | 'youtube' | 'lrc' | 'p2json' | 'lyrics' | 'text'. Optional:
-//                                   source ('lrclib': where it was found), timeline ('youtube' | 'rss' | 'spotify':
+//                                 format: 'srt' | 'vtt' | 'youtube' | 'lrc' | 'p2json' | 'lyrics' | 'text' |
+//                                   'deepgram' (made from the audio by the palabrista-media function). Optional:
+//                                   source ('lrclib' | 'deepgram': where it came from), timeline ('youtube' | 'rss' | 'spotify':
 //                                   the recording its times belong to, null when it has none),
 //                                   audioDurationSec (how long that recording was, to notice a different cut)
 //   capture:<id>                  a word saved in its sentence (model/capture.js). Optional: timeline, the

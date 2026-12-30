@@ -11,12 +11,12 @@ export function supabaseClient(url, key, storage) {
   let refreshing = null;
   const listeners = new Set();
 
-  async function call(path, { method = 'POST', body, token, headers = {} } = {}) {
+  async function call(path, { method = 'POST', body, token, headers = {}, timeoutMs = 20_000 } = {}) {
     const res = await fetch(url + path, {
       method,
       headers: { apikey: key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await res.text();
     let data = null;
@@ -28,6 +28,7 @@ export function supabaseClient(url, key, storage) {
     if (!res.ok) {
       const err = new Error(data?.msg || data?.message || data?.error_description || data?.error || `${res.status} ${res.statusText}`);
       err.status = res.status;
+      err.code = data?.code || null;
       throw err;
     }
     return data;
@@ -127,6 +128,14 @@ export function supabaseClient(url, key, storage) {
     },
     deleteOwn(table, column, value) {
       return authed((token) => call(`/rest/v1/${table}?${column}=eq.${encodeURIComponent(value)}`, { method: 'DELETE', token }));
+    },
+
+    /**
+     * Call an Edge Function and get its JSON back. A failure throws with `status` and the function's
+     * own `code` ('not_configured', 'too_long', ...). Give slow work (a transcription) a longer `timeoutMs`.
+     */
+    invoke(name, body, { timeoutMs = 20_000 } = {}) {
+      return authed((token) => call(`/functions/v1/${encodeURIComponent(name)}`, { method: 'POST', token, body, timeoutMs }));
     },
 
     /** The sync engine's view of the server (see engine.js). */
