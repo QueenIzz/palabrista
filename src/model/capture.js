@@ -9,6 +9,7 @@
 //   sentence, span,  the sentence it sits in, and [start, end] of `text` inside it
 //   before, after,   the line / sentence on either side (context)
 //   t, end, page, url,   where: seconds into the media, a page number, a web link
+//   timeline?,       which recording `t` counts in ('youtube' | 'rss' | 'spotify'); left out when not known
 //   meaning, note, inbox (true until sorted), unsure (spelling not checked), createdAt
 // }
 
@@ -17,7 +18,7 @@ import { wordKey } from './lemma.js';
 import { newSchedule } from './fsrs.js';
 
 /** Tapped a word in a Source's transcript. `start`/`end`: the word's span in that segment's text. */
-export function captureFromSegment({ id, lang, sourceId, segments, segIndex, start, end, lemma, meaning = '', url = null, now }) {
+export function captureFromSegment({ id, lang, sourceId, segments, segIndex, start, end, lemma, meaning = '', url = null, timeline = null, now }) {
   const seg = segments[segIndex];
   const sent = sentenceAround(seg.text, start);
   const inner = neighbors(seg.text, start);
@@ -31,6 +32,7 @@ export function captureFromSegment({ id, lang, sourceId, segments, segIndex, sta
     before: inner.before || segments[segIndex - 1]?.text || '',
     after: inner.after || segments[segIndex + 1]?.text || '',
     t: seg.t ?? null, end: seg.end ?? null, page: seg.page ?? null, url,
+    ...(timeline != null ? { timeline } : {}),
     meaning, note: '', inbox: false, unsure: false, createdAt: now,
   };
 }

@@ -1,8 +1,10 @@
 // Turning a pasted transcript or subtitle file into segments: [{ t, end, text }].
 // `t` / `end` are seconds (null when the text has no times, like an article or a book page).
 // Formats: SubRip (.srt), WebVTT (.vtt), YouTube's "Show transcript" panel copied as text
-// (either "0:14\nline" or "0:14 line"), and plain text (split into sentences, the first of
-// each paragraph marked `p: true`).
+// (either "0:14\nline" or "0:14 line"), LRC timed lyrics ("[00:12.34] line"), Podcasting 2.0 JSON
+// (each segment may keep its `speaker`), and plain text (split into sentences, the first of each
+// paragraph marked `p: true`). Plain lyrics (one segment per line, the first of each stanza marked
+// `p: true`) look like any other text, so they're only parsed when asked for: format 'lyrics'.
 
 import { sentences } from './text.js';
 
@@ -10,6 +12,12 @@ const CUE_TIME = /(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*(\d{1,2}:)?\d{1,2}
 // Stamps may be bare ("0:14") or wrapped by transcript extensions ("(00:14)", "[00:14]").
 const YT_STAMP = /^[([]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?$/;
 const YT_STAMP_LINE = /^[([]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?\s+(.+)$/;
+
+// LRC: one or more "[mm:ss]" / "[mm:ss.xx]" stamps, then the line. Tags like "[ar:…]" aren't stamps.
+const LRC_LINE = /^((?:\[\d{1,3}:\d{2}(?:\.\d{1,3})?\]\s*)+)(.*)$/;
+const LRC_STAMP = /\[(\d{1,3}:\d{2}(?:\.\d{1,3})?)\]/g;
+const LRC_TAG = /^\[[a-z#][\w#]*:.*\]$/i;
+const LRC_OFFSET = /^\s*\[offset:\s*([+-]?\d+)\s*\]/im;
 
 /** "01:02:03,456", "02:03.4", "2:03" → seconds. */
 export function parseTime(s) {
@@ -55,11 +63,42 @@ const clean = (line) => line
   .replace(/\s+/g, ' ')
   .trim();
 
+const linesOf = (raw) => String(raw).replace(/^\uFEFF/, '').split(/\r\n?|\n/).map((l) => l.trim());
+
+/**
+ * Two or more "[mm:ss] line" rows. Transcript extensions also write whole-second "[00:14]" stamps, and
+ * wrap the text onto rows of its own: those stay 'youtube', whose parser joins the rows. A fraction
+ * ("[00:14.20]") or two stamps on one row only happen in LRC.
+ */
+function looksLikeLrc(lines) {
+  const stamped = lines.filter((l) => LRC_LINE.test(l));
+  if (stamped.length < 2) return false;
+  if (stamped.some((l) => /^\[\d+:\d+\.\d/.test(l) || /^\[[\d:.]+\]\s*\[\d/.test(l))) return true;
+  return lines.every((l) => LRC_LINE.test(l) || LRC_TAG.test(l));
+}
+
+/** The usable segments of a Podcasting 2.0 JSON transcript, or null when it isn't one. */
+function p2Segments(raw) {
+  const s = String(raw).replace(/^\uFEFF/, '').trim();
+  if (!s.startsWith('{')) return null;
+  let data;
+  try {
+    data = JSON.parse(s);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data.segments)) return null;
+  const segs = data.segments.filter((x) => typeof x?.body === 'string' && Number.isFinite(x.startTime));
+  return segs.length ? segs : null;
+}
+
 export function detectFormat(raw) {
   const s = String(raw).replace(/^﻿/, '').trimStart();
   if (/^WEBVTT/.test(s)) return 'vtt';
   if (CUE_TIME.test(s)) return 'srt';
+  if (p2Segments(s)) return 'p2json';
   const lines = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (looksLikeLrc(lines)) return 'lrc';
   const stamped = lines.filter((l) => YT_STAMP.test(l) || YT_STAMP_LINE.test(l)).length;
   if (stamped >= 2 && stamped >= lines.length * 0.3) return 'youtube';
   return 'text';
@@ -104,6 +143,50 @@ function parseYouTube(raw) {
   return out.map((s) => ({ ...s, text: clean(s.text) })).filter((s) => s.text);
 }
 
+// A line of nothing but notes ("♪") is an instrumental break, like an empty one.
+const lyricText = (line) => clean(line).replace(/^[♪♫♬♩\s]+$/, '');
+
+/**
+ * LRC. `[offset:ms]` follows the usual rule: positive means the lyrics come sooner, so it's taken away
+ * from every stamp ("[offset:+500]" moves 0:12.5 to 0:12.0), never below 0. (Our own
+ * `transcriptOffset` is the other way round: it's added. See effectiveSegmentTime in playable.js.)
+ */
+function parseLrc(raw) {
+  const offsetMs = Number(String(raw).replace(/^\uFEFF/, '').match(LRC_OFFSET)?.[1]) || 0;
+  const all = [];
+  for (const line of linesOf(raw)) {
+    const m = line.match(LRC_LINE);
+    if (!m) continue; // tags, blank rows
+    const text = lyricText(m[2]);
+    for (const [, stamp] of m[1].matchAll(LRC_STAMP)) {
+      all.push({ t: Math.max(0, Math.round(parseTime(stamp) * 1000 - offsetMs) / 1000), end: null, text });
+    }
+  }
+  all.sort((a, b) => a.t - b.t);
+  // Each line ends at the next later stamp: an empty one (a guitar solo) counts here, then is dropped,
+  // and two lines on the same stamp (a line and its translation) end together.
+  for (let i = all.length - 2; i >= 0; i--) all[i].end = all[i + 1].t > all[i].t ? all[i + 1].t : all[i + 1].end;
+  return all.filter((s) => s.text);
+}
+
+function parseP2Json(raw) {
+  return (p2Segments(raw) || []).map((s) => {
+    const speaker = typeof s.speaker === 'string' ? clean(s.speaker) : '';
+    return { t: s.startTime, end: Number.isFinite(s.endTime) ? s.endTime : null, text: clean(s.body), ...(speaker ? { speaker } : {}) };
+  }).filter((s) => s.text);
+}
+
+function parseLyrics(raw) {
+  const out = [];
+  let stanza = true;
+  for (const line of linesOf(raw)) {
+    const text = lyricText(line);
+    if (text) out.push({ t: null, end: null, text, ...(stanza ? { p: true } : {}) });
+    stanza = !text;
+  }
+  return out;
+}
+
 function parseText(raw) {
   const out = [];
   for (const para of String(raw).replace(/\r/g, '').split(/\n\s*\n/)) {
@@ -120,7 +203,10 @@ export function parseTranscript(raw, format = detectFormat(raw)) {
     format === 'vtt' ? parseCues(raw, true)
       : format === 'srt' ? parseCues(raw, false)
         : format === 'youtube' ? parseYouTube(raw)
-          : parseText(raw);
+          : format === 'lrc' ? parseLrc(raw)
+            : format === 'p2json' ? parseP2Json(raw)
+              : format === 'lyrics' ? parseLyrics(raw)
+                : parseText(raw);
   return { format, segments };
 }
 

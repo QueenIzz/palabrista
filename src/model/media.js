@@ -1,6 +1,17 @@
 // What a link points at, so the Library can file it and the reader can play it.
 
-/** { kind: 'youtube'|'instagram'|'netflix'|'spotify'|'web', id?, t?, url } (url: canonical, without the time). */
+const SPOTIFY_TYPE = 'track|episode|album|playlist|show';
+// Locale and embed prefixes ("/intl-es/", "/embed/") point at the same thing as the plain path.
+const SPOTIFY_PATH = new RegExp(`^/(?:(?:intl-[\\w-]+|embed|embed-podcast)/)*(${SPOTIFY_TYPE})/([A-Za-z0-9]+)(?:/|$)`);
+const SPOTIFY_URI = new RegExp(`^(${SPOTIFY_TYPE}):([A-Za-z0-9]+)$`);
+
+/**
+ * { kind: 'youtube'|'instagram'|'netflix'|'spotify'|'web', id?, t?, url } (url: canonical, without the time).
+ * Spotify gives { kind, spotifyType, spotifyId, t, url } and never an `id`: `sourceIdForUrl` hashes
+ * `spotify:<url>` for it, and an `id` would change the Library id of everything already saved.
+ * spotifyType: 'track' | 'episode' | 'album' | 'playlist' | 'show', 'short' (a spotify.link address,
+ * which has to be looked up to know what it is), or null (another page, like an artist).
+ */
 export function parseMediaUrl(raw) {
   let u;
   try {
@@ -8,6 +19,7 @@ export function parseMediaUrl(raw) {
   } catch {
     return null;
   }
+  const spotify = (type, id, t) => ({ kind: 'spotify', spotifyType: type, spotifyId: id, t, url: `https://open.spotify.com/${type}/${id}` });
   const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
   const t = parseT(u.searchParams.get('t') || u.searchParams.get('start') || (u.hash.match(/t=([^&]+)/) || [])[1]);
   if (host === 'youtu.be') {
@@ -27,7 +39,16 @@ export function parseMediaUrl(raw) {
     const m = u.pathname.match(/\/(?:watch|title)\/(\d+)/);
     if (m) return { kind: 'netflix', id: m[1], t, url: `https://www.netflix.com/watch/${m[1]}` };
   }
-  if (host === 'open.spotify.com') return { kind: 'spotify', t, url: `https://open.spotify.com${u.pathname}` };
+  if (u.protocol === 'spotify:') {
+    const m = u.pathname.match(SPOTIFY_URI);
+    if (m) return spotify(m[1], m[2], t);
+  }
+  if (host === 'open.spotify.com') {
+    const m = u.pathname.match(SPOTIFY_PATH);
+    if (m) return spotify(m[1], m[2], t);
+    return { kind: 'spotify', spotifyType: null, spotifyId: null, t, url: `https://open.spotify.com${u.pathname}` };
+  }
+  if (host === 'spotify.link') return { kind: 'spotify', spotifyType: 'short', spotifyId: null, t, url: `https://spotify.link${u.pathname}` };
   u.hash = '';
   for (const p of [...u.searchParams.keys()]) if (/^utm_|^fbclid$|^gclid$/.test(p)) u.searchParams.delete(p);
   return { kind: 'web', t, url: u.toString() };
@@ -41,8 +62,11 @@ function parseT(v) {
   return (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0);
 }
 
+/** A Spotify link to a list of things (album, playlist, podcast), not one thing to play and read along with. */
+export const isSpotifyCollection = (m) => m?.kind === 'spotify' && ['album', 'playlist', 'show'].includes(m.spotifyType);
+
 /** Library type from a link. */
-export const typeForLink = (m) => (!m ? 'other' : m.kind === 'youtube' || m.kind === 'netflix' ? 'video' : m.kind === 'instagram' ? 'social' : m.kind === 'spotify' ? 'audio' : 'article');
+export const typeForLink = (m) => (!m ? 'other' : m.kind === 'youtube' || m.kind === 'netflix' ? 'video' : m.kind === 'instagram' ? 'social' : m.kind === 'spotify' ? (m.spotifyType === 'track' ? 'song' : 'audio') : 'article');
 
 /** A short stable hash (FNV-1a, base 36): the same link gives the same Library id on every device. */
 export function hashId(s) {
@@ -56,3 +80,17 @@ export function hashId(s) {
 
 /** The Library id for a link (so captures from the extension and the phone find their source). */
 export const sourceIdForUrl = (m) => 'u' + hashId(m.kind === 'web' ? m.url : `${m.kind}:${m.id || m.url}`);
+
+/**
+ * The Library item already saved for a link, or null. Usually its id is the link's own; an item saved
+ * before Spotify links were normalized ("/intl-es/track/…") has the id of its old address, so
+ * otherwise compare where each item's link points now.
+ */
+export function findSourceForMedia(sources, media) {
+  if (!media) return null;
+  const all = [...(sources || [])].filter(Boolean);
+  const id = sourceIdForUrl(media);
+  return all.find((s) => s.id === id)
+    || all.find((s) => s.url && parseMediaUrl(s.url)?.url === media.url)
+    || null;
+}

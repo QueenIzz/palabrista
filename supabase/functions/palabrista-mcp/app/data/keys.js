@@ -7,8 +7,18 @@
 //                                  Only Spanish is shown for now, other languages stay stored: model/features.js)
 //   source:<id>                   a Library item: { id, lang, type, title, url, youtubeId, status,
 //                                   progress, minutes, notes, createdAt }
-//   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text }] }
-//   capture:<id>                  a word saved in its sentence (model/capture.js)
+//                                 type 'song' is a Spotify track. Optional, for audio (model/playable.js):
+//                                   artist, showTitle, artwork (an https image), durationSec,
+//                                   rss: { audioUrl (https), durationSec } (a podcast episode's own file),
+//                                   transcriptOffset: { sec, addedAt } (her timing fix, added to each line's time;
+//                                   counts only while addedAt matches the transcript's, so new text starts at 0)
+//   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text, p?, page?, speaker? }], addedAt }
+//                                 format: 'srt' | 'vtt' | 'youtube' | 'lrc' | 'p2json' | 'lyrics' | 'text'. Optional:
+//                                   source ('lrclib': where it was found), timeline ('youtube' | 'rss' | 'spotify':
+//                                   the recording its times belong to, null when it has none),
+//                                   audioDurationSec (how long that recording was, to notice a different cut)
+//   capture:<id>                  a word saved in its sentence (model/capture.js). Optional: timeline, the
+//                                 recording its `t` counts in (none: YouTube if the source has a video)
 //   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, contrast, usedAt, stageOverride, createdAt }
 //                                 (stageFloor: the stage she set it to, a minimum; skipEarlier: set in the Library,
 //                                  so its Recognize card rests. See setWordStage in data/queries.js)

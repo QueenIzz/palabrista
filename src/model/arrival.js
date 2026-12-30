@@ -34,12 +34,13 @@ const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Numbe
 
 /**
  * `raw`: the arrived record's value. `lemmatize(word)`. `langs`: known language ids (an unknown one
- * falls back to `fallbackLang`). Returns { capture, source } (source null when there's no link).
+ * falls back to `fallbackLang`). `findSource(media)` (optional): the Library item already saved for that
+ * link, if any, so its id is reused (an older Spotify item has the id of its old address). Returns { capture, source } (source null when there's no link).
  */
-export function normalizeArrival(raw, { lemmatize, langs = [], fallbackLang, now }) {
+export function normalizeArrival(raw, { lemmatize, langs = [], fallbackLang, now, findSource }) {
   const lang = langs.includes(raw.lang) ? raw.lang : fallbackLang;
   const media = raw.url ? parseMediaUrl(raw.url) : null;
-  const sourceId = media ? sourceIdForUrl(media) : null;
+  const sourceId = media ? findSource?.(media)?.id || sourceIdForUrl(media) : null;
   const t = num(raw.t) ?? media?.t ?? null;
   const createdAt = num(raw.createdAt) || now;
   const base = { id: raw.id, lang, sourceId, url: media?.url || null, now: createdAt };
