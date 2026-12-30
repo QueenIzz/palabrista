@@ -7,8 +7,8 @@
 //   http://127.0.0.1:5190/spotify.html
 // Spotify refuses "localhost", so to try this locally open the app at http://127.0.0.1:5190.
 
-/** Empty until Isabel shares hers: everything about connecting Spotify stays off. */
-export const SPOTIFY_CLIENT_ID = '';
+/** Public Spotify PKCE Client ID (no secret). */
+export const SPOTIFY_CLIENT_ID = '437117d9f25848139a191dec3fe04b81';
 
 export const spotifyConfigured = (clientId = SPOTIFY_CLIENT_ID) => !!String(clientId || '').trim();
 
