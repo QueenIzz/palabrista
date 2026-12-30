@@ -140,6 +140,8 @@ export function videoPlayer(host, src, { onTime, onError, muted = false } = {}) 
     pause: () => v.pause(),
     toggle: () => (v.paused ? safePlay() : v.pause()),
     time: () => v.currentTime,
+    duration: () => (Number.isFinite(v.duration) ? v.duration : 0),
+    playing: () => !v.paused && !v.ended,
     setRate: (r) => (v.playbackRate = r),
     destroy: () => {
       v.pause();
