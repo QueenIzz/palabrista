@@ -9,13 +9,14 @@
 //                                   progress, minutes, notes, createdAt }
 //                                 type 'song' is a Spotify track. Optional, for audio (model/playable.js):
 //                                   artist, showTitle, artwork (an https image), durationSec,
-//                                   rss: { audioUrl (https), durationSec } (a podcast episode's own file),
+//                                   rss: { feedUrl, guid, audioUrl (https, or null), durationSec } (a podcast episode's own file),
+//                                   autoTranscript: false once she removed its transcript (so it isn't fetched again by itself),
 //                                   transcriptOffset: { sec, addedAt } (her timing fix, added to each line's time;
 //                                   counts only while addedAt matches the transcript's, so new text starts at 0)
 //   transcript:<sourceId>         its text: { sourceId, format, segments: [{ t, end, text, p?, page?, speaker? }], addedAt }
 //                                 format: 'srt' | 'vtt' | 'youtube' | 'lrc' | 'p2json' | 'lyrics' | 'text' |
 //                                   'deepgram' (made from the audio by the palabrista-media function). Optional:
-//                                   source ('lrclib' | 'deepgram': where it came from), timeline ('youtube' | 'rss' | 'spotify':
+//                                   source ('lrclib' | 'rss' | 'deepgram' | 'paste': where it came from), timeline ('youtube' | 'rss' | 'spotify':
 //                                   the recording its times belong to, null when it has none),
 //                                   audioDurationSec (how long that recording was, to notice a different cut)
 //   capture:<id>                  a word saved in its sentence (model/capture.js). Optional: timeline, the

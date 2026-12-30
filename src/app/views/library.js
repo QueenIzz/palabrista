@@ -12,6 +12,8 @@ import { buildLrclibGetUrl, buildLrclibSearchUrl, cleanTrackTitle, rankLrclibMat
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { mountPlayer } from '../player.js';
+import { createPodcastJobs } from '../podcastJobs.js';
+import { isPodcastEpisode, knowsEpisode, rssOf, resolveRequest, transcriptFromPaste, isAutoTranscript, computeOffsetSec, round1, timingLabel, problemCode } from '../../model/podcast.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
 import { readBookFile, splitParagraphs } from '../books.js';
@@ -420,7 +422,8 @@ export function newSourceView(app, { lang: id, source: sid }) {
           type: 'button',
           class: 'btn-link small', style: { color: 'var(--muted)' },
           onclick: () => {
-            undoToast(old.type === 'song' ? 'Lyrics removed.' : playableOf(old) ? 'Transcript removed: paste the new one.' : 'Text removed: paste the new one.', store, () => {
+            if (isPodcastEpisode(old)) removePodcastTranscript(store, old.id);
+            else undoToast(old.type === 'song' ? 'Lyrics removed.' : playableOf(old) ? 'Transcript removed: paste the new one.' : 'Text removed: paste the new one.', store, () => {
               store.remove(`transcript:${old.id}`);
             });
             app.go(`#/l/${id}/source/${old.id}`);
@@ -444,7 +447,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const putSource = (newSid, extra) => {
     const existing = store.get(`source:${newSid}`);
     store.put(`source:${newSid}`, {
-      ...(existing || {}), ...(old || {}),
+      ...(old || {}), ...(existing || {}), // as it is now: a podcast's audio may have arrived while she was editing
       id: newSid, lang: id, type: st.type, status: st.status,
       // Adding a link she already has keeps her place and notes unless she typed new ones.
       progress: progress.value.trim() || (!old && existing?.progress) || '', notes: notes.value.trim() || (!old && existing?.notes) || '',
@@ -496,7 +499,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
     const about = meta && meta.url === m?.url ? Object.fromEntries(['artist', 'showTitle', 'artwork', 'durationSec'].filter((k) => meta[k]).map((k) => [k, meta[k]])) : {};
     putSource(newSid, {
       title: title.value.trim() || m.url, url: m?.url || '', youtubeId: m?.kind === 'youtube' ? m.id : null,
-      ...(moved ? { rss: null, artwork: '', durationSec: null, artist: '', showTitle: '', transcriptOffset: null } : {}),
+      ...(moved ? { rss: null, artwork: '', durationSec: null, artist: '', showTitle: '', transcriptOffset: null, autoTranscript: null } : {}),
       ...about,
     });
     if (!gone) app.go(`#/l/${id}/source/${newSid}`);
@@ -578,6 +581,13 @@ export function sourceView(app, { lang: id, source: sid }) {
   let started = false; // it has really played on this visit
   let previewMode = false; // Spotify is only playing its 30-second preview
   let actualAudioDuration = null;
+  let section = null; // the transcript card
+  let nudgeOpen = false; // she opened the timing bar
+  let picking = false; // "tap the line you hear"
+  let lastBarKey = null;
+  let recovering = false;
+  let gone = false;
+  const barBox = h('div', { class: 'transcript-bars', hidden: true });
   const startAt = playable && !playable.canProgress ? null : placeStart(src.progress);
   const playerBox = h('div', { class: hasStage ? `player-audio${playable.kind === 'spotify' ? ' embed' : ''}` : 'player' });
   const transcriptBox = h('div', { class: 'reader-transcript' });
@@ -631,7 +641,7 @@ export function sourceView(app, { lang: id, source: sid }) {
     nowIdx = i;
     const el = linesEl?.querySelector(`[data-i="${i}"]`);
     el?.classList.add('now');
-    if (follow && el && !document.querySelector('.sheet-wrap') && Date.now() >= manualUntil && (state === 1 || state === 2)) {
+    if (follow && !picking && el && !document.querySelector('.sheet-wrap') && Date.now() >= manualUntil && (state === 1 || state === 2)) {
       scrollActiveLine();
     }
   }
@@ -654,22 +664,26 @@ export function sourceView(app, { lang: id, source: sid }) {
     const { tr, offset, matches } = timing();
     drawFollow();
     if (!tr?.segments?.length) {
-      if (lastTranscriptKey === 'empty') return;
-      lastTranscriptKey = 'empty';
+      const podcast = isPodcastEpisode(src);
+      const emptyKey = podcast ? `empty:${podcastCardKey(app, src)}` : 'empty';
+      if (lastTranscriptKey === emptyKey) return;
+      lastTranscriptKey = emptyKey;
       lastSegKey = null;
       linesEl = null;
+      section = null;
       nowIdx = -1;
-      fill(transcriptBox, isSong ? addLyricsCard(app, l, src) : addTranscriptCard(app, l, src));
+      picking = nudgeOpen = false;
+      fill(transcriptBox, isSong ? addLyricsCard(app, l, src) : podcast ? podcastCard(app, l, src, { onOptions: openOptions }) : addTranscriptCard(app, l, src));
       return;
     }
     const stages = q.stageMap(store, id);
     const lemFixes = store.list(`lemmafix:${id}:`).map((x) => `${x.form}=${x.lemma}`).sort().join('|');
     const stageKey = [...stages.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}:${v}`).join('|');
     const segKey = `${tr.addedAt || ''}:${tr.segments.length}:${tr.segments[0]?.text || ''}:${tr.segments.at(-1)?.text || ''}`;
-    if (lastSegKey != null && segKey !== lastSegKey) { linesEl = null; nowIdx = -1; } // other lyrics: start over
+    if (lastSegKey != null && segKey !== lastSegKey) { linesEl = null; nowIdx = -1; picking = false; } // other lyrics: start over
     lastSegKey = segKey;
     const nextKey = `${segKey}#${offset}#${matches ? 1 : 0}#${justSaved || ''}#${lemFixes}#${stageKey}`;
-    if (nextKey === lastTranscriptKey && linesEl) return;
+    if (nextKey === lastTranscriptKey && linesEl) return drawBars();
     lastTranscriptKey = nextKey;
 
     if (nowIdx < 0 && startAt > 0 && matches) nowIdx = activeSegmentIndex(tr.segments, startAt - offset, { state: 1 });
@@ -729,7 +743,7 @@ export function sourceView(app, { lang: id, source: sid }) {
       const prevTop = linesEl.scrollTop;
       fill(linesEl, lines);
       linesEl.scrollTop = prevTop;
-      return;
+      return drawBars();
     }
 
     linesEl = h('div', { class: 'transcript-lines' }, lines);
@@ -737,9 +751,18 @@ export function sourceView(app, { lang: id, source: sid }) {
     linesEl.addEventListener('wheel', pauseFollow, { passive: true });
     linesEl.addEventListener('touchmove', pauseFollow, { passive: true });
     linesEl.addEventListener('pointerdown', (e) => { if (e.target === linesEl) pauseFollow(); }, { passive: true });
+    // While she's picking the line she hears, a tap anywhere on a line means that line, not a word in it.
+    linesEl.addEventListener('click', (e) => {
+      if (!picking) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const line = e.target.closest?.('.line');
+      if (line) syncToLine(Number(line.dataset.i));
+    }, true);
 
-    fill(transcriptBox, h('section', { class: `transcript${isSong ? ' lyrics-panel' : ''}` },
+    fill(transcriptBox, section = h('section', { class: `transcript${isSong ? ' lyrics-panel' : ''}` },
       h('div', { class: 'transcript-head row between' }, h('h2', { style: { fontSize: '17px' } }, isSong ? 'Lyrics' : 'Transcript'), h('span', { class: 'tiny muted' }, 'tap any word to save it')),
+      barBox,
       linesEl,
       h('div', { class: 'legend' },
         h('span', null, h('b', { class: 'tok s0', style: { padding: 0 } }, 'new')),
@@ -749,9 +772,104 @@ export function sourceView(app, { lang: id, source: sid }) {
         h('span', { style: { color: 'var(--ink)' } }, 'plain = you know it')),
       h('div', { class: 'row wrap', style: { padding: '8px 4px 0', flex: 'none' } },
         isSong ? smallButton(tr.source === 'lrclib' ? 'Change lyrics' : 'Find lyrics', { class: 'btn-small plain', onclick: () => lyricsSheet(app, l, src) })
-          : smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
+          : isPodcastEpisode(src) ? smallButton('Transcript options', { type: 'button', class: 'btn-small plain', onclick: openOptions })
+            : smallButton('Replace transcript', { class: 'btn-small plain', onclick: () => undoToast('Transcript removed: paste the new one.', store, () => store.remove(`transcript:${sid}`)) }))));
 
+    lastBarKey = null;
+    drawBars();
     if (nowIdx > 0) requestAnimationFrame(() => scrollActiveLine({ instant: true }));
+  }
+
+  /* A podcast's bars, between the heading and the lines: what a lookup is doing, and the timing. */
+  const canTime = () => {
+    const { tr, matches } = timing();
+    return playable?.kind === 'audio' && matches && !!tr?.segments?.some((x) => x.t != null);
+  };
+  const openOptions = () => podcastOptionsSheet(app, l, sid, {
+    onTiming: canTime() ? () => { nudgeOpen = true; drawBars(); barBox.scrollIntoView({ block: 'nearest' }); } : null,
+  });
+  function drawBars() {
+    if (!section) return;
+    const { tr, offset } = timing();
+    const can = canTime();
+    if (!can) picking = nudgeOpen = false;
+    // Only the file that's really loaded says whether its length is off: a feed's own number is often wrong.
+    const drifted = can && actualAudioDuration != null && hasTimingDrift(src, tr, actualAudioDuration);
+    const showTiming = can && (drifted || offset !== 0 || nudgeOpen || picking);
+    const status = isPodcastEpisode(src) ? podcastCard(app, l, src, { onOptions: openOptions, inline: true }) : null;
+    section.classList.toggle('picking-sync', picking);
+    barBox.hidden = !status && !showTiming;
+    const key = JSON.stringify([!!status && podcastCardKey(app, src), showTiming, offset, drifted, nudgeOpen, picking]);
+    if (key === lastBarKey) return;
+    lastBarKey = key;
+    const focused = barBox.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    const btn = (k, label, onclick, props = {}) => smallButton(label, { type: 'button', class: 'btn-small plain', 'data-k': k, onclick, ...props });
+    fill(barBox, status, showTiming && h('div', { class: `drift-bar${picking ? ' picking' : ''}`, role: 'group', 'aria-label': 'Transcript timing' },
+      picking
+        ? [h('b', { class: 'drift-label', role: 'status' }, 'Tap the line you hear right now'), btn('sync', 'Cancel', () => { picking = false; drawBars(); })]
+        : [h('span', { class: 'drift-label', role: 'status' }, timingLabel({ offset, drifted })),
+          h('div', { class: 'drift-btns' },
+            btn('sync', 'Sync to playing line', () => { picking = true; drawBars(); }, { class: 'btn-small solid' }),
+            btn('back', '-1s', () => nudge(-1), { 'aria-label': 'Lines 1 second earlier' }),
+            btn('on', '+1s', () => nudge(1), { 'aria-label': 'Lines 1 second later' }),
+            offset !== 0 && btn('reset', 'Reset', () => { nudgeOpen = true; setOffset(0); }),
+            drifted && btn('ok', 'Looks right', () => { nudgeOpen = false; setOffset(0); }),
+            nudgeOpen && !drifted && offset === 0 && btn('done', 'Done', () => { nudgeOpen = false; drawBars(); }))]));
+    if (focused) (barBox.querySelector(`[data-k="${focused}"]`) || barBox.querySelector('button'))?.focus({ preventScroll: true });
+  }
+  /** Her timing fix for this very text. Setting it, even to 0, also settles "Timing looks off". */
+  function setOffset(sec) {
+    const { tr } = timing();
+    if (!tr) return;
+    store.update(`source:${sid}`, (s) => s && { ...s, transcriptOffset: { sec: round1(sec), addedAt: tr.addedAt } });
+    src = store.get(`source:${sid}`) || src;
+    drawTranscript();
+  }
+  function nudge(by) {
+    nudgeOpen = true; // stays open when she comes back past 0
+    setOffset(timing().offset + by);
+    if (player && started) onTime(player.time(), 2);
+  }
+  function syncToLine(i) {
+    const seg = timing().tr?.segments?.[i];
+    if (!started) return toast('Press play first, then tap the line you hear.');
+    const sec = computeOffsetSec(player?.time(), seg?.t);
+    if (sec == null) return toast('That line has no time. Tap one that does.');
+    picking = false;
+    nowIdx = i;
+    manualUntil = 0;
+    setOffset(sec);
+    if (follow) scrollActiveLine();
+  }
+
+  /** The podcast's audio file won't load, most often an address that ran out: ask its feed for a new one, or go back to Spotify's player. */
+  async function recoverAudio() {
+    const cant = 'This audio could not load.';
+    const failed = src.rss?.audioUrl;
+    if (recovering) return;
+    if (!knowsEpisode(src) || !app.cloud?.user?.() || navigator.onLine === false) return drawNotice(cant);
+    let fresh = null;
+    // Each new address starts this screen over, so "once" is remembered outside it.
+    if (Date.now() - (audioRefreshed.get(sid) ?? -Infinity) > 5 * 60_000) {
+      audioRefreshed.set(sid, Date.now());
+      recovering = true;
+      drawNotice('Refreshing audio link…');
+      try {
+        const res = await app.cloud.client.invoke('palabrista-media', resolveRequest(src, src.rss), { timeoutMs: 45_000 });
+        fresh = rssOf(res?.match).audioUrl;
+      } catch (e) {
+        // Her connection, not the file: keep it for next time.
+        if (['network', 'timeout'].includes(problemCode(e))) return gone || drawNotice(cant);
+      } finally {
+        recovering = false;
+      }
+    }
+    const cur = store.get(`source:${sid}`);
+    if (!cur || cur.rss?.audioUrl !== failed) return;
+    const next = { ...cur, rss: { ...cur.rss, audioUrl: fresh && fresh !== failed ? fresh : null } };
+    if (!playableOf(next)) return gone || drawNotice(cant); // no Spotify link to go back to
+    if (!next.rss.audioUrl) stageNotes.set(sid, 'Couldn’t load the podcast audio file — switched to Spotify player.');
+    store.put(`source:${sid}`, next); // update() sees another player is needed
   }
 
   function drawSaved() {
@@ -847,7 +965,16 @@ export function sourceView(app, { lang: id, source: sid }) {
   player = mountPlayer(playerBox, playable, {
     onTime,
     start: playable?.canProgress && startAt > 10 ? startAt - 3 : 0,
-    onReady: ({ duration }) => { actualAudioDuration = duration || null; },
+    onReady: ({ duration }) => {
+      actualAudioDuration = duration || null;
+      if (playable?.kind !== 'audio' || !duration) return;
+      // Review only has the saved length to tell whether a clip still fits, so keep the real one.
+      const saved = store.get(`source:${sid}`);
+      if (saved?.rss?.audioUrl === playable.url && Math.abs((saved.rss.durationSec || 0) - duration) > 1) {
+        store.update(`source:${sid}`, (s) => ({ ...s, rss: { ...s.rss, durationSec: round1(duration) } }));
+      }
+      drawBars();
+    },
     onPreview: () => {
       previewMode = true;
       linesEl?.querySelector('.line.now')?.classList.remove('now');
@@ -855,10 +982,15 @@ export function sourceView(app, { lang: id, source: sid }) {
       drawNotice();
       drawFollow();
     },
-    onError: (e) => { if (playable?.kind === 'audio') drawNotice(e.code === 'blocked' ? e.message : 'This audio could not load.'); },
+    onError: (e) => {
+      if (playable?.kind !== 'audio') return;
+      if (e.code === 'blocked') drawNotice(e.message);
+      else recoverAudio();
+    },
     // A podcast's own audio counts what really played, even with the phone locked.
     onPlayed: (secs) => { if (!ownTimer()) q.logAutoTime(store, id, 'Listening', secs, { sourceId: sid, carry: timeCarry }); },
   });
+  if (hasStage && stageNotes.has(sid)) { drawNotice(stageNotes.get(sid)); stageNotes.delete(sid); }
   const placeTick = playable?.canProgress && setInterval(() => keepPlace(!player?.playing()), 5000);
   const onLeave = () => keepPlace(true);
   if (placeTick) addEventListener('pagehide', onLeave);
@@ -950,8 +1082,16 @@ export function sourceView(app, { lang: id, source: sid }) {
     h('div', { class: 'reader-stage' }, header, transcriptBox),
     extras);
 
+  podcastJobs.auto(app, l, src);
   drawTranscript();
   drawSaved();
+  const unwatch = podcastJobs.watch((which) => {
+    if (which !== sid) return;
+    src = store.get(`source:${sid}`) || src;
+    // With lines on screen, new ones wait for an open sheet like any other change (main.js).
+    if (linesEl && document.querySelector('.sheet-wrap')) drawBars();
+    else drawTranscript();
+  });
   return {
     el: screen({
       wide: true,
@@ -970,10 +1110,13 @@ export function sourceView(app, { lang: id, source: sid }) {
       if ((playable?.key ?? null) !== mountedKey || src.type !== mountedType) return app.rerender();
       if (!playable && untimed(transcript())) return app.rerender();
       if (hasStage) drawStageHead();
+      podcastJobs.auto(app, l, src);
       drawTranscript();
       drawSaved();
     },
     destroy: () => {
+      gone = true;
+      unwatch();
       clock?.stop();
       clearInterval(timerTick);
       if (placeTick) { clearInterval(placeTick); removeEventListener('pagehide', onLeave); keepPlace(true); }
@@ -998,6 +1141,156 @@ function addTranscriptCard(app, l, src) {
     h('p', { class: 'small muted', style: { margin: 0 } }, src.youtubeId ? 'With the transcript here, the line being said lights up as the video plays, and any word you tap is saved with its sentence and its moment.' : plays ? 'Every word becomes tappable, tinted by how well you know it. If the transcript has times, the line being said lights up as it plays.' : 'Paste the text and every word becomes tappable, tinted by how well you know it.'),
     text,
     h('div', { class: 'row wrap' }, roseButton('Use this text', { style: { width: 'auto', flexGrow: 1 }, onclick: save }), h('label', { class: 'btn-small' }, 'Load a file', file)));
+}
+
+/* ── A podcast's transcript ───────────────────────────────────────────────────────────────── */
+
+const podcastJobs = createPodcastJobs({
+  onReady: () => toast('Transcript ready.'),
+  onProblem: (message) => toast(message),
+  // It's already saved: put the old one back for a moment so Undo has it to return to.
+  onReplaced: ({ store }, sid, old, next) => {
+    store.put(`transcript:${sid}`, old);
+    undoToast('New transcript ready.', store, () => store.put(`transcript:${sid}`, next));
+  },
+  lookUp: (app, src) => {
+    const m = parseMediaUrl(src.url || '');
+    return m?.kind === 'spotify' ? spotifyMeta(app, m) : null;
+  },
+});
+const audioRefreshed = new Map(); // source id → when we last asked its feed for a new audio address
+const stageNotes = new Map(); // source id → what to say above the player that replaces this one
+
+// Signed in as far as this device knows, while the account is still loading.
+const signingIn = (app) => !app.cloud?.user?.() && !!app.cloud?.configured && !!localStorage.getItem('palabrista.session');
+const podcastCardKey = (app, src) => {
+  const job = podcastJobs.get(app, src);
+  return JSON.stringify([job?.phase, job?.errorCode, job?.candidates?.map((c) => [c.feedUrl, c.guid, c.title]), !!app.cloud?.user?.(), signingIn(app), src.autoTranscript === false]);
+};
+
+/** Remove it, with Undo. It isn't fetched again by itself: she took it away. */
+function removePodcastTranscript(store, sid) {
+  podcastJobs.cancel(sid);
+  undoToast('Transcript removed.', store, () => {
+    store.remove(`transcript:${sid}`);
+    store.update(`source:${sid}`, (s) => s && { ...s, autoTranscript: false });
+  });
+}
+
+/** She asked for it (Try again, a new search…), so it may be fetched again. */
+function startPodcast(app, l, sid, opts) {
+  const { store } = app;
+  if (store.get(`source:${sid}`)?.autoTranscript === false) store.update(`source:${sid}`, (s) => ({ ...s, autoTranscript: null }));
+  const src = store.get(`source:${sid}`);
+  if (src) podcastJobs.start(app, l, src, opts);
+}
+
+/** The episode she says it is. A transcript we fetched for the wrong one goes (with Undo); one she added herself stays. */
+function pickEpisode(app, l, sid, candidate) {
+  const { store } = app;
+  const tr = store.get(`transcript:${sid}`);
+  const now = store.get(`source:${sid}`)?.rss;
+  const use = () => store.update(`source:${sid}`, (s) => ({ ...s, rss: rssOf(candidate) }));
+  if (tr?.segments?.length) {
+    const same = !!candidate.guid && now?.guid === candidate.guid && now.feedUrl === candidate.feedUrl;
+    const hers = !isAutoTranscript(tr);
+    if (same || hers) podcastJobs.cancel(sid);
+    if (same) return toast('That’s the episode you already have.');
+    undoToast(hers ? 'Episode changed. Your transcript stays.' : 'Episode changed.', store, () => {
+      use();
+      if (!hers) store.remove(`transcript:${sid}`);
+    });
+    if (hers) return;
+  } else use();
+  startPodcast(app, l, sid, { mode: 'pick', candidate });
+}
+
+/**
+ * What's happening with an episode's transcript. As a card where the transcript will be, or `inline`
+ * above one that's already there (null when there's nothing to say).
+ */
+function podcastCard(app, l, src, { onOptions, inline = false }) {
+  const sid = src.id;
+  const user = app.cloud?.user?.();
+  const job = podcastJobs.get(app, src);
+  const phase = job?.phase || (!inline && signingIn(app) ? 'resolving' : null);
+  const box = (...kids) => h('section', { class: `pod-status${inline ? ' inline' : ' card pad'}`, role: 'status' }, kids);
+  const quiet = (label, onclick) => smallButton(label, { type: 'button', class: 'btn-small plain', onclick });
+  if (phase === 'resolving' || phase === 'transcribing') {
+    const making = phase === 'transcribing';
+    return box(h('div', { class: 'pod-row' },
+      h('span', { class: 'pod-pulse', 'aria-hidden': 'true' }),
+      h('div', { class: 'pod-text' }, h('b', null, making ? 'Making transcript…' : 'Getting transcript…'),
+        h('span', { class: 'small muted' }, making ? 'Usually takes 20–60 seconds. You can lock your phone and come back.' : 'Looking up the episode')),
+      !inline && quiet('Options', onOptions)));
+  }
+  if (phase === 'choose') {
+    return box(h('b', { class: 'pod-title' }, 'Which episode is this?'),
+      h('span', { class: 'small muted' }, job.message),
+      h('div', { class: 'pod-candidates' }, job.candidates.map((c) => h('button', { type: 'button', class: 'pod-candidate', onclick: () => pickEpisode(app, l, sid, c) },
+        h('b', null, c.title || 'Untitled episode'), c.durationSec && h('span', { class: 'small muted' }, formatTime(c.durationSec))))),
+      h('div', { class: 'row wrap' }, inline ? quiet('Keep the one I have', () => podcastJobs.cancel(sid)) : quiet('Other options…', onOptions)));
+  }
+  if (inline) return null;
+  const line = !user ? (app.cloud?.configured ? 'Sign in to get transcripts automatically, or add your own.' : 'Add a transcript to tap words as you listen.')
+    : phase === 'failed' ? job.message : 'There’s no transcript here yet.';
+  return box(h('b', { class: 'pod-title' }, 'Transcript'),
+    h('span', { class: 'small muted' }, line),
+    h('div', { class: 'row wrap' },
+      h('button', { type: 'button', class: 'btn-coral', onclick: onOptions }, 'Transcript options'),
+      !user ? app.cloud?.configured && smallButton('Sign in', { href: '#/signin' })
+        : phase === 'failed' ? job.retry && smallButton('Try again', { type: 'button', onclick: () => startPodcast(app, l, sid) })
+          : smallButton('Get it automatically', { type: 'button', onclick: () => startPodcast(app, l, sid) })));
+}
+
+/** Everything she can do about an episode's transcript, for when the automatic one isn't there or isn't right. */
+function podcastOptionsSheet(app, l, sid, { onTiming } = {}) {
+  const { store } = app;
+  const src = store.get(`source:${sid}`);
+  if (!src) return;
+  const tr = store.get(`transcript:${sid}`);
+  const has = !!tr?.segments?.length;
+  const job = podcastJobs.get(app, src);
+  const canAsk = !!app.cloud?.user?.() && !podcastJobs.busy(job);
+  const candidates = canAsk && job?.phase === 'choose' ? job.candidates : [];
+  const act = (fn) => () => { s.close(); fn(); };
+  const option = (title, sub, button, fn) => h('div', { class: 'pod-option' },
+    h('div', { class: 'pod-text' }, h('b', null, title), h('span', { class: 'small muted' }, sub)),
+    smallButton(button, { type: 'button', onclick: act(fn) }));
+
+  const text = textarea({ 'aria-label': 'Transcript text', placeholder: 'Paste the episode’s transcript or subtitles here.', style: { minHeight: '120px' } });
+  const file = h('input', {
+    type: 'file', accept: '.vtt,.srt,.json,.txt,text/vtt,text/plain,application/json', hidden: true,
+    onchange: async (e) => { if (e.target.files[0]) text.value = await e.target.files[0].text(); },
+  });
+  const useText = () => {
+    const record = transcriptFromPaste(text.value, { sourceId: sid, timeline: playableOf(store.get(`source:${sid}`))?.timeline ?? null });
+    if (!record) return toast('No lines found in that. Paste the transcript text itself.');
+    podcastJobs.cancel(sid);
+    const put = () => store.put(`transcript:${sid}`, record);
+    s.close();
+    if (store.get(`transcript:${sid}`)?.segments?.length) undoToast('Transcript changed.', store, put);
+    else {
+      put();
+      toast(`${plural(record.segments.length, 'line')}${record.segments.some((x) => x.t != null) ? ' with times' : ''}. Tap any word to save it.`);
+    }
+    app.cloud?.syncNow?.(); // now, so one still being made on the server finds hers and leaves it
+  };
+
+  const s = sheet(h('div', { class: 'stack pod-options' },
+    h('div', { class: 'sheet-head' }, h('h2', null, 'Transcript options'), h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => s.close() }, icon('close', 16))),
+    candidates.length > 0 && h('div', { class: 'stack s' }, h('b', null, 'Pick a different episode'),
+      h('div', { class: 'pod-candidates' }, candidates.map((c) => h('button', { type: 'button', class: 'pod-candidate', onclick: act(() => pickEpisode(app, l, sid, c)) },
+        h('b', null, c.title || 'Untitled episode'), c.durationSec && h('span', { class: 'small muted' }, formatTime(c.durationSec)))))),
+    canAsk && option(candidates.length ? 'None of these?' : has ? 'Wrong episode?' : 'Look for the episode', 'Search the podcast again and pick the right one.', 'Re-find episode audio & transcript', () => startPodcast(app, l, sid, { mode: 'refind' })),
+    canAsk && knowsEpisode(src) && option(has ? 'Transcribe again' : 'Transcribe it', has ? 'Makes a new transcript from the audio.' : 'Makes a transcript from the audio.', has ? 'Transcribe again' : 'Transcribe', () => startPodcast(app, l, sid, { mode: 'again' })),
+    has && onTiming && option('Adjust timing', 'For when the lines run ahead of the audio or behind it.', 'Adjust timing', onTiming),
+    h('div', { class: 'stack s' },
+      h('b', null, 'Add your own transcript'),
+      h('span', { class: 'small muted' }, 'A .vtt or .srt file has times, so the lines follow the audio. Plain text works too.'),
+      text,
+      h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn-coral', onclick: useText }, 'Use this text'), h('label', { class: 'btn-small' }, 'Upload .vtt / .srt file', file))),
+    has && h('button', { type: 'button', class: 'btn-link small pod-remove', onclick: act(() => removePodcastTranscript(store, sid)) }, 'Remove transcript')), { label: 'Transcript options' });
 }
 
 /* ── A song's lyrics ──────────────────────────────────────────────────────────────────────── */

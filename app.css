@@ -316,6 +316,39 @@ button.plan-dot::before { content: ""; position: absolute; inset: -9px; }
   .lyrics-find .btn-coral { grid-column: 1 / -1; }
 }
 
+/* a podcast's transcript: getting it, choosing the episode, its options, and the timing bar */
+.pod-status { display: flex; flex-direction: column; gap: var(--s3); }
+.pod-status.inline { padding: var(--s3); border-radius: 12px; background: var(--soft); }
+.pod-title { font-family: var(--title); font-size: 17px; }
+.pod-row { display: flex; align-items: center; gap: var(--s3); }
+.pod-text { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pod-row .btn-small { flex: none; }
+.pod-pulse { flex: none; width: 10px; height: 10px; border-radius: 999px; background: var(--sky1); animation: pod-pulse 1.6s ease-in-out infinite; }
+@keyframes pod-pulse { 50% { opacity: .3; } }
+.pod-candidates { display: flex; flex-direction: column; gap: var(--s2); }
+.pod-status.inline .pod-candidates { max-height: 190px; overflow-y: auto; }
+.pod-candidate { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 12px; background: var(--soft); text-align: left; transition: background-color .16s ease, border-color .16s ease, transform .16s var(--ease-spring); }
+.pod-candidate b { min-width: 0; overflow-wrap: anywhere; }
+.pod-candidate span { flex: none; font-variant-numeric: tabular-nums; }
+.pod-candidate:hover { background: var(--active-bg); border-color: var(--active-bd); }
+.pod-candidate:active { transform: translateY(1px) scale(.985); }
+.pod-option { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.pod-remove { align-self: flex-start; color: var(--muted); }
+.transcript-bars { flex: none; display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s1) var(--s2); }
+.drift-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2) var(--s3); padding: var(--s2) var(--s3); border: 1px solid transparent; border-radius: 12px; background: var(--soft); transition: background-color .16s ease, border-color .16s ease; }
+.drift-bar.picking { background: var(--active-bg); border-color: var(--active-bd); color: var(--active-ink); }
+.drift-label { font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.drift-btns { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1); }
+.drift-bar .btn-small.plain { background: var(--glass); }
+.transcript.picking-sync .line { cursor: pointer; transition: background-color .16s ease, box-shadow .16s ease; }
+.transcript.picking-sync .line .tok, .transcript.picking-sync .line .line-t { pointer-events: none; }
+.transcript.picking-sync .line:hover { background: var(--active-bg); box-shadow: inset 0 0 0 1px var(--active-bd); }
+@media (prefers-reduced-motion: reduce) {
+  .pod-pulse { animation: none; }
+  .pod-candidate, .drift-bar, .transcript.picking-sync .line { transition: none; }
+  .pod-candidate:active { transform: none; }
+}
+
 /* review */
 .rcard { min-height: 440px; border-radius: 20px; border: 1px solid rgba(24, 34, 38, .08); background: #fff; box-shadow: var(--shadow); padding: 26px 24px 20px; display: flex; flex-direction: column; gap: 14px; }
 .prompt { margin: 0; font-family: var(--title); font-size: 34px; line-height: 1.12; font-weight: 750; letter-spacing: -.03em; }
