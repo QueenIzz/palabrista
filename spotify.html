@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Where Spotify sends her back after she connects it. Self-contained: nothing else loads here, and
+     the one-time code leaves the address bar before anything is drawn. Keys and the pending record
+     are the ones in src/app/spotifyAuth.js. -->
+<meta name="referrer" content="no-referrer">
+<script>
+const params = new URLSearchParams(location.search);
+history.replaceState(null, '', location.pathname);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5FAFBF">
+<meta name="robots" content="noindex">
+<title>Spotify · Palabrista</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root {
+  --ink: #182226; --slate: #384B54; --muted: #64747A; --soft: #F5F6F4; --sky1: #5FAFBF; --cyan: #4DBDE8;
+  --coral: #EE9786; --coral-hover: #E88B79; --coral-ink: #3D160E;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: max(22px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+  font: 15px/1.45 'Mulish', 'Helvetica Neue', Arial, sans-serif; color: var(--ink);
+  background: linear-gradient(180deg, #A8D5E2 0%, #E6F2F5 100%) fixed, #E6F2F5;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+}
+main {
+  width: 100%; max-width: 420px; padding: 24px; background: #fff; border-radius: 16px;
+  border: 1px solid rgba(24, 34, 38, .08); border-top: 4px solid var(--sky1);
+  box-shadow: 0 1px 2px rgba(24, 34, 38, .06), 0 8px 24px rgba(24, 34, 38, .06);
+}
+section { display: flex; flex-direction: column; gap: 14px; }
+h1 { margin: 0; font: 700 24px/1.15 'Onest', 'Helvetica Neue', Arial, sans-serif; letter-spacing: -.02em; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 13px; line-height: 18px; }
+.btn {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; padding: 0 20px;
+  border: 0; border-radius: 12px; background: var(--coral); color: var(--coral-ink);
+  font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.btn:hover { background: var(--coral-hover); }
+label { display: flex; flex-direction: column; gap: 6px; }
+input {
+  width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--soft);
+  color: inherit; font: 16px ui-monospace, Menlo, Consolas, monospace;
+}
+input:focus { outline: 2px solid var(--cyan); }
+a:focus-visible, button:focus-visible { outline: 2.5px solid var(--slate); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="done" hidden>
+    <h1>Almost there</h1>
+    <p id="done-text">Spotify said yes. Taking you back to Palabrista…</p>
+    <a class="btn" href="./#/settings?spotify=callback">Return to Palabrista</a>
+  </section>
+
+  <section id="paste" hidden>
+    <h1>One more step</h1>
+    <p>Spotify opened outside Palabrista. Copy this code, go back to the app, and paste it in Settings → Spotify.</p>
+    <button class="btn" id="copy" type="button">Copy code</button>
+    <label class="muted">Or select it and copy it yourself
+      <input id="code" readonly autocomplete="off" spellcheck="false">
+    </label>
+    <p class="muted" id="copied" role="status"></p>
+  </section>
+
+  <section id="problem" hidden>
+    <h1 id="problem-title">Spotify isn’t connected</h1>
+    <p id="problem-text"></p>
+    <a class="btn" href="./#/settings">Back to Settings</a>
+  </section>
+
+  <noscript>This page needs JavaScript to finish connecting Spotify.</noscript>
+</main>
+<script>
+(() => {
+  const PENDING = 'palabrista.spotify.pending';
+  const CALLBACK = 'palabrista.spotify.callback';
+  const $ = (id) => document.getElementById(id);
+  const code = params.get('code');
+  const state = params.get('state');
+  const error = params.get('error');
+
+  // Only the sign-in this answer belongs to. A Home Screen app on iPhone can keep its own storage,
+  // so in Safari there may be nothing here.
+  let pending = null;
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING) || 'null');
+    if (state && p?.state === state) pending = p;
+  } catch { /* storage is blocked or unreadable: she can still copy the code */ }
+
+  const problem = (text, title) => {
+    if (title) $('problem-title').textContent = title;
+    $('problem-text').textContent = text;
+    $('problem').hidden = false;
+  };
+
+  if (error) {
+    if (pending) localStorage.removeItem(PENDING);
+    problem(error === 'access_denied'
+      ? 'You didn’t give Palabrista access, so nothing changed. You can connect it any time from Settings.'
+      : 'Something went wrong on Spotify’s side. Try connecting again from Settings.');
+    return;
+  }
+  if (!code || !state) {
+    problem('This page only finishes connecting Spotify. Start from Settings in Palabrista.', 'Nothing to do here');
+    return;
+  }
+
+  let saved = false;
+  if (pending) {
+    try {
+      localStorage.setItem(CALLBACK, JSON.stringify({ code, state, receivedAt: Date.now() }));
+      saved = true;
+    } catch { /* full or blocked: fall back to copying */ }
+  }
+
+  if (saved) {
+    $('done').hidden = false;
+    // Started in the Home Screen app but opened in a browser sheet over it: the app has seen the
+    // answer by now, so she only has to close the sheet. Going on would open a second Palabrista in it.
+    const standalone = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+    if (pending.standalone && !standalone) $('done-text').textContent = 'Spotify said yes. Close this page to go back to Palabrista.';
+    else location.replace('./#/settings?spotify=callback');
+    return;
+  }
+
+  const field = $('code');
+  field.value = `${code}.${state}`; // no use to anyone without the verifier, which stays in the app
+  field.addEventListener('focus', () => field.select());
+  $('copy').addEventListener('click', async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      ok = true;
+    } catch {
+      field.focus();
+      field.setSelectionRange(0, field.value.length);
+      try { ok = document.execCommand('copy'); } catch { /* she can copy the selected text */ }
+    }
+    $('copied').textContent = ok
+      ? 'Copied. You’re done here: close this page and paste the code in Palabrista.'
+      : 'The code is selected: copy it, then paste it in Palabrista.';
+  });
+  $('paste').hidden = false;
+})();
+</script>
+</body>
+</html>

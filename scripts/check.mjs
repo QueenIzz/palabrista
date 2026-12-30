@@ -40,7 +40,7 @@ export function collectLocalGraph(entryFile, { strict = false } = {}) {
 /** Return true if a repo-relative path is a cached app/static file requiring a sw.js VERSION bump on deploy. */
 export function isCachedAppFile(relPath) {
   const clean = relPath.replace(/\\/g, '/');
-  return /^(index\.html|app\.css|manifest\.webmanifest|icons\/|vendor\/|src\/(app|data|model|sync)\/|data\/)/.test(clean);
+  return /^(index\.html|spotify\.html|app\.css|manifest\.webmanifest|icons\/|vendor\/|src\/(app|data|model|sync)\/|data\/)/.test(clean);
 }
 
 /** Parse `const VERSION = '...'` from sw.js source. */

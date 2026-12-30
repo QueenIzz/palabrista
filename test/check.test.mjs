@@ -38,6 +38,7 @@ describe('scripts/check.mjs helpers', () => {
 
   it('isCachedAppFile and parseSwVersion identify deployable app files and sw.js VERSION', () => {
     assert.equal(isCachedAppFile('app.css'), true);
+    assert.equal(isCachedAppFile('spotify.html'), true);
     assert.equal(isCachedAppFile('src/app/views/home.js'), true);
     assert.equal(isCachedAppFile('src\\model\\fsrs.js'), true);
     assert.equal(isCachedAppFile('data/es/frequency.json'), true);

@@ -6,6 +6,7 @@ import { supabaseClient } from '../sync/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY, cloudConfigured } from '../sync/config.js';
 import { syncOnce, pendingCount, safeSignOut } from '../sync/engine.js';
 import { clearBlobs } from '../data/idb.js';
+import { clearAllSpotifyAuth } from './spotifyAuth.js';
 
 const SESSION_KEY = 'palabrista.session';
 
@@ -60,6 +61,7 @@ export function createCloud(store, { onSynced, onSyncComplete } = {}) {
   async function signedIn({ forgetLocal = false } = {}) {
     const user = client.session().user;
     if (forgetLocal || (store.meta.userId && store.meta.userId !== user.id)) {
+      clearAllSpotifyAuth(); // the last person's Spotify never carries over
       store.forget();
       await clearBlobs().catch(() => {});
     }
@@ -115,6 +117,7 @@ export function createCloud(store, { onSynced, onSyncComplete } = {}) {
         force,
       });
       if (!res.ok) return res;
+      clearAllSpotifyAuth();
       localStorage.removeItem('palabrista.lastLang');
       localStorage.removeItem('palabrista.deviceOnly');
       return res;
