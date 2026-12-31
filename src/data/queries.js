@@ -4,7 +4,7 @@
 import { makeLemmatizer, wordKey, fixesFrom, disambiguateInSentence } from '../model/lemma.js';
 import { stageOf, usedInEntry, patternStage, KNOWN } from '../model/stages.js';
 import { usedIn, makePattern, patternKey, findPattern, PATTERN_KINDS } from '../model/patterns.js';
-import { cardsFromCapture, defaultPracticeKinds, WORD_KINDS, PRODUCTION } from '../model/capture.js';
+import { cardsFromCapture, defaultPracticeKinds, WORD_KINDS, PRODUCTION, RECOGNITION } from '../model/capture.js';
 import { review as fsrsReview, newSchedule, retrievability, intervalDays, RETENTION, W as FSRS_W } from '../model/fsrs.js';
 import { normalizeArrival } from '../model/arrival.js';
 import { findSourceForMedia } from '../model/media.js';
@@ -221,7 +221,8 @@ export function usedLemmas(store, langId) {
     const prefix = `word:${langId}:`;
     const phrases = store.keys(prefix).map((k) => k.slice(prefix.length)).filter((w) => /\s/.test(w));
     const out = new Set();
-    for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem, phrases)) out.add(l);
+    // unusedAt: she moved the word below Use by hand, so only entries written since then count.
+    for (const e of entries(store, langId)) for (const l of usedInEntry(e, lem, phrases)) if (!((store.get(prefix + l)?.unusedAt || 0) >= (e.createdAt || 0))) out.add(l);
     return out;
   });
 }
@@ -1346,6 +1347,26 @@ export function setWordStage(store, langId, lemma, stage, now = Date.now()) {
     if (!add.length && !mine.length) add = [rec];
   }
   addWordCards(store, langId, lemma, add, now);
+}
+
+const MOVED_DOWN_S = 1; // days: below stages.js HOLD, so the card has to hold again
+
+/**
+ * She moves a word to any level by hand, up or down (the level tiles on its page): 1 Seen, 2 Recognize,
+ * 3 Recall, 4 Use, 5 Known. Moving down, the cards that had earned a higher level come due now and must
+ * hold again (their reviews are kept), and earlier diario entries stop counting as Use. It isn't pinned:
+ * from there it climbs as usual.
+ */
+export function moveWord(store, langId, lemma, stage, now = Date.now()) {
+  const key = ensureWord(store, langId, lemma, { now });
+  const clear = { stageOverride: null, stageFloor: null, skipEarlier: false, knownAt: null, usedAt: null };
+  if (stage === 4) return void store.update(key, (w) => ({ ...w, ...clear, usedAt: now }));
+  store.update(key, (w) => ({ ...w, ...clear, unusedAt: now }));
+  if (stage === KNOWN) return void markKnown(store, langId, lemma, now);
+  const above = cards(store, langId).filter((c) => c.wordKey === key && c.fsrs?.state === 'review' && c.fsrs.stability > MOVED_DOWN_S
+    && ((stage < 3 && PRODUCTION.has(c.kind)) || (stage < 2 && RECOGNITION.has(c.kind))));
+  patchCards(store, above, (c) => ({ fsrs: { ...c.fsrs, stability: MOVED_DOWN_S, due: Math.min(c.fsrs.due, now) } }));
+  setWordStage(store, langId, lemma, stage, now);
 }
 
 export const LATER_DAYS = 60;

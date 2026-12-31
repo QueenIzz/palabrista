@@ -743,12 +743,15 @@ function wordPane(app, l, w) {
   const known = w.stage === 5;
   const similar = !l.signed ? findOverlapCandidates(w, q.words(store, id)) : [];
 
-  const tiles = h('div', { class: 'stage-tiles' }, STAGE.slice(1, 5).map((st, i) => {
+  const moveTo = (k) => undoToast([h('b', null, lemma), ` moved to ${STAGE[k].name}.`], store, () => q.moveWord(store, id, lemma, k));
+  // The levels double as buttons: tap one to move the word there, up or down.
+  const tiles = h('div', { class: 'stack', style: { gap: '6px' } }, h('div', { class: 'stage-tiles' }, STAGE.slice(1, 5).map((st, i) => {
     const k = i + 1;
     const why = k === 1 ? `${plural(caps.length, 'sentence')} saved` : k === 2 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recognition holding' : 'Next step') : k === 3 ? (k === w.stage ? 'You are here' : k < w.stage ? 'Recall holding' : k === w.stage + 1 ? 'Next step' : 'Later') : used.length ? `In ${plural(used.length, 'diario entry', 'diario entries')}` : w.usedAt ? 'Marked as used' : l.signed ? 'Sign it to someone, then tap I’ve used it' : 'Write it in your diario';
-    return h('div', { class: `stile${k < w.stage ? ' past' : ''}${k === w.stage ? ' now' : ''}`, style: k <= w.stage ? { background: st.bg, color: k === 4 ? '#fff' : 'var(--ink)' } : null },
-      h('b', null, st.name), h('span', { class: 'tiny' }, why));
-  }));
+    const here = k === w.stage;
+    return h('button', { type: 'button', class: `stile${!known && k < w.stage ? ' past' : ''}${here ? ' now' : ''}`, 'aria-pressed': String(here), 'aria-label': here ? `${st.name}, its level now` : `Move to ${st.name}`, style: !known && k <= w.stage ? { background: st.bg, color: k === 4 ? '#fff' : 'var(--ink)' } : null, onclick: () => !here && moveTo(k) },
+      h('b', null, st.name), !known && h('span', { class: 'tiny' }, why));
+  })), h('span', { class: 'tiny muted' }, 'Tap a level to move this word there.'));
 
   // Each practice mode as a chip: its kind and when it's due. A tap opens the editor (pause, reset, delete there).
   // Not its mistakes: those have their own section on this page.
@@ -788,7 +791,7 @@ function wordPane(app, l, w) {
       h('span', null, 'Similar in your bank:'),
       similar.slice(0, 4).map((x) => h('a', { class: 'pill', href: wideScreen() ? `#/l/${id}/words?w=${encodeURIComponent(x.word.lemma)}` : `#/l/${id}/word/${encodeURIComponent(x.word.lemma)}`, style: { fontWeight: 700, textDecoration: 'none' } }, x.word.lemma))),
     known
-      ? h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) }))
+      ? [h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Known before Palabrista. '), 'It stays out of review and your Library to-dos.'), smallButton('Learn it after all', { class: 'btn-small solid', onclick: () => save({ stageOverride: null, knownAt: null }) })), tiles]
       : [tiles, startRow(app, l, w), nextStep(app, l, w)],
     h('div', { class: `wp-cols${left.length ? '' : ' one'}` },
       left.length > 0 && h('div', { class: 'stack' }, left),
@@ -801,7 +804,7 @@ function wordPane(app, l, w) {
       h('a', { class: 'small', style: { fontWeight: 700 }, href: lookupUrl(l, lemma), target: '_blank', rel: 'noopener' }, 'Look it up ', icon('external', 13)),
       !l.signed && smallButton('Note a mistake', { class: 'btn-small plain', onclick: () => import('./mistakes.js').then((m) => m.mistakeSheet(app, l, null, { lemma })) }),
       !known && w.stage < 4 && smallButton("I've used it", { class: 'btn-small plain', onclick: () => save({ usedAt: Date.now() }) }),
-      !known && w.stage < 4 && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => q.markKnown(store, id, lemma) }),
+      !known && smallButton('I already knew it', { class: 'btn-small plain', onclick: () => moveTo(5) }),
       !known && (w.stageOverride != null || w.usedAt != null) && smallButton('Let it move again', { class: 'btn-small plain', onclick: () => save({ stageOverride: null, usedAt: null }) }),
       h('button', {
         class: 'btn-link small', style: { marginLeft: 'auto', color: 'var(--muted)' },

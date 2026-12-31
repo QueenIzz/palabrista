@@ -471,10 +471,12 @@ export function fitText(el, { min = 0.5, lang = null } = {}) {
 let refocus = null;
 export function liveSearch(el, key, onSearch, ms = 150) {
   let t;
+  el._live = { key, onSearch };
   const run = () => {
     clearTimeout(t);
     refocus = { key, start: el.selectionStart, end: el.selectionEnd };
-    onSearch(el.value.trim());
+    el._live.onSearch(el.value.trim()); // the newest drawing's (see keepSearchBox)
+    refocus = null;
   };
   el.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, ms); });
   el.addEventListener('keydown', (e) => e.key === 'Enter' && run());
@@ -484,6 +486,35 @@ export function liveSearch(el, key, onSearch, ms = 150) {
     requestAnimationFrame(() => { el.focus({ preventScroll: true }); try { el.setSelectionRange(r.start, r.end); } catch {} });
   }
   return el;
+}
+
+/**
+ * Put a newly drawn screen on the page around the search box she's typing in. Taking a focused box out
+ * of the page, even for a moment, closes a phone's keyboard, so that box and the elements it sits in stay
+ * and everything around them is swapped. False (nothing changed) when there's no such box in both.
+ */
+export function keepSearchBox(root, next) {
+  const old = document.activeElement;
+  if (!old?._live || !root.contains(old)) return false;
+  const fresh = [...next.querySelectorAll('input')].find((x) => x._live?.key === old._live.key);
+  if (!fresh) return false;
+  const path = (el, top) => { const out = []; for (let n = el; n && n !== top; n = n.parentElement) out.push(n); return out; };
+  const olds = path(old, root);
+  const news = path(fresh, next.parentElement);
+  if (olds.length !== news.length || olds.some((o, i) => o.tagName !== news[i].tagName)) return false;
+  old._live = fresh._live;
+  if (old.value.trim() !== fresh.value.trim()) old.value = fresh.value;
+  for (let i = 1; i < olds.length; i++) {
+    const [box, from, kept, twin] = [olds[i], news[i], olds[i - 1], news[i - 1]];
+    for (const a of [...box.attributes]) if (!from.hasAttribute(a.name)) box.removeAttribute(a.name);
+    for (const a of from.attributes) if (box.getAttribute(a.name) !== a.value) box.setAttribute(a.name, a.value);
+    for (const n of [...box.childNodes]) if (n !== kept) n.remove();
+    const kids = [...from.childNodes];
+    const at = kids.indexOf(twin);
+    kept.before(...kids.slice(0, at));
+    kept.after(...kids.slice(at + 1));
+  }
+  return true;
 }
 
 /** A language's name in English ("Español" → "Spanish"), for labels like "Spanish → English". */

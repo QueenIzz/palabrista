@@ -3,6 +3,13 @@
 Started 2026-12-16. Isabel's issues first, then what Claude found reading the app. Each item says
 why it happens. Tick an item ([x]) when the fix is deployed.
 
+## Word levels and phone fixes (2026-12-30, sw v102; Isabel skipped the mock)
+- [x] **Move a word to any level by hand**: tap a level on the word's page, up or down, with Undo (`moveWord`).
+  Moving down brings the cards above that level back to review now. The Library's save sheet is still up only.
+- [x] **Search closed the phone's keyboard on every letter** (Words): the redraw replaced the box being
+  typed in. It now stays put (`keepSearchBox`).
+- [x] **"More tenses" ran off the phone's screen and had no clear way to close**: tables fit, and "Fewer tenses" closes it.
+
 ## Decided with Isabel (2026-12-16)
 - Review tick: done once every card due at the start of the day is reviewed; it stays ticked.
   Cards back in a few minutes show as a small "a few more later today" line.

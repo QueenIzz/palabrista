@@ -23,7 +23,8 @@
 //                                 recording its `t` counts in (none: YouTube if the source has a video)
 //   word:<lang>:<lemma>           a word: { lang, lemma, pos, meaning, notes, contrast, usedAt, stageOverride, createdAt }
 //                                 (stageFloor: the stage she set it to, a minimum; skipEarlier: set in the Library,
-//                                  so its Recognize card rests. See setWordStage in data/queries.js)
+//                                  so its Recognize card rests. See setWordStage in data/queries.js.
+//                                  unusedAt: moved below Use by hand; diario entries up to then don't count. See moveWord)
 //   lemmafix:<lang>:<form>        the person's correction: { lang, form, lemma }
 //   wordhide:<lang>:<lemma>       hidden from Common Words ("Not useful"): { lang, lemma, at }
 //   wordflag:<lang>:<lemma>       flagged bundled definition: { lang, lemma, meaning, note, at }
