@@ -13,7 +13,7 @@ import { clearSubjCache } from '../model/patterns.js';
 import { createCloud } from './cloud.js';
 import { createSpotifyAuth, CALLBACK_KEY } from './spotifyAuth.js';
 import { routes } from './routes.js';
-import { h, bindApp, closeSheets, closePopMenu, toast } from './ui.js';
+import { h, bindApp, closeSheets, closePopMenu, keepSearchBox, toast } from './ui.js';
 import { signInView, openingView, deviceOnly } from './views/signin.js';
 import { openHelp, helpSeen } from './views/help.js';
 
@@ -117,7 +117,7 @@ function draw() {
   } finally {
     drawing = false;
   }
-  root.replaceChildren(current.el);
+  if (!keepSearchBox(root, current.el)) root.replaceChildren(current.el);
   // Word lists arrive after the first draw: when they do, recompute and draw again.
   for (const l of langs(store)) {
     loadLists(l).then((arrived) => {

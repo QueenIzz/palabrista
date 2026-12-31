@@ -160,6 +160,39 @@ test('a known word started again at Seen shows recognize, even with a missed rec
   }
 });
 
+test('by hand a word moves to any level, both ways, and stays there until it earns more', () => {
+  const hold = (s) => { for (const c of q.cards(s, 'es')) s.update(`card:${c.id}`, (x) => ({ ...x, fsrs: { ...x.fsrs, state: 'review', stability: 20, difficulty: 5, reps: 4, last: T0 - 5 * DAY, due: T0 + 15 * DAY } })); };
+  for (const from of [1, 2, 3, 4, 5]) for (const to of [1, 2, 3, 4, 5]) {
+    const s = setup();
+    hold(s);
+    q.moveWord(s, 'es', 'lograr', from, T0);
+    q.moveWord(s, 'es', 'lograr', to, T0 + 1);
+    assert.equal(stage(s), to, `${from} to ${to}`);
+  }
+  const s = setup();
+  hold(s);
+  q.moveWord(s, 'es', 'lograr', 2, T0);
+  assert.deepEqual(kinds(s, T0), ['produce']); // back for practice today, reviews kept
+  assert.equal(card(s, 'produce').fsrs.reps, 4);
+  assert.equal(card(s, 'recognize').fsrs.stability, 20);
+  q.recordReview(s, card(s, 'produce'), 3, T0 + 1000);
+  for (let d = 1; d < 12; d++) for (const c of q.dueQueue(s, 'es', T0 + d * DAY)) q.recordReview(s, c, 3, T0 + d * DAY);
+  assert.equal(stage(s), 3);
+});
+
+test('moved below Use, only diario entries written since then count', () => {
+  const s = setup();
+  s.put('entry:a', { id: 'a', lang: 'es', text: 'lograr', createdAt: T0 });
+  assert.equal(stage(s), 4);
+  const undo = q.withUndo(s, () => q.moveWord(s, 'es', 'lograr', 2, T0 + 1));
+  assert.equal(stage(s), 2);
+  undo();
+  assert.equal(stage(s), 4);
+  q.moveWord(s, 'es', 'lograr', 2, T0 + 1);
+  s.put('entry:b', { id: 'b', lang: 'es', text: 'lograr', createdAt: T0 + DAY });
+  assert.equal(stage(s), 4);
+});
+
 test('a new fill-in from another sentence still waits for an unsettled recall card', () => {
   const s = setup(['lograr'], ['produce']);
   q.recordReview(s, card(s, 'produce'), 3, T0);

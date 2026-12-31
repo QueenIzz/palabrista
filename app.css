@@ -490,7 +490,7 @@ a.ready:hover { background: var(--sky3); }
 .mistake-row:hover { background: var(--sky3); }
 
 /* conjugation */
-.conj-wrap { display: grid; gap: 12px; overflow-x: auto; }
+.conj-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-x: auto; }
 .conj { border-collapse: collapse; width: 100%; font-size: 14px; }
 .conj th, .conj td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .conj thead th { font-size: 13px; }
@@ -622,11 +622,14 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .wp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .wp-title { margin: 0; font-family: var(--title); font-size: 46px; line-height: 1.05; font-weight: 750; letter-spacing: -.035em; }
 .stage-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.stile { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 14px; background: var(--soft); min-width: 0; }
+.stile { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border: none; border-radius: 14px; background: var(--soft); color: var(--ink); font: inherit; text-align: left; min-width: 0; cursor: pointer; transition: transform .16s var(--ease-spring); }
+.stile:not(.now):active { transform: translateY(1px) scale(.97); }
+.stile.now { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .stile { transition: none; } .stile:not(.now):active { transform: none; } }
 .stile .tiny { opacity: .85; }
 .stile.now { box-shadow: inset 0 0 0 2px var(--slate); }
 .word-pane .next-step { background: var(--rose-soft); color: var(--rose-ink); padding: 12px 16px; font-size: 15px; }
-.wp-cols { display: grid; gap: 22px; }
+.wp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .word-pane .card { background: none; box-shadow: none; padding: 0; border-radius: 0; }
 .word-pane h2 { font-size: 18px; }
 .card-line { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -647,10 +650,11 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .kind-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 12px; border-radius: 14px; border: none; background: var(--soft); text-align: left; }
 .kind-chip:hover { background: var(--sky3); }
 .kind-chip.paused { opacity: .6; }
-.conj-more > summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 700; list-style: none; }
+.conj-more > summary { cursor: pointer; padding: 8px 0; font-size: 13px; color: var(--muted); font-weight: 700; list-style: none; }
+.conj-more[open] .when-shut, .conj-more:not([open]) .when-open { display: none; }
 .conj-more > summary::-webkit-details-marker { display: none; }
 .conj-more[open] > summary { margin-bottom: 10px; }
-@media (max-width: 899px) { .wrow { gap: 10px; padding: 9px 8px; } .word-pane .conj th, .word-pane .conj td { padding: 5px 5px; } }
+@media (max-width: 899px) { .wrow { gap: 10px; padding: 9px 8px; } .word-pane .conj th, .word-pane .conj td { padding: 5px 5px; } .word-pane .conj thead th { white-space: normal; vertical-align: bottom; } }
 
 /* ── Redesign: Study and All cards ────────────────────────────────────────────────────────── */
 .subtabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }

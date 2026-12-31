@@ -63,6 +63,15 @@ export function tenseToggles(app, l) {
   return box;
 }
 
+let moreOpen = false; // stays open or closed while she moves between verbs and when the page redraws
+function moreTenses(...kids) {
+  const box = h('details', { class: 'conj-more', open: moreOpen, ontoggle: () => (moreOpen = box.open) },
+    h('summary', null, h('span', { class: 'when-shut' }, 'More tenses ▾'), h('span', { class: 'when-open' }, 'Fewer tenses ▴')),
+    h('div', { class: 'stack s' }, kids,
+      h('button', { type: 'button', class: 'btn-small', style: { alignSelf: 'flex-start' }, onclick: () => { box.open = false; box.scrollIntoView({ block: 'nearest' }); } }, 'Fewer tenses ▴')));
+  return box;
+}
+
 /** The table on a verb's page. `met`: forms she saved (highlighted). */
 export function verbSection(app, l, w, met = [], { compact = false } = {}) {
   const t = verbTable(l, w.lemma, w.pos);
@@ -84,7 +93,7 @@ export function verbSection(app, l, w, met = [], { compact = false } = {}) {
       h('h2', null, 'Forms · present and preterite'),
       h('div', { class: 'conj-wrap' }, block(['pres', 'pret'])),
       h('span', { class: 'tiny muted' }, metSet.size > 0 ? [h('span', { class: 'met-key' }, 'Highlighted'), ': forms you met · '] : '', 'gerund ', h('b', null, t.ger), ' · participle ', h('b', null, t.part)),
-      h('details', { class: 'conj-more' }, h('summary', null, 'More tenses ▾'), h('div', { class: 'stack s' }, h('div', { class: 'conj-wrap' }, block(['impf', 'fut']), block(['cond', 'subj'])), drill)));
+      moreTenses(h('div', { class: 'conj-wrap' }, block(['impf', 'fut']), block(['cond', 'subj'])), drill));
   }
   return h('section', { class: 'card pad stack' },
     h('div', { class: 'row between wrap' }, h('h2', null, 'Conjugation'), h('span', { class: 'small muted' }, 'gerund ', h('b', null, t.ger), ' · participle ', h('b', null, t.part))),
