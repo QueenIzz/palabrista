@@ -698,12 +698,10 @@ is step 3, the frequency-list source.
   - Still to try: a real Spotify account, and connecting from the iPhone Home Screen app.
   - The first version also listed the podcasts she follows, with a page and a search for each. She found it unclear whether it saved a podcast or an episode ("why cant it just be search for an episode"), so those are gone. Don't add them back unasked.
   - "What is it" now comes first under Add a link, for every type.
-- [ ] **Pare down "What is it", and remove the types that aren't fleshed out.** Mock first (desktop + phone), and she picks the final list.
-  - Today, under Add a link: Video, Show / TV, Podcast / audio, Song, Book, Story, Article / web, Instagram / social, Class / tutor, Other. Paste text and Add a file offer Article, Story, Book, Other.
-  - Have something of their own: Video (YouTube player + transcript), Podcast (this picker, audio, automatic transcript), Song (player + lyrics), and Book / Story / Article (the reader, from pasted text or a file).
-  - Candidates to go: **Class / tutor** and **Other** (only a label), **Instagram / social** (a link and saved moments, no player), **Show / TV** (a timer and saved lines, no player). Check Show / TV with her first: she tracks shows like Valeria there.
-  - Also decide: Book, Story and Article do nearly the same thing (one "Something to read"?), and whether they belong under Add a link at all.
-  - Existing items keep working: keep the removed types in `TYPES` so old ones still show, filter and edit; only stop offering them. An Instagram link still sets its own type (`typeForLink`), so decide what it becomes.
+- [x] **Pare down "What is it"** (sw v101; she skipped the mock). Add a link offers Video, Show / TV, Podcast / audio, Song, Book, Article / web. Paste text and Add a file offer Article, Story, Book.
+  - No longer offered: Class / tutor, Other, Instagram / social; Story only where there's text. Show / TV stays: it has the timer and saved lines.
+  - Items she already has keep their type, and it still shows when she edits them. A pasted Instagram link still becomes Instagram / social.
+- [x] **Library filter pills on a phone were unreadable** (sw v101): seven squeezed onto one line, every label cut off. Now two rows at full width: Now / Want / Finished / Everything, then Watch / Read / Listen.
 
 ### Left over from the Library build (2026-12-19)
 Boards 1–4 are live (sw v66–v71). What's still open from them, smallest first:

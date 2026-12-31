@@ -20,6 +20,8 @@ import { readerView } from './reader.js';
 import { readBookFile, splitParagraphs } from '../books.js';
 import * as feel from '../feel.js';
 
+// Every type an item can have. Add to library offers fewer (LINK_TYPES, TEXT_TYPES): the others stay for
+// items she already has, and social for a pasted Instagram link.
 export const TYPES = {
   video: { label: 'Video', ic: 'YT', bg: '#E4F3F7', verb: 'Watch' },
   show: { label: 'Show / TV', ic: 'TV', bg: '#FCE2DA', verb: 'Watch' },
@@ -32,6 +34,9 @@ export const TYPES = {
   class: { label: 'Class / tutor', ic: 'Cl', bg: '#E4F3F7', verb: 'Go' },
   other: { label: 'Other', ic: '·', bg: '#F5F6F4', verb: 'Use' },
 };
+
+const LINK_TYPES = ['video', 'show', 'audio', 'song', 'book', 'article'];
+const TEXT_TYPES = ['article', 'story', 'book'];
 
 export function lookupUrl(l, word) {
   const w = encodeURIComponent(word);
@@ -200,10 +205,12 @@ export function libraryView(app, { lang: id }, query) {
 
   const chip = (label, on, to) => h('a', { class: `chip-p${on ? ' on' : ''}`, href: href(to) }, label);
   const filters = h('div', { class: 'row lib-filters' },
-    h('div', { class: 'chips nowrap' },
-      ...(wide ? [chip('All', !t, { t: '' }), chip('Watch', t === 'watch', { t: 'watch' }), chip('Read', t === 'read', { t: 'read' }), chip('Listen', t === 'listen', { t: 'listen' }), h('span', { class: 'vsep' })] : []),
-      chip('Now', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }), chip('Everything', f === 'all', { f: 'all' }),
-      ...(wide ? [] : [chip('Watch', t === 'watch', { t: t === 'watch' ? '' : 'watch' }), chip('Read', t === 'read', { t: t === 'read' ? '' : 'read' }), chip('Listen', t === 'listen', { t: t === 'listen' ? '' : 'listen' })])),
+    // On a phone, two rows: how far along, then what kind (tap it again for all).
+    h('div', { class: 'chips' },
+      wide && [chip('All', !t, { t: '' }), chip('Watch', t === 'watch', { t: 'watch' }), chip('Read', t === 'read', { t: 'read' }), chip('Listen', t === 'listen', { t: 'listen' }), h('span', { class: 'vsep' })],
+      chip('Now', f === 'using', { f: '' }), chip('Want', f === 'want', { f: 'want' }), chip('Finished', f === 'done', { f: 'done' }), chip('Everything', f === 'all', { f: 'all' })),
+    !wide && h('div', { class: 'chips' },
+      chip('Watch', t === 'watch', { t: t === 'watch' ? '' : 'watch' }), chip('Read', t === 'read', { t: t === 'read' ? '' : 'read' }), chip('Listen', t === 'listen', { t: t === 'listen' ? '' : 'listen' })),
     wide && h('label', { class: 'mini-sel', style: { marginLeft: 'auto' } }, h('span', { class: 'muted' }, 'Sort: '),
       h('select', { onchange: (e) => app.go(href({ sort: e.target.value })) }, [['opened', 'Last opened'], ['saved', 'Most saved'], ['az', 'A–Z']].map(([v, x]) => h('option', { value: v, selected: v === sort }, x)))));
   const empty = all.length ? h('div', { class: 'card pad empty-note muted' }, 'Nothing here with this filter.')
@@ -308,9 +315,9 @@ export function newSourceView(app, { lang: id, source: sid }) {
     foot.hidden = wholeShow || (picking() && !has);
   };
 
-  const textTypes = ['article', 'story', 'book', 'other'];
   const drawChoices = () => {
-    const keys = mode === 'link' ? Object.keys(TYPES) : textTypes;
+    const offered = mode === 'link' ? LINK_TYPES : TEXT_TYPES;
+    const keys = offered.includes(st.type) ? offered : [...offered, st.type]; // what it already is always shows
     typeRow.replaceChildren(...keys.map((k) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); syncPicking(); } }, TYPES[k].label)));
     statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
@@ -472,7 +479,8 @@ export function newSourceView(app, { lang: id, source: sid }) {
           onclick: () => {
             mode = k;
             localStorage.setItem(MODE_KEY, k);
-            if (k !== 'link' && !textTypes.includes(st.type)) st.type = 'article';
+            if (k !== 'link' && !TEXT_TYPES.includes(st.type)) st.type = 'article';
+            if (k === 'link' && !LINK_TYPES.includes(st.type)) st.type = 'article'; // a story, back from Paste text
             drawChoices();
             draw();
             if (k === 'text') textBox.focus();
@@ -577,7 +585,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
     if (!gone) app.go(`#/l/${id}/source/${newSid}`);
   };
 
-  if (mode !== 'link' && !textTypes.includes(st.type)) st.type = 'article';
+  if (mode !== 'link' && !TEXT_TYPES.includes(st.type)) st.type = 'article';
   drawChoices();
   countText();
   draw();

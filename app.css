@@ -919,10 +919,9 @@ textarea.dtext { overflow: hidden; height: auto; }
 .lib-bar.done > div { background: #A9B4B8; }
 .star-n { color: #C0503F; }
 .lib-filters { gap: 10px; align-items: center; }
-.chips.nowrap { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.chips.nowrap::-webkit-scrollbar { display: none; }
-.lib-filters .chip-p { text-decoration: none; display: inline-flex; align-items: center; color: var(--ink); background: rgba(255, 255, 255, .55); }
-.lib-filters .chip-p.on { background: #fff; }
+@media (max-width: 899px) { .lib-filters { flex-direction: column; align-items: flex-start; gap: 8px; } }
+.lib-filters .chip-p { flex: none; text-decoration: none; display: inline-flex; align-items: center; color: var(--ink); background: rgba(255, 255, 255, .55); }
+.lib-filters .chip-p.on { background: var(--active-bg); }
 .vsep { width: 1px; height: 22px; background: rgba(36, 50, 58, .18); align-self: center; margin: 0 4px; flex: none; }
 .lib-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .lib-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; border: 1px solid rgba(24, 34, 38, .08); background: #fff; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); }
@@ -1363,7 +1362,6 @@ body.kb-open .pick-bar { display: none; }
 .lib-empty h2 { margin: 0; }
 .lib-empty p { max-width: 380px; }
 .lib-empty .btn-link { font-weight: 700; }
-.lib-filters .chips.nowrap { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 /* Long titles: two lines in Today's plan, one in a Quick study chip. */
 .plan-txt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .qchip { display: inline-flex; max-width: 100%; white-space: nowrap; }
