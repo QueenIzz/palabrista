@@ -398,6 +398,17 @@ export function createSpotifyAuth({
       }
     },
     getTrack: async (id) => normalizeSpotifyItem(await apiFetch(`/tracks/${encodeURIComponent(id)}`)),
+    /** Episodes by title or podcast, 10 at a time (Spotify's most). They don't say which podcast they're from. */
+    async searchEpisodes(text, { offset = 0 } = {}) {
+      const list = (await apiFetch('/search', { q: text, type: 'episode', limit: 10, offset }))?.episodes;
+      return {
+        items: (list?.items || []).map((e) => {
+          const item = normalizeSpotifyItem(e && { ...e, type: 'episode' });
+          return item && { ...item, date: e.release_date || '' };
+        }).filter(Boolean),
+        nextOffset: list?.next ? offset + 10 : null,
+      };
+    },
     getEpisode: async (id) => normalizeSpotifyItem(await apiFetch(`/episodes/${encodeURIComponent(id)}`)),
   };
 }

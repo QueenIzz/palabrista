@@ -341,6 +341,15 @@ describe('reading from Spotify', () => {
     assert.equal(asked(s), '/v1/playlists/p1/items?limit=20&offset=0&additional_types=track%2Cepisode');
   });
 
+  it('searchEpisodes asks for episodes only, 10 at a time, and skips empty results', async () => {
+    const { show, ...bare } = episode;
+    const s = reading({ episodes: { items: [{ ...bare, release_date: '2026-12-29' }, null], next: 'https://more' } });
+    const got = await s.auth.searchEpisodes('radio', { offset: 10 });
+    assert.deepEqual(got, { items: [{ ...EPISODE, showTitle: '', artwork: '', date: '2026-12-29' }], nextOffset: 20 });
+    assert.equal(asked(s), '/v1/search?q=radio&type=episode&limit=10&offset=10');
+    assert.deepEqual(await reading({}).auth.searchEpisodes('x'), { items: [], nextOffset: null });
+  });
+
   it('a playlist Spotify hides says so; a refused one is a different error', async () => {
     await assert.rejects(reading({ error: { status: 404 } }, 404).auth.getPlaylistItems('p1'), (e) => e.code === 'editorial_playlist' && /editorial playlists/.test(e.message));
     await assert.rejects(reading({ error: { status: 403 } }, 403).auth.getPlaylistItems('p1'), code('forbidden'));

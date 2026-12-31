@@ -92,3 +92,11 @@ export function problemText(code) {
   const [message, retry] = PROBLEMS[Object.hasOwn(PROBLEMS, code) ? code : 'other'];
   return { message, retry };
 }
+
+/** "29 Dec", with the year when it isn't this one. Spotify gives "2026-12-29", or just a year or month for old ones. */
+export function episodeDate(date, now = new Date()) {
+  const m = String(date || '').match(/^(\d{4})-(\d\d)-(\d\d)$/);
+  if (!m) return '';
+  const d = new Date(+m[1], m[2] - 1, +m[3]);
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}

@@ -6,13 +6,14 @@ import { activeTimer, activeWithin, timeCarry, sourceTimer, startSourceTimer, st
 import { newId } from '../../data/keys.js';
 import { tokenize, fold, findPhrases, suggestIdiom, sentenceAround } from '../../model/text.js';
 import { parseTranscript, detectFormat, formatTime, fromChapters, isPlaceNote, placeStart, placeNote, activeSegmentIndex, followScrollTop } from '../../model/transcript.js';
-import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection, sourceFromSpotifyItem } from '../../model/media.js';
+import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection } from '../../model/media.js';
 import { playableOf, canClipCapture, transcriptOffsetSec, effectiveSegmentTime, hasTimingDrift } from '../../model/playable.js';
 import { buildLrclibGetUrl, buildLrclibSearchUrl, cleanTrackTitle, rankLrclibMatches, transcriptFromLrclib } from '../../model/lyrics.js';
 import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { mountPlayer } from '../player.js';
 import { createPodcastJobs } from '../podcastJobs.js';
+import { podcastPicker, findSpotifySource, addSpotifyItem, spotifyArt as art, spotifyText as text } from './podcastPicker.js';
 import { isPodcastEpisode, knowsEpisode, rssOf, resolveRequest, transcriptFromPaste, isAutoTranscript, computeOffsetSec, round1, timingLabel, problemCode } from '../../model/podcast.js';
 import { discoverFor } from '../../data/discover.js';
 import { readerView } from './reader.js';
@@ -256,9 +257,11 @@ export function newSourceView(app, { lang: id, source: sid }) {
   const old = sid ? store.get(`source:${sid}`) : null;
   const MODE_KEY = 'palabrista.addMode';
   let mode = old ? 'link' : (location.hash.match(/[?&]mode=(link|text|file)/)?.[1] || localStorage.getItem(MODE_KEY) || 'link');
-  const st = { type: old?.type || 'video', status: old?.status || 'using' };
+  const askedPodcast = !old && /[?&]type=audio/.test(location.hash); // back from connecting Spotify
+  if (askedPodcast) mode = 'link';
+  const st = { type: old?.type || (askedPodcast ? 'audio' : 'video'), status: old?.status || 'using' };
   let more = !!old;
-  const link = input({ placeholder: 'Paste a link (YouTube, Instagram, podcast, article)…', value: old?.url || '', inputmode: 'url' });
+  const link = input({ value: old?.url || '', inputmode: 'url' });
   const title = input({ placeholder: 'Dreaming Spanish · La Navidad', value: old?.title || '' });
   const progress = input({ placeholder: 'S1 E3, p. 112, 18:40…', value: old?.progress || '' });
   const notes = textarea({ placeholder: 'Who recommended it, what level, anything', value: old?.notes || '', style: { minHeight: '70px' } });
@@ -281,10 +284,34 @@ export function newSourceView(app, { lang: id, source: sid }) {
     return /^(?:www\.)?(?:youtube\.com|youtu\.be|m\.youtube\.com|instagram\.com|netflix\.com|open\.spotify\.com|spotify\.link)\//i.test(s) ? `https://${s}` : s;
   };
 
+  // A podcast is picked from Spotify right here, or its link pasted under that.
+  let picker = null;
+  const picking = () => !old && mode === 'link' && st.type === 'audio' && !!app.spotify?.configured?.();
+  const linkBits = h('div', { class: 'stack' }); // what a pasted link needs, once there is one
+  const linkAbout = h('div', { class: 'stack' }); // its title and details
+  const linkHead = h('h2', { class: 'pp-h' });
+  const foot = h('button', { class: 'sv-ans sv-learn', onclick: () => save() }, h('b', null, old ? 'Save' : 'Add it'), footSub);
+  let drawnPicking = false;
+  const syncPicking = () => {
+    if (picking() !== drawnPicking) {
+      const typingLink = document.activeElement === link;
+      draw();
+      if (typingLink) link.focus({ preventScroll: true });
+    }
+    const m = parseMediaUrl(normLink(link.value));
+    const has = !!link.value.trim();
+    const wholeShow = !old && mode === 'link' && m?.kind === 'spotify' && m.spotifyType === 'show';
+    linkBits.hidden = picking() && !has;
+    linkAbout.hidden = wholeShow;
+    if (picking()) linkHead.textContent = picker.connected() ? 'Have the link already?' : 'Or paste an episode link';
+    // Each episode in the list has its own + Add, and a whole podcast can't be added.
+    foot.hidden = wholeShow || (picking() && !has);
+  };
+
   const textTypes = ['article', 'story', 'book', 'other'];
   const drawChoices = () => {
     const keys = mode === 'link' ? Object.keys(TYPES) : textTypes;
-    typeRow.replaceChildren(...keys.map((k) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); } }, TYPES[k].label)));
+    typeRow.replaceChildren(...keys.map((k) => h('button', { type: 'button', class: `tog${st.type === k ? ' on' : ''}`, onclick: () => { st.type = k; drawChoices(); syncPicking(); } }, TYPES[k].label)));
     statusRow.replaceChildren(...Object.entries(STATUS).map(([k, t]) => h('button', { type: 'button', class: `tog${st.status === k ? ' on' : ''}`, onclick: () => { st.status = k; drawChoices(); } }, k === 'using' ? nowLabel(st.type) : t)));
   };
   // What Spotify says about the link in the box: its title fills in, the rest is saved with the item.
@@ -294,18 +321,19 @@ export function newSourceView(app, { lang: id, source: sid }) {
   let saving = false;
   let gone = false;
   const spotifyNote = (m) => {
-    if (isSpotifyCollection(m)) return 'Playlists, albums and shows can be imported item-by-item from Import from Spotify.';
+    if (m.spotifyType === 'show') return 'That’s the whole podcast. Paste the link of one episode instead.';
+    if (isSpotifyCollection(m)) return 'Playlists and albums can be imported item-by-item from Import from Spotify.';
     if (m.spotifyType === 'track') return 'Spotify song: opens with the player and lyrics lookup.';
     if (m.spotifyType === 'episode') return 'Spotify podcast episode: opens with audio and automatic transcript lookup.';
     if (m.spotifyType !== 'short') return '';
     return app.cloud?.user?.() ? 'Spotify short link: looking it up…' : 'Spotify short link: paste the full open.spotify.com link, or sign in so Palabrista can resolve it.';
   };
   const offerImport = (m) => {
-    importRow.hidden = !isSpotifyCollection(m);
+    importRow.hidden = !isSpotifyCollection(m) || m.spotifyType === 'show'; // a podcast: only its episodes can be added
     if (importRow.hidden) return;
     const playlist = m.spotifyType === 'playlist';
     fill(importRow, smallButton('Open Import from Spotify →', { type: 'button', onclick: () => spotifyImportSheet(app, l, {
-      initialTab: playlist ? 'playlists' : m.spotifyType === 'show' ? 'episodes' : 'liked',
+      initialTab: playlist ? 'playlists' : 'liked',
       playlistId: playlist ? m.spotifyId : null,
       playlistName: playlist ? title.value.trim() : '',
     }) }));
@@ -325,6 +353,7 @@ export function newSourceView(app, { lang: id, source: sid }) {
         detected.textContent = spotifyNote(real);
         offerImport(real);
         drawChoices();
+        syncPicking();
       }
       if (got.title && (!title.value.trim() || title.value === linkTitle)) title.value = linkTitle = got.title;
     });
@@ -333,11 +362,16 @@ export function newSourceView(app, { lang: id, source: sid }) {
     metaJob = null;
     const m = parseMediaUrl(normLink(link.value));
     offerImport(m);
-    if (!m) return (detected.textContent = '');
-    st.type = typeForLink(m);
+    if (!m) {
+      detected.textContent = '';
+      return syncPicking();
+    }
+    // Any other site can be a podcast's too, when she has said that's what it is.
+    if (!(picking() && m.kind === 'web')) st.type = typeForLink(m);
     if (m.kind === 'spotify' && (m.spotifyType === 'short' || m.spotifyId?.length >= 22)) lookUpSpotify(m);
     detected.textContent = m.kind === 'spotify' ? spotifyNote(m) : m.kind === 'youtube' ? 'YouTube video: it will play next to its transcript.' : m.kind === 'instagram' ? 'Instagram: save moments by time while you watch on your phone.' : m.kind === 'netflix' ? 'Netflix: save lines with the browser extension while watching on a computer.' : '';
     drawChoices();
+    syncPicking();
     if (!title.value && m.kind === 'youtube') fetchTitle(m.url).then((t) => t && !title.value && (title.value = t));
   });
   const countText = () => {
@@ -417,6 +451,20 @@ export function newSourceView(app, { lang: id, source: sid }) {
   };
 
   function draw() {
+    const pick = drawnPicking = picking();
+    if (pick) picker ||= podcastPicker(app, l, { returnTo: `#/l/${id}/library/new?type=audio`, onConnected: () => !gone && syncPicking() });
+    link.placeholder = pick ? 'https://open.spotify.com/episode/…' : 'Paste a link (YouTube, Instagram, podcast, article)…';
+    const what = h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'What is it'), typeRow);
+    const details = [
+      !more && h('button', { type: 'button', class: 'add-more', onclick: () => { more = true; draw(); } }, h('b', null, 'More details ▾'), h('span', { class: 'tiny muted' }, 'status, where you are, notes')),
+      more && [
+        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Status'), statusRow),
+        field('Where you are', progress),
+        field('Notes', notes)]];
+    if (mode === 'link') {
+      fill(linkAbout, field('Title', title), details);
+      fill(linkBits, detected, importRow, linkAbout);
+    }
     fill(body,
       !old && h('div', { class: 'add-modes', role: 'tablist' },
         [['link', 'Add a link'], ['text', 'Paste text'], ['file', 'Add a file']].map(([k, t]) => h('button', {
@@ -430,16 +478,14 @@ export function newSourceView(app, { lang: id, source: sid }) {
             if (k === 'text') textBox.focus();
           },
         }, t))),
-      mode === 'link' && [field('Link', link), detected, importRow],
+      mode === 'link' && [what, pick
+        ? [picker.el, h('section', { class: 'stack s pp-link' },
+          linkHead, link,
+          h('p', { class: 'sp-note' }, 'In Spotify, open the ', h('b', null, 'episode'), ' (not the podcast), then ', h('b', null, 'Share → Copy link'), '.')), linkBits]
+        : [field('Link', link), linkBits]],
       mode === 'text' && h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'The text · a story, an article, a chapter'), textBox, textCount),
       mode === 'file' && fileBox(),
-      h('label', { class: 'field' }, h('span', { class: 'field-l' }, mode === 'link' ? 'Title' : 'Title · optional'), title),
-      h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'What is it'), typeRow),
-      !more && h('button', { type: 'button', class: 'add-more', onclick: () => { more = true; draw(); } }, h('b', null, 'More details ▾'), h('span', { class: 'tiny muted' }, 'status, where you are, notes')),
-      more && [
-        h('div', { class: 'field' }, h('span', { class: 'field-l' }, 'Status'), statusRow),
-        field('Where you are', progress),
-        field('Notes', notes)],
+      mode !== 'link' && [h('label', { class: 'field' }, h('span', { class: 'field-l' }, 'Title · optional'), title), what, details],
       old && h('div', { class: 'row wrap', style: { gap: '16px' } },
         store.has(`transcript:${old.id}`) && h('button', {
           type: 'button',
@@ -465,6 +511,8 @@ export function newSourceView(app, { lang: id, source: sid }) {
         }, 'Delete from Library')));
     footSub.textContent = mode === 'link' ? '' : 'tap any word to save it, right away';
     footSub.hidden = mode === 'link';
+    if (pick) picker.update();
+    syncPicking();
   }
 
   const putSource = (newSid, extra) => {
@@ -511,7 +559,8 @@ export function newSourceView(app, { lang: id, source: sid }) {
     }
     const rawLink = normLink(link.value);
     const m = rawLink ? parseMediaUrl(rawLink) : null;
-    if (!title.value.trim() && !m) return title.focus();
+    if (!old && m?.kind === 'spotify' && m.spotifyType === 'show') return; // a short link that turned out to be a whole podcast: the note says so
+    if (!title.value.trim() && !m) return (picking() ? link : title).focus();
     let newSid = old?.id || (m ? findSourceForMedia(q.sources(store, id), m)?.id || sourceIdForUrl(m) : newId());
     if (!old) {
       const ex = store.get(`source:${newSid}`);
@@ -532,13 +581,23 @@ export function newSourceView(app, { lang: id, source: sid }) {
   drawChoices();
   countText();
   draw();
+  // The account can finish loading after this screen is drawn, and Spotify's connection belongs to it.
+  let signedIn = !!app.cloud?.user?.();
+  const offStatus = !old && app.cloud?.onStatus?.(() => {
+    const now = !!app.cloud.user();
+    if (now === signedIn) return;
+    signedIn = now;
+    if (picking()) { picker.update(); syncPicking(); }
+  });
   return {
     el: screen({
       back: { href: old ? `#/l/${id}/source/${old.id}` : `#/l/${id}/library`, label: old ? 'Back' : 'Library' }, tag: l.name, title: old ? 'Edit' : 'Add to library',
       body: h('section', { class: 'card pad stack add-card' }, body),
-      foot: h('button', { class: 'sv-ans sv-learn', onclick: save }, h('b', null, old ? 'Save' : 'Add it'), footSub),
+      foot,
     }),
-    destroy: () => { readSeq++; gone = true; },
+    // A sync mustn't wipe what she's in the middle of adding.
+    ...(old ? {} : { update: () => { if (picking()) { picker.update(); syncPicking(); } } }),
+    destroy: () => { readSeq++; gone = true; offStatus?.(); picker?.destroy(); },
   };
 }
 
@@ -609,15 +668,10 @@ export function spotifyImportSheet(app, l, { initialTab = 'liked', playlistId = 
   const listBox = h('div', { class: 'sp-list' });
 
   /* one item */
-  const find = (item) => findSourceForMedia(q.sources(store, l.id), parseMediaUrl(item.url));
+  const find = (item) => findSpotifySource(app, l, item);
   const buttons = []; // the same song can be in the banner and in a list: they change together
   const add = (item) => {
-    const existing = find(item);
-    let sid = existing?.id || sourceIdForUrl(parseMediaUrl(item.url));
-    if (!existing && store.has(`source:${sid}`)) sid = newId(); // another language's
-    const src = sourceFromSpotifyItem(item, { lang: l.id, existing, id: sid });
-    store.put(`source:${src.id}`, src);
-    feel.check(store);
+    const src = addSpotifyItem(app, l, item);
     for (const b of buttons) if (b.url === item.url) b.sync();
     toast(['Added “', src.title, '” to Library. ', h('a', { href: `#/l/${l.id}/source/${src.id}` }, h('b', null, 'Open →'))]);
   };
@@ -637,8 +691,6 @@ export function spotifyImportSheet(app, l, { initialTab = 'liked', playlistId = 
     buttons.push({ url: item.url, sync });
     return btn;
   };
-  const art = (src, ic) => h('span', { class: 'sp-art' }, icon(ic, 20), src && h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() }));
-  const text = (title, sub) => h('span', { class: 'sp-text' }, h('b', { class: 'ellipsis' }, title), h('span', { class: 'small muted ellipsis' }, sub));
   const itemRow = (item, { kind = false } = {}) => h('div', { class: 'sp-row' },
     art(item.artwork, item.type === 'song' ? 'music' : 'pod'),
     text(item.title, [item.artist || item.showTitle, kind && SHORT[item.type], formatTime(item.durationSec)].filter(Boolean).join(' · ')),

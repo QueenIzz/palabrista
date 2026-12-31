@@ -179,6 +179,11 @@ function checkSpotifyCallback() {
       if (done) toast(done.account?.displayName ? `Spotify connected as ${done.account.displayName}.` : 'Spotify connected.');
       // Another tab may have finished it first, so the address is cleaned up either way.
       const landed = !!app.cloud?.user() && /^#\/settings\?(.*&)?spotify=callback(&|$)/.test(location.hash);
+      // Connected from another screen (Add to library): back there.
+      if (done && inSettings() && /^#\/l\//.test(done.returnTo || '')) {
+        history.replaceState(null, '', done.returnTo);
+        return draw();
+      }
       if (landed) history.replaceState(null, '', '#/settings?s=spotify');
       // Back from Spotify without an answer: Settings now offers the box to paste the code.
       if (done || landed || (inSettings() && app.spotify.hasPendingAuth())) refresh();

@@ -229,10 +229,10 @@ export function settingsView(app, params, query) {
         done.disabled = true;
         say('');
         try {
-          const { account: acc } = await sp.finishCallback(box.value);
+          const { account: acc, returnTo } = await sp.finishCallback(box.value);
           spotifyPaste = { value: '', error: '' };
           toast(acc?.displayName ? `Spotify connected as ${acc.displayName}.` : 'Spotify connected.');
-          if (location.hash.startsWith('#/settings')) app.rerender();
+          if (location.hash.startsWith('#/settings')) returnTo?.startsWith('#/l/') ? app.go(returnTo) : app.rerender();
         } catch (err) {
           say(err.message);
           done.disabled = false;

@@ -690,6 +690,21 @@ is step 3, the frequency-list source.
   Why: a video without a transcript can't be read along or tapped, and getting one is the
   hardest step today.
 
+### Picking a podcast episode, and fewer types (Isabel, 2026-12-30)
+- [x] **Podcast on the Add screen picks an episode from Spotify** (shipped 2026-12-30, sw v100).
+  She tapped Podcast and couldn't tell what link it wanted or how to get one. Mocked on Stitch (row "Add a podcast", desktop + phone); she OK'd it.
+  - One search, for episodes only, and before typing the episodes she saved on Spotify, each with + Add; or paste an episode link, with how to copy it. Code: `src/app/views/podcastPicker.js`.
+  - Gemini's review (2026-12-30) fixed: podcast names are looked up two at a time and stop if Spotify asks for a break (`src/app/episodeLookup.js`); a short link to a whole podcast can't be saved; a lost Spotify connection says so; the iPhone jump to Settings only while connecting is unfinished. Her picks: "Add it" waits for a link, and the podcast name gets its own line.
+  - Still to try: a real Spotify account, and connecting from the iPhone Home Screen app.
+  - The first version also listed the podcasts she follows, with a page and a search for each. She found it unclear whether it saved a podcast or an episode ("why cant it just be search for an episode"), so those are gone. Don't add them back unasked.
+  - "What is it" now comes first under Add a link, for every type.
+- [ ] **Pare down "What is it", and remove the types that aren't fleshed out.** Mock first (desktop + phone), and she picks the final list.
+  - Today, under Add a link: Video, Show / TV, Podcast / audio, Song, Book, Story, Article / web, Instagram / social, Class / tutor, Other. Paste text and Add a file offer Article, Story, Book, Other.
+  - Have something of their own: Video (YouTube player + transcript), Podcast (this picker, audio, automatic transcript), Song (player + lyrics), and Book / Story / Article (the reader, from pasted text or a file).
+  - Candidates to go: **Class / tutor** and **Other** (only a label), **Instagram / social** (a link and saved moments, no player), **Show / TV** (a timer and saved lines, no player). Check Show / TV with her first: she tracks shows like Valeria there.
+  - Also decide: Book, Story and Article do nearly the same thing (one "Something to read"?), and whether they belong under Add a link at all.
+  - Existing items keep working: keep the removed types in `TYPES` so old ones still show, filter and edit; only stop offering them. An Instagram link still sets its own type (`typeForLink`), so decide what it becomes.
+
 ### Left over from the Library build (2026-12-19)
 Boards 1–4 are live (sw v66–v71). What's still open from them, smallest first:
 - [x] **Inbox and Quick capture still use the old "Make:" toggles.** (Done, sw v74: Inbox and Save a sign use the save sheet's rows (`practiseRows` in library.js), "Learn it" / "Learn all N", no card counts in the toasts. Quick capture itself has no row: it only fills the Inbox. Import still has its old row.) Give them the save sheet's
