@@ -142,14 +142,14 @@ function sourceRow(store, l, src, now) {
 /** The Review row on Today: done once the day's due cards are reviewed (cards coming back later
  *  stay a small line instead of unticking it); when nothing is due, when the next ones come. */
 function reviewRow(rs, id, now, mins) {
-  const href = rs.due.length ? `#/review?lang=${id}` : null;
+  const href = rs.due.length || rs.overflowCount ? `#/review?lang=${id}` : null;
   if (rs.done) {
     const meta = rs.again ? `Done · ${rs.again} back now` : rs.later ? `Done · ${rs.later} more later today` : 'All done for today';
     return { title: 'Review', meta, done: true, href };
   }
   const bd = rs.breakdown || {};
   const newN = (bd.newWords || 0) + (bd.patterns || 0);
-  if (rs.due.length) return { title: `${rs.fresh.length || rs.due.length} to review`, meta: `≈ ${Math.max(1, mins)} min${newN ? ` · ${newN} new` : ''}`, done: false, href };
+  if (rs.due.length) return { title: `${plural(rs.fresh.length || rs.due.length, 'card')} ${rs.doneToday ? 'left ' : ''}today`, meta: `≈ ${Math.max(1, mins)} min${newN ? ` · ${newN} new` : ''}`, done: false, href, go: 'Review' };
   if (rs.next) return { title: 'Review', meta: `Nothing due · next: ${rs.nextCount} ${q.whenText(rs.next, now)}`, done: true, quiet: true, href: null };
   return null;
 }
@@ -197,7 +197,7 @@ function planItem(p, isNext, store, allOthersDone) {
       h('b', null, p.title),
       h('span', { class: 'small muted' }, p.meta)),
     p.action && h('a', { class: 'plan-act', href: p.action.href }, p.action.label),
-    isNext && h('span', { class: 'next-tag' }, 'Next'));
+    p.go ? h('a', { class: 'btn-coral plan-go', href: p.href }, p.go) : isNext && h('span', { class: 'next-tag' }, 'Next'));
 }
 
 export function today(app, { lang: id }) {
@@ -274,7 +274,7 @@ export function today(app, { lang: id }) {
   const week = q.dueByDay(store, id, now);
   const most = Math.max(1, ...week.map((d) => d.n));
   const dueCard = h('section', { class: 'card pad stack s t-due' },
-    h('div', { class: 'row between' }, h('h2', null, 'Due this week'), h('span', { class: 'small muted' }, `${week.reduce((a, d) => a + d.n, 0)} to review`)),
+    h('div', { class: 'row between' }, h('h2', null, 'Due this week'), h('span', { class: 'small muted' }, `up to ${rs.dailyCards} a day`)),
     h('div', { class: 'due-chart' }, week.map((d, i) => h('div', { class: 'due-col', title: `${d.n} on ${new Date(d.at).toLocaleDateString('en', { weekday: 'long' })}` },
       h('span', { class: 'tiny muted' }, d.n),
       h('span', { class: `due-bar${i === 0 ? ' now' : ''}`, style: { height: `${Math.max(3, Math.round((d.n / most) * 54))}px` } }),

@@ -2,7 +2,7 @@
 
 import { h, undoToast, screen, field, input, roseButton, smallButton, toast, copyText, icon, plural } from '../ui.js';
 import * as q from '../../data/queries.js';
-import { DEFAULT_PRACTICE } from '../../model/capture.js';
+import { practicePrefs } from '../../model/capture.js';
 import { ONLY_LANG } from '../../model/features.js';
 import { addLangSheet } from './home.js';
 import { openHelp } from './help.js';
@@ -43,6 +43,7 @@ export function settingsView(app, params, query) {
   const save = (patch) => store.put('settings', { ...(store.get('settings') || {}), ...patch });
 
   const name = input({ value: s.name, placeholder: 'What should Palabrista call you?', onchange: (e) => save({ name: e.target.value.trim() }) });
+  const cardsPerDay = input({ type: 'number', min: '1', max: '200', value: String(s.dailyCards), onchange: (e) => save({ dailyCards: Math.max(1, Math.min(200, Math.round(Number(e.target.value)) || 25)) }) });
   const perDay = input({ type: 'number', min: '0', max: '200', value: String(s.newPerDay), onchange: (e) => save({ newPerDay: Math.max(0, Math.min(200, Number(e.target.value) || 0)) }) });
   const patPerDay = input({ type: 'number', min: '0', max: '50', value: String(s.newPatternsPerDay), onchange: (e) => save({ newPatternsPerDay: Math.max(0, Math.min(50, Number(e.target.value) || 0)) }) });
 
@@ -300,9 +301,10 @@ export function settingsView(app, params, query) {
   const cards = {
     you: youCards,
     study: h('section', { class: 'card pad stack set-card' }, h('h2', null, 'Study'),
-      field(`New words per day${ONLY_LANG ? '' : ', per language'}`, perDay, 'Brand-new words introduced each day. Follow-ups unlock once you remember them; due reviews are never capped.'),
+      field(`Cards per day${ONLY_LANG ? '' : ', per language'}`, cardsPerDay, 'Reviews come first. New words fill any room left.'),
+      field(`New words per day${ONLY_LANG ? '' : ', per language'}`, perDay, 'You may get fewer on days with lots of reviews.'),
       field(`New patterns per day${ONLY_LANG ? '' : ', per language'}`, patPerDay, 'Separate from your daily new words so patterns show up even with a word backlog. Set to 0 to turn off.'),
-      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Fill-in, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
+      h('label', { class: 'row', style: { gap: '10px' } }, h('input', { type: 'checkbox', class: 'tick', checked: q.settings(store).typeAnswers !== false || null, onchange: (e) => store.put('settings', { ...(store.get('settings') || {}), typeAnswers: e.target.checked }) }), h('span', null, 'Type answers on Recall, Conjugation, mistake and pattern prompts ', h('span', { class: 'small muted' }, '(accents never count)'))),
       h('label', { class: 'row', style: { gap: '10px' } }, h('input', {
         type: 'checkbox', class: 'tick', checked: s.sounds !== false || null,
         onchange: (e) => {
@@ -311,13 +313,9 @@ export function settingsView(app, params, query) {
         },
       }), h('span', null, 'Tactile sounds & haptics ', h('span', { class: 'small muted' }, '(soft card flicks, chimes and taps)'))),
       (() => {
-        const cur = { ...DEFAULT_PRACTICE, ...(s.practice || {}) };
-        const toggleMode = (k, on) => {
-          const latest = { ...DEFAULT_PRACTICE, ...(store.get('settings')?.practice || {}) };
-          save({ practice: { ...latest, [k]: on } });
-        };
+        const cur = practicePrefs(s.practice);
+        const toggleMode = (k, on) => save({ practice: { ...practicePrefs(store.get('settings')?.practice), [k]: on } });
         const modes = [
-          ['cloze', 'Fill-in', 'The sentence with the word blanked out, when saved from a text'],
           ['recognize', 'Word → meaning', 'See the word, say what it means'],
           ['produce', 'Meaning → word', 'See the meaning, say the word'],
           ['listen', 'Listening', 'Hear the clip, when saved from a timed video'],

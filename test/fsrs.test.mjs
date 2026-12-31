@@ -6,9 +6,10 @@ const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 16, 9);
 const days = (c, now) => Math.round((c.due - now) / DAY);
 
-test('recall is 90% when the elapsed time equals stability', () => {
+test('recall is 90% when the elapsed time equals stability, and cards come back at 85%', () => {
   assert.ok(Math.abs(forgetting(10, 10) - 0.9) < 1e-9);
-  assert.equal(intervalDays(10), 10);
+  assert.equal(intervalDays(10), 16);
+  assert.ok(Math.abs(forgetting(intervalDays(100), 100) - 0.85) < 0.001);
   assert.equal(intervalDays(0.2), 1);
 });
 
@@ -18,8 +19,8 @@ test('a new card: Again and Hard stay today, Good and Easy go to days, in order'
   assert.equal(s[1].due - T0, 60_000);
   assert.equal(s[2].due - T0, 6 * 60_000);
   assert.equal(s[3].state, 'review');
-  assert.equal(days(s[3], T0), 3);
-  assert.equal(days(s[4], T0), 16);
+  assert.equal(days(s[3], T0), 5);
+  assert.equal(days(s[4], T0), 26);
 });
 
 test('Good again and again: intervals grow', () => {

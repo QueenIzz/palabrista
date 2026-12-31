@@ -63,8 +63,8 @@ test('a word from a song: its line and time are kept, but it never becomes a lis
   assert.equal(cap.t, 12);
   assert.equal(cap.timeline, 'spotify');
   assert.equal(canClipCapture(cap, song, tr), false);
-  const kinds = defaultPracticeKinds({ hasSentence: true, hasTime: canClipCapture(cap, song, tr), prefs: { listen: true } });
-  assert.ok(!kinds.includes('listen') && kinds.includes('cloze'));
+  const kinds = defaultPracticeKinds({ hasTime: canClipCapture(cap, song, tr), prefs: { listen: true } });
+  assert.deepEqual(kinds, ['recognize', 'produce']);
 });
 
 test('a podcast clip plays from its own audio, unless the audio went away or was cut differently', () => {

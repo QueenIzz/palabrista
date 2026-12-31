@@ -386,7 +386,7 @@ export function field(label, input, hint) {
 export const input = (props = {}) => h('input', { class: 'inp', ...props });
 export const textarea = (props = {}) => h('textarea', { class: 'inp area', ...props });
 
-/** Toggle chips ("Make: ✓ Fill-in  + Listening"). `state`: { key: bool }. */
+/** Toggle chips ("Make: ✓ Word → meaning  + Listening"). `state`: { key: bool }. */
 export function toggles(options, state, onChange) {
   const row = h('div', { class: 'toggles' });
   const draw = () => {

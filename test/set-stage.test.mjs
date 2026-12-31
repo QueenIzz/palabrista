@@ -50,8 +50,9 @@ test('a word part-way through recognize is not stranded when set to Recall', () 
   assert.deepEqual(kinds(s, T0 + DAY), ['produce']);
 });
 
-test('conjugation still unlocks for a word that skipped recognize, even with only a fill-in card', () => {
-  for (const kind of ['produce', 'cloze']) {
+test('conjugation still unlocks for a word that skipped recognize', () => {
+  {
+    const kind = 'produce';
     const s = setup(['lograr'], ['recognize']);
     const base = card(s, 'recognize');
     s.put('card:p', { ...base, id: 'p', kind });
@@ -160,9 +161,9 @@ test('a known word started again at Seen shows recognize, even with a missed rec
   }
 });
 
-test('a new fill-in from another sentence still waits for an unsettled recall card', () => {
+test('a new listening card from another sentence still waits for an unsettled recall card', () => {
   const s = setup(['lograr'], ['produce']);
   q.recordReview(s, card(s, 'produce'), 3, T0);
-  s.put('card:cz', { ...card(s, 'produce'), id: 'cz', kind: 'cloze', fsrs: { state: 'new', due: T0, stability: 0, difficulty: 0, reps: 0, lapses: 0, last: null } });
+  s.put('card:ls', { ...card(s, 'produce'), id: 'ls', kind: 'listen', fsrs: { state: 'new', due: T0, stability: 0, difficulty: 0, reps: 0, lapses: 0, last: null } });
   assert.deepEqual(kinds(s, T0 + DAY), []);
 });

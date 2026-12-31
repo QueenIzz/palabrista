@@ -116,18 +116,18 @@ test('newPerDay === 0 pauses estimates cleanly while Start today still bypasses 
 test('due-sibling holding: lower stability wins today, sibling waits until tomorrow and appears in dueByDay[1] and reviewStatus.next', () => {
   const store = setup();
   store.put('settings', { newPerDay: 0 });
-  const [cloze, prod] = q.addWordCards(store, 'es', 'aprovechar', ['cloze', 'produce'], T0);
-  store.put(`card:${cloze.id}`, { ...cloze, fsrs: { state: 'review', due: T0 - 2000, stability: 4, difficulty: 5, reps: 2, lapses: 0, last: T0 - 5 * DAY } });
+  const [listen, prod] = q.addWordCards(store, 'es', 'aprovechar', ['listen', 'produce'], T0);
+  store.put(`card:${listen.id}`, { ...listen, fsrs: { state: 'review', due: T0 - 2000, stability: 4, difficulty: 5, reps: 2, lapses: 0, last: T0 - 5 * DAY } });
   store.put(`card:${prod.id}`, { ...prod, fsrs: { state: 'review', due: T0 - 5000, stability: 12, difficulty: 5, reps: 3, lapses: 0, last: T0 - 12 * DAY } });
 
   const qNow = q.dueQueue(store, 'es', T0);
-  assert.deepEqual(qNow.map((c) => c.id), [cloze.id], 'lower-stability due sibling shown today');
+  assert.deepEqual(qNow.map((c) => c.id), [listen.id], 'lower-stability due sibling shown today');
 
   const week = q.dueByDay(store, 'es', T0);
   assert.equal(week[0].n, 1);
   assert.equal(week[1].n, 1, 'held due sibling counted in tomorrow bar');
 
-  // After reviewing cloze today, reviewStatus.next points to tomorrow for the held sibling
+  // After reviewing it today, reviewStatus.next points to tomorrow for the held sibling
   q.recordReview(store, qNow[0], 3, T0 + 100);
   const rs = q.reviewStatus(store, 'es', T0 + 200);
   assert.equal(rs.done, true);
@@ -181,10 +181,9 @@ test('mistakes stay out of daily review: new, due, learning and coming-up fix ca
   addMistake(store, 'later', { fsrs: { ...DUE, due: T0 + 3 * DAY } });
 
   assert.deepEqual(q.dueQueue(store, 'es', T0), []);
-  assert.deepEqual(q.queueSummary(store, 'es', T0), { total: 0, due: 0, newWords: 0, patterns: 0, unlocks: 0 });
+  assert.deepEqual(q.queueSummary(store, 'es', T0), { total: 0, due: 0, newWords: 0, patterns: 0, unlocks: 0, overflowCount: 0, doneToday: 0, dailyCards: 25, capReached: false, newWordsPaused: false });
   const rs = q.reviewStatus(store, 'es', T0);
   assert.deepEqual([rs.due.length, rs.next, rs.nextCount, rs.later], [0, null, 0, 0]);
-  assert.equal(q.laterToday(store, 'es', T0), 0);
   assert.ok(q.dueByDay(store, 'es', T0).every((d) => d.n === 0));
   assert.equal(store.get('card:fix-due').fsrs.lapses, 5, 'the record itself is left as it was');
 

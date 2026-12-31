@@ -12,11 +12,16 @@ import { ensureConjCards, tenseToggles } from './conjugation.js';
 const PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l12 7-12 7z" fill="currentColor"/></svg>';
 const MIX_LIMIT = 3;
 
+const mixKinds = (m) => String(m.f?.kind || '').split(',').filter(Boolean);
+/** A saved mix of only Fill-in cards has nothing left to practise (they're retired): it isn't shown. */
+const onlyRetired = (m) => !m.cardIds?.length && mixKinds(m).length > 0 && mixKinds(m).every((kind) => q.isRetired({ kind }));
+
 function mixSubtitle(store, m) {
   if (m.cardIds?.length) return 'Custom hand-picked group';
   const parts = [];
   if (m.f?.stage) parts.push(m.f.stage.split(',').map((k) => STAGE[k]?.name).filter(Boolean).join(' & '));
-  if (m.f?.kind) parts.push(m.f.kind.split(',').map((k) => KIND_NAME[k] || k).join(', '));
+  const kinds = mixKinds(m).filter((kind) => !q.isRetired({ kind }));
+  if (kinds.length) parts.push(kinds.map((k) => KIND_NAME[k] || k).join(', '));
   if (m.f?.src) {
     const names = m.f.src.split(',').map((sid) => store.get(`source:${sid}`)?.title).filter(Boolean);
     if (names.length) parts.push(names.join(', '));
@@ -39,26 +44,16 @@ export function studyView(app, { lang: id }) {
     const now = Date.now();
     const rs = q.reviewStatus(store, id, now);
     const due = rs.due.length;
-    const bd = rs.breakdown || {};
-    const newW = bd.newWords || 0;
-    const otherNew = (bd.unlocks || 0) + (bd.patterns || 0);
-    const revN = bd.due ?? Math.max(0, due - newW - otherNew);
-    const parts = [
-      `≈ ${Math.max(1, Math.round(due * 0.4))} min`,
-      newW ? `${plural(newW, 'new word')}` : '',
-      otherNew ? `${otherNew} follow-up` : '',
-      revN ? `${revN} due` : '',
-      'moves your schedule',
-    ].filter(Boolean);
     const heroSub = due
-      ? parts.join(' · ')
+      ? `≈ ${Math.max(1, Math.round(due * 0.4))} min · moves your schedule`
       : rs.next
         ? `Next: ${plural(rs.nextCount, 'card')} ${q.whenText(rs.next, now)}`
         : 'Save words from your Library or Words to make cards';
     fill(reviewHero,
       h('div', { class: 'stack', style: { gap: '4px' } },
-        h('h2', null, due ? `${plural(due, 'card')} due today` : rs.done ? 'All done for today' : 'Nothing due today'),
-        h('span', { class: 'small muted' }, heroSub)),
+        h('h2', null, due ? `${plural(due, 'card')} ${rs.doneToday ? 'left ' : ''}today` : rs.done ? 'All done for today' : 'Nothing due today'),
+        h('span', { class: 'small muted' }, heroSub),
+        due > 0 && rs.newWordsPaused && h('span', { class: 'small muted' }, 'New words are paused while you catch up on reviews.')),
       due > 0 && h('a', { class: 'btn-coral', href: `#/review?lang=${id}&from=study` }, h('span', { class: 'ic', html: PLAY }), 'Start review'));
   };
 
@@ -89,7 +84,7 @@ export function studyView(app, { lang: id }) {
 
   const drawMixes = () => {
     const now = Date.now();
-    const mixes = store.list('mix:').filter((m) => m.lang === id).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    const mixes = store.list('mix:').filter((m) => m.lang === id && !onlyRetired(m)).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
     if (!mixes.length) return fill(mixesBox);
     const vis = showAllMixes ? mixes : mixes.slice(0, MIX_LIMIT);
     fill(mixesBox,

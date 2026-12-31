@@ -30,7 +30,7 @@ test('tap → capture → word + cards; the fix to the lemma is remembered', () 
   const at = seg.indexOf('aprovechamos');
   const cap = captureFromSegment({ id: 'c1', lang: 'es', sourceId: 's1', segments: segs, segIndex: 1, start: at, end: at + 12, lemma: 'aprovechar', meaning: 'to make the most of', now: T0 });
   const made = q.saveCapture(store, cap, ['cloze', 'listen', 'recognize'], { suggested: 'aprovechamos', now: T0 });
-  assert.equal(made.length, 3);
+  assert.deepEqual(made.map((c) => c.kind), ['listen', 'recognize'], 'no Fill-in card any more');
   assert.equal(store.get('word:es:aprovechar').meaning, 'to make the most of');
   assert.equal(q.lemmatizer(store, 'es')('Aprovechamos'), 'aprovechar');
   assert.equal(store.get('lemmafix:es:aprovechamos').lemma, 'aprovechar');
@@ -272,10 +272,10 @@ test('measured time adds up per day and activity, and skips a few seconds', () =
 test('pacing: new cards wait behind the ones already queued, one slot per word a day', () => {
   const store = setup();
   store.put('settings', { newPerDay: 5 });
-  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 0, offset: 0, paused: false });
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 0, offset: 0, paused: false, catchingUp: false });
   for (let i = 0; i < 12; i++) q.addWordCards(store, 'es', `palabra${i}`, ['recognize', 'produce'], T0);
   // 12 words waiting, 5 a day: today takes 5, tomorrow 5, the day after 2, so new ones start in 2 days.
-  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 12, offset: 2, paused: false });
+  assert.deepEqual(q.newCardsStart(store, 'es', T0), { waiting: 12, offset: 2, paused: false, catchingUp: false });
   assert.equal(q.dayText(0, T0), 'today');
   assert.equal(q.dayText(1, T0), 'tomorrow');
   const week = q.dueByDay(store, 'es', T0);

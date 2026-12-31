@@ -11,7 +11,7 @@ import { KIND_NAME, PATTERN_Q } from './cards.js';
 
 const lemmaOf = (c) => (c.wordKey ? c.wordKey.split(':').slice(2).join(':') : '');
 
-function cardInfo(store, c, caps, words, pats, stages) {
+function cardInfo(store, c, words, pats, stages) {
   const lemma = lemmaOf(c);
   const w = words.get(c.wordKey);
   const p = c.patternKey ? pats.get(c.patternKey) : null;
@@ -29,10 +29,6 @@ function cardInfo(store, c, caps, words, pats, stages) {
   } else if (c.kind === 'conj') {
     front = `${lemma} · ${c.tense || 'conj'}`;
     answer = w?.meaning || 'conjugation';
-  } else if (c.kind === 'cloze') {
-    const cap = caps.get(c.captureId);
-    front = c.front || (cap?.sentence && cap.span ? `${cap.sentence.slice(0, cap.span[0])}____${cap.sentence.slice(cap.span[1])}` : lemma);
-    answer = c.back || w?.meaning || lemma;
   } else if (c.kind === 'produce' || c.kind === 'sign-produce') {
     front = c.front || w?.meaning || lemma;
     answer = c.back || lemma;
@@ -50,7 +46,6 @@ export function pickCardsView(app, { lang: id }, query) {
   const known = q.knownKeys(store, id);
   const all = q.cards(store, id).filter((c) => !q.isLegacyConj(c) && q.canPractise(store, c, known));
   const allCaps = q.captures(store, id);
-  const caps = new Map(allCaps.map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));
   const pats = new Map(q.patterns(store, id).map((p) => [p.key, p]));
   const stages = q.stageMap(store, id);
@@ -70,7 +65,7 @@ export function pickCardsView(app, { lang: id }, query) {
     }
   }
 
-  const infoMap = new Map(all.map((c) => [c.id, cardInfo(store, c, caps, words, pats, stages)]));
+  const infoMap = new Map(all.map((c) => [c.id, cardInfo(store, c, words, pats, stages)]));
 
   // Initial selection: from an existing mix, explicit ?ids=, or matching ?kind=/?src= from All Cards
   const selected = new Set();

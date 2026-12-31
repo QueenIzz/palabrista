@@ -481,8 +481,8 @@ async function wordData(db, lang) {
   const cardsBy = new Map();
   for (const c of cards) {
     // Mistake cards are practice only (never in daily review), so they say nothing about a word's
-    // status, whether it needs filling, or how well she remembers it.
-    if (!c.value || c.value.lang !== lang || !c.value.wordKey || c.value.kind === 'fix') continue;
+    // status, whether it needs filling, or how well she remembers it. Nor do retired Fill-in cards.
+    if (!c.value || c.value.lang !== lang || !c.value.wordKey || c.value.kind === 'fix' || c.value.kind === 'cloze') continue;
     if (!cardsBy.has(c.value.wordKey)) cardsBy.set(c.value.wordKey, []);
     cardsBy.get(c.value.wordKey).push(c.value);
   }
@@ -872,7 +872,7 @@ async function addCards(db, args) {
     const { made, had } = await makeCards(db, lang, lemma, specs, have, now, dry);
     const existing = cardsBy.get(r.key) || [];
     const status = statusOf(r.value, existing);
-    const hasVocab = existing.some((c) => WORD_KINDS.has(c.kind) || c.kind === 'cloze' || c.kind === 'listen')
+    const hasVocab = existing.some((c) => WORD_KINDS.has(c.kind) || c.kind === 'listen')
       || made.some((k) => k === 'recognize' || k === 'produce' || k === 'sign-recognize' || k === 'sign-produce');
     if (made.includes('conj')) {
       madeConj = true;

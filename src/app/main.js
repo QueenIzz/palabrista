@@ -5,7 +5,7 @@
 
 import { createStore } from '../data/store.js';
 import { idbBackend } from '../data/idb.js';
-import { ensureOnlyLang, fileArrivals, langs, syncBundledMeanings } from '../data/queries.js';
+import { ensureOnlyLang, fileArrivals, langs, migrateRetention85, migrateRetiredCloze, syncBundledMeanings } from '../data/queries.js';
 import { ONLY_LANG } from '../model/features.js';
 import { ensureConjCards } from './views/conjugation.js';
 import { loadLists, listsReady } from '../data/wordlists.js';
@@ -24,8 +24,8 @@ let drawing = false;
 let syncedOnce = false;
 
 /**
- * Run safe-auto bundled definition backfill/upgrades and 1-per-verb conjugation migration only once
- * a signed-in device has completed its initial sync AND the language's wordlists have loaded
+ * Run safe-auto bundled definition backfill/upgrades and the card migrations (1-per-verb conjugation,
+ * retired Fill-in → Recall, then the 85% recall spacing) only once a signed-in device has completed its initial sync AND the language's wordlists have loaded
  * (so a laptop never races edits from a phone or classifies verbs before forms.json arrives).
  */
 function maybeSyncBundledMeanings() {
@@ -33,8 +33,11 @@ function maybeSyncBundledMeanings() {
   if (signedIn && !syncedOnce) return;
   for (const l of langs(store)) {
     syncBundledMeanings(store, l.id);
-    if (listsReady(l)) ensureConjCards(store, l);
+    if (!listsReady(l)) continue;
+    migrateRetiredCloze(store, l.id); // after the meanings: a word with one gets a Recall card
+    ensureConjCards(store, l);
   }
+  if (langs(store).every(listsReady)) migrateRetention85(store);
 }
 
 const app = {

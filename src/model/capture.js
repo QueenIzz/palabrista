@@ -81,7 +81,7 @@ export function captureFromClip({ id, lang, sourceId = null, start, end, gloss, 
   };
 }
 
-/** The sentence cut around the saved word, for a fill-in-the-blank card. Null when there's nothing to blank. */
+/** The sentence cut around the saved word, so it can be shown with a blank. Null when there's nothing to blank. */
 export function clozeParts(c) {
   if (!c.sentence || !c.span) return null;
   const [a, b] = c.span;
@@ -90,46 +90,59 @@ export function clozeParts(c) {
 
 // Card kinds. Capture cards belong to one sentence; word cards belong to the word (one of each
 // kind per word) and show a different sentence the word was met in each time they come up.
-export const CAPTURE_KINDS = ['cloze', 'listen'];
+export const CAPTURE_KINDS = ['listen'];
 export const WORD_KINDS = ['recognize', 'produce', 'sign-recognize', 'sign-produce'];
 export const RECOGNITION = new Set(['recognize', 'listen', 'sign-recognize']);
+// Fill-in ('cloze') cards are retired: none are made or asked any more. They still count here so a
+// word that reached Recall through one never drops a stage.
 export const PRODUCTION = new Set(['produce', 'cloze', 'sign-produce']);
 
-export const DEFAULT_PRACTICE = { cloze: true, recognize: true, produce: true, listen: false };
+export const DEFAULT_PRACTICE = { recognize: true, produce: true, listen: false };
 export const DEFAULT_SIGN_PRACTICE = { 'sign-recognize': true, 'sign-produce': false };
 
 /**
+ * Her practice settings for spoken languages, as the ways that still exist. An older setting with
+ * only Fill-in on (now retired) means both word cards, so saving a word still gives practice.
+ */
+export function practicePrefs(prefs) {
+  const { cloze, ...rest } = prefs || {};
+  const p = { ...DEFAULT_PRACTICE, ...rest };
+  return cloze && !p.recognize && !p.produce && !p.listen ? { ...p, recognize: true, produce: true } : p;
+}
+
+/**
  * Automatic practice modes for a word, chosen from its stage, context and Settings preferences.
- * Skips modes that don't fit (fill-in without a sentence, listening without a timed clip,
+ * Skips modes that don't fit (listening without a timed clip,
  * recognition when she already recognizes the word).
  */
-export function defaultPracticeKinds({ signed = false, hasSentence = false, hasTime = false, stage = 0, prefs = null } = {}) {
-  const base = signed ? DEFAULT_SIGN_PRACTICE : DEFAULT_PRACTICE;
-  const p = { ...base, ...(prefs || {}) };
+export function defaultPracticeKinds({ signed = false, hasTime = false, stage = 0, prefs = null } = {}) {
   if (signed) {
+    const p = { ...DEFAULT_SIGN_PRACTICE, ...(prefs || {}) };
     const out = [];
     if (p['sign-recognize'] && stage < 2) out.push('sign-recognize');
     if (p['sign-produce'] || (stage >= 2 && stage < 3 && !out.length)) out.push('sign-produce');
     return out;
   }
+  const p = practicePrefs(prefs);
   const out = [];
-  if (p.cloze && hasSentence) out.push('cloze');
   if (p.recognize && stage < 2) out.push('recognize');
   if (p.produce) out.push('produce');
   if (p.listen && hasTime) out.push('listen');
+  // Fill-in used to cover this word (say, Listening on but no clip): the word cards do now.
+  if (!out.length && prefs?.cloze) return stage < 2 ? ['recognize', 'produce'] : ['produce'];
   return out;
 }
 
 /**
  * The cards to make from a capture. `kinds`: what the person ticked. `existing`: a Set of
  * `${wordKey}|${kind}` for word cards that already exist (never duplicated). Kinds that don't
- * fit the capture are skipped (no blank without a sentence, no listening card without a time).
+ * fit the capture are skipped (no listening card without a time), and so are retired Fill-in cards.
  */
 export function cardsFromCapture(c, kinds, { now, newId, existing = new Set() }) {
   const wk = wordKey(c.lang, c.lemma);
   const out = [];
   for (const kind of kinds) {
-    if (kind === 'cloze' && !clozeParts(c)) continue;
+    if (kind === 'cloze') continue;
     if (kind === 'listen' && c.t == null) continue;
     if (WORD_KINDS.includes(kind) && existing.has(`${wk}|${kind}`)) continue;
     out.push({

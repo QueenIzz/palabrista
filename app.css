@@ -496,7 +496,9 @@ a.ready:hover { background: var(--sky3); }
 .conj thead th { font-size: 13px; }
 .conj td.met, .met-key { background: var(--rose-soft); border-radius: 6px; font-weight: 700; }
 .met-key { padding: 0 4px; }
-.conj-ask { align-self: flex-start; background: var(--sky3); border-radius: 999px; padding: 6px 14px; font-weight: 650; font-size: 18px; }
+.conj-ask-row { display: flex; flex-wrap: nowrap; align-items: center; align-self: flex-start; gap: 8px; }
+.conj-ask-row .conj-ask { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--sky3); color: var(--ink); font-size: 16px; font-weight: 650; white-space: nowrap; }
+@media (max-width: 360px) { .conj-ask-row .conj-ask { padding: 5px 10px; font-size: 14.5px; } }
 @media (min-width: 900px) { .conj-wrap { grid-template-columns: 1fr 1fr; } }
 
 /* Desktop: sheets are centred dialogs that always fit the window (a bottom sheet can sit behind
@@ -572,6 +574,7 @@ a.plan-txt::after { content: ""; position: absolute; inset: 0; border-radius: 16
 .plan-item button.plan-dot { z-index: 1; }
 .plan-txt b { font-size: 16px; }
 .plan-item.done .plan-txt b { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(94, 109, 115, .4); }
+.plan-item .plan-go { position: relative; z-index: 1; flex: none; height: 40px; padding: 0 18px; }
 .next-tag { flex: none; font-size: 12px; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: var(--rose-soft); color: var(--rose-ink); }
 .more-a { font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .stage-links { gap: 6px; }
@@ -2022,6 +2025,10 @@ body.kb-open .pick-bar { display: none; }
   0% { opacity: 0; transform: translateY(18px) scale(.97); }
   100% { opacity: 1; transform: none; }
 }
+.done-sub { margin: 0; font-size: 17px; color: var(--slate); }
+.done-actions { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s1); }
+.done-actions .btn-ghost { width: 100%; border-color: transparent; background: transparent; cursor: pointer; }
+.done-actions .btn-ghost:hover { background: var(--soft); }
 .done-stats { display: flex; gap: 12px; flex-wrap: wrap; }
 .done-stat {
   flex: 1 1 110px; padding: 12px 14px; border-radius: 14px;

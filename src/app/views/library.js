@@ -9,7 +9,7 @@ import { parseTranscript, detectFormat, formatTime, fromChapters, isPlaceNote, p
 import { parseMediaUrl, typeForLink, sourceIdForUrl, findSourceForMedia, isSpotifyCollection } from '../../model/media.js';
 import { playableOf, canClipCapture, transcriptOffsetSec, effectiveSegmentTime, hasTimingDrift } from '../../model/playable.js';
 import { buildLrclibGetUrl, buildLrclibSearchUrl, cleanTrackTitle, rankLrclibMatches, transcriptFromLrclib } from '../../model/lyrics.js';
-import { captureFromSegment, clozeParts, defaultPracticeKinds } from '../../model/capture.js';
+import { captureFromSegment, defaultPracticeKinds } from '../../model/capture.js';
 import { meaningsPrompt, parseMeanings } from '../../model/claude.js';
 import { mountPlayer } from '../player.js';
 import { createPodcastJobs } from '../podcastJobs.js';
@@ -47,12 +47,11 @@ export function lookupUrl(l, word) {
 
 // The card kinds she ticked last time, remembered on this device.
 const MAKE_KEY = 'palabrista.make';
-export const lastMake = (signed) => ({ ...(signed ? { 'sign-recognize': true } : { cloze: true, listen: false, recognize: false, produce: false }), ...JSON.parse(localStorage.getItem(MAKE_KEY + (signed ? '.sign' : '')) || '{}') });
+export const lastMake = (signed) => ({ ...(signed ? { 'sign-recognize': true } : { recognize: true, produce: true, listen: false }), ...JSON.parse(localStorage.getItem(MAKE_KEY + (signed ? '.sign' : '')) || '{}') });
 export const rememberMake = (signed, m) => localStorage.setItem(MAKE_KEY + (signed ? '.sign' : ''), JSON.stringify(m));
 
-/** The ways to practise a word, as [kind, name, what it is, off?]. `sentence`: there's a line to blank out. */
+/** The ways to practise a word, as [kind, name, what it is, off?]. */
 export const WAYS = {
-  cloze: ['cloze', 'Fill-in', 'The sentence with this word blanked out'],
   recognize: ['recognize', 'Word → meaning', 'See the word, say what it means'],
   produce: ['produce', 'Meaning → word', 'See the meaning, say the word'],
   'sign-recognize': ['sign-recognize', 'Sign → meaning', 'See the sign, say what it means'],
@@ -1713,7 +1712,7 @@ export function captureSheet(app, l, src, segs, picked, { onChange, onClose, onS
   const startStage = () => Math.max(1, startAt?.lemma === target() ? startAt.stage : 1, q.earnedStage(store, l.id, target()));
   const chosen = () => {
     const st = startStage();
-    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!seg.text.trim(), hasTime, stage: st, prefs: q.settings(store).practice });
+    return defaultPracticeKinds({ signed: l.signed, hasTime, stage: st, prefs: q.settings(store).practice });
   };
 
   const head = h('div', { class: 'sheet-head' });
@@ -2022,7 +2021,7 @@ export function inboxView(app, { lang: id }) {
   const waysFor = (c) => {
     const src = c.sourceId ? store.get(`source:${c.sourceId}`) : null;
     const st = c.lemma ? q.stageMap(store, id).get(fold(c.lemma)) ?? 0 : 0;
-    return defaultPracticeKinds({ signed: l.signed, hasSentence: !!clozeParts(c), hasTime: canClipCapture(c, src, store.get(`transcript:${c.sourceId}`)), stage: st, prefs: q.settings(store).practice });
+    return defaultPracticeKinds({ signed: l.signed, hasTime: canClipCapture(c, src, store.get(`transcript:${c.sourceId}`)), stage: st, prefs: q.settings(store).practice });
   };
 
   const row = (c) => {

@@ -3,7 +3,7 @@
 // would come back. Word cards show a different saved sentence each time they come up.
 // A brand-new word is shown first (word, sentence, meaning) and only asked a few cards later.
 
-import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, toast } from '../ui.js';
+import { h, fill, fitText, deepNav, screen, roseButton, ghostButton, smallButton, sheet, field as uiField, input as uiInput, icon, marked, plural, toast } from '../ui.js';
 import { answerMatches, fold, sanitizeProducePrompt } from '../../model/text.js';
 import { mistakeAnswers, isResolved } from '../../model/mistakes.js';
 import { findOverlapCandidates, classifyAnswer } from '../../model/synonyms.js';
@@ -20,7 +20,7 @@ import { speakButton } from '../speech.js';
 import { mistakeSheet, alsoRight } from './mistakes.js';
 import { activeTimer, recentlyActive, timeCarry } from '../timer.js';
 import { verbTable, conjPerson } from './conjugation.js';
-import { isVerb, PERSONS, TENSES, TENSE_ES, tenseRule } from '../../model/conjugate.js';
+import { PERSONS, TENSES, tenseRule } from '../../model/conjugate.js';
 import * as feel from '../feel.js';
 
 /** Seen · Recognize · Recall · Use (or Known): passed in blue, current dark, later ones soft. */
@@ -30,7 +30,6 @@ const stageTrack = (stage) => h('div', { class: 'strack', 'aria-label': `This wo
 const KIND = {
   recognize: ['Recognize', (l) => `${l.name} → English`],
   produce: ['Recall', (l) => `English → ${l.name}`],
-  cloze: ['Fill-in', () => 'Fill the blank'],
   listen: ['Listening', () => 'Hear it, then check'],
   'sign-recognize': ['Recognize', () => 'Sign → meaning'],
   'sign-produce': ['Recall', () => 'Meaning → sign'],
@@ -42,7 +41,6 @@ const KIND = {
 const NUDGE = {
   recognize: 'Say what it means before you look.',
   produce: 'Say it out loud first. Trying is what makes it stick.',
-  cloze: 'Say the whole sentence first.',
   listen: 'Play it, and catch the word before you look.',
   'sign-recognize': 'Guess the meaning before you look.',
   'sign-produce': 'Sign it first, then check.',
@@ -64,9 +62,10 @@ export function reviewView(app, params, query) {
   const MEET_GAP = 4; // cards between meeting a new word and its first try
   const metUntil = new Map(); // wordKey → the step (cards shown so far) from which it may be asked
   let step = 0;
+  let extra = 0; // due reviews allowed past the daily limit ("Review 10 more"), this session only
   let meeting = false; // this card introduces its word instead of asking it
   const queueNow = () => {
-    const raw = (practice ? practice : q.dueQueue(store, langId)).filter((c) => !skippedThisRun.has(c.id));
+    const raw = (practice ? practice : q.dueQueue(store, langId, Date.now(), { extra })).filter((c) => !skippedThisRun.has(c.id));
     if ((!deferredSiblings.size && !metUntil.size) || raw.length < 2) return raw;
     const justMet = (c) => (metUntil.get(c.wordKey) || 0) > step;
     const waits = (c) => justMet(c) || deferredSiblings.has(c.wordKey);
@@ -89,7 +88,7 @@ export function reviewView(app, params, query) {
   let typed = null; // { text, right, alt?, candidate? } once she checks a typed answer
   let gaveUp = false; // true when she clicked "I don't know: show me" on a typed card
   let draft = ''; // live typed input preserved across hint/error redraws
-  let retryNote = null; // { kind: 'alt' | 'wrong-form', matched?, message, showFirstLetter? }
+  let retryNote = null; // { kind: 'alt', matched, message, showFirstLetter? }
   let altCount = 0;
   let altReveal = null; // { matched } when revealing after a confirmed alternative retry
   let candHit = null; // { word, shared, resolved: null | 'accepted' | 'dismissed' }
@@ -184,7 +183,7 @@ export function reviewView(app, params, query) {
     const pspan = pex?.text ? q.patternSpan(store, card.lang, pat, pex.text) : null;
     const pmarked = pex && (pspan ? marked(pex.text, [pspan.start, pspan.end]) : pex.text);
     const stage = pat ? pat.stage : q.stageMap(store, card.lang).get(word.lemma) ?? 1;
-    const meaning = cap?.meaning || word.meaning || '';
+    const meaning = cap?.meaning || word.meaning || caps.find((c) => c.meaning)?.meaning || '';
     const [kindName, dir] = KIND[card.kind] || ['Card', () => ''];
     const now = Date.now();
     const opts = schedule(card.fsrs, now);
@@ -266,12 +265,6 @@ export function reviewView(app, params, query) {
       const promptText = sanitizeProducePrompt(card.front || meaning, card.back || word.lemma);
       front.push(h('span', { class: 'small muted' }, `Say it in ${cl.name}`), h('h1', { class: 'prompt' }, promptText || '(no meaning yet: add one on the word page)'),
         card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue));
-    } else if (card.kind === 'cloze') {
-      const parts = cap && clozeParts(cap);
-      front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}${cap.t != null ? `, ${formatTime(cap.t)}` : ''}` : 'Fill the blank'),
-        parts ? h('h1', { class: 'prompt cloze' }, parts.before, h('span', { class: 'blank' }, shown ? parts.answer : '\u00A0'), parts.after) : h('h1', { class: 'prompt' }, meaning || '(fill-in sentence missing)'),
-        card.cue && h('span', { class: 'cue-line' }, 'Cue: ', card.cue),
-        meaning && (hint || shown ? h('span', { class: 'small muted' }, 'hint: ', cap?.text && fold(cap.text) !== word.lemma && isVerb(word.lemma) ? [h('b', null, word.lemma), ' · '] : '', meaning) : h('button', { class: 'btn-link small', style: { alignSelf: 'flex-start' }, onclick: () => { hint = true; draw(); } }, 'Need a hint?')));
     } else if (card.kind === 'listen') {
       front.push(h('span', { class: 'small muted' }, src ? `From ${src.title}` : 'Listen'));
       if (clipPlayable || ownClip) {
@@ -293,8 +286,10 @@ export function reviewView(app, params, query) {
     } else if (card.kind === 'fix') {
       front.push(h('span', { class: 'small muted' }, 'Something is off. Say it right:'), h('h1', { class: 'prompt', style: { fontWeight: 400 } }, mistake.wrong));
     } else if (card.kind === 'conj') {
-      front.push(h('span', { class: 'small muted' }, TENSES[activeTense], ' · ', TENSE_ES[activeTense]),
-        fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), h('div', { class: 'conj-ask' }, PERSONS[personIdx]), word.meaning && h('span', { class: 'small muted' }, word.meaning));
+      front.push(h('div', { class: 'conj-ask-row' },
+        h('span', { class: 'conj-ask' }, activeTense === 'subj' ? 'Subjunctive' : TENSES[activeTense]),
+        h('span', { class: 'conj-ask', lang: cl.code || null }, PERSONS[personIdx])),
+        fitText(h('h1', { class: 'prompt big fit' }, word.lemma), { lang: cl.code }), word.meaning && h('span', { class: 'small muted' }, word.meaning));
     } else if (card.kind === 'pattern-recognize') {
       // The pattern isn't named or marked until the answer: spotting it is part of the card.
       front.push(h('span', { class: 'small muted' }, 'What does it say?'), h('div', { class: 'with-speak' }, h('h1', { class: 'prompt', style: { fontWeight: 500 } }, shown ? pmarked : pex.text), say(pex.text, cl)));
@@ -335,9 +330,9 @@ export function reviewView(app, params, query) {
         const said = card.back || (cap?.text && card.kind !== 'produce' ? cap.text : word.lemma);
         answer.push(h('div', { class: 'with-speak' }, fitText(h('div', { class: 'answer fit' }, said), { lang: cl.code }), say(said, cl)), sub && h('p', { class: 'muted', style: { margin: 0 } }, sub),
           card.kind === 'produce' && word.grammar && h('p', { class: 'small muted', style: { margin: 0 } }, word.grammar),
-          (card.kind === 'produce' || card.kind === 'cloze') && word.contrast && h('p', { class: 'small muted', style: { margin: 0 } }, h('b', { style: { color: 'var(--ink)' } }, 'Contrast: '), word.contrast));
+          card.kind === 'produce' && word.contrast && h('p', { class: 'small muted', style: { margin: 0 } }, h('b', { style: { color: 'var(--ink)' } }, 'Contrast: '), word.contrast));
       }
-      if (card.kind !== 'cloze' && !pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
+      if (!pat && cap?.sentence) answer.push(exampleBox(cap)); // after answering, the sentence sits with the answer
       const where = [src?.title, cap?.t != null ? formatTime(cap.t) : '', cap?.example ? 'example' : cap && !src ? 'saved ' + new Date(cap.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       if (card.kind !== 'fix' && card.kind !== 'conj' && !pat) answer.push(h('span', { class: 'small muted' }, where, where ? ' · ' : '', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}`, style: { fontWeight: 700 } }, 'Edit')));
     }
@@ -348,10 +343,9 @@ export function reviewView(app, params, query) {
       ? 'Try writing it into your next diario entry: using it is what makes it stick.'
       : ['Try a new angle: a picture, a mnemonic or your own sentence on ', h('a', { href: `#/l/${card.lang}/word/${encodeURIComponent(word.lemma)}` }, 'its page'), '.']);
 
-    // Typed answers (optional): the word for Recall and Fill-in cards, accents never count.
-    const canType = typing() && ['produce', 'cloze', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
-    const parts = card.kind === 'cloze' && cap ? clozeParts(cap) : null;
-    const isSynKind = (card.kind === 'produce' || card.kind === 'cloze') && !pat && !!word.lemma;
+    // Typed answers (optional): the word for Recall cards, accents never count.
+    const canType = typing() && ['produce', 'fix', 'conj', 'pattern-produce'].includes(card.kind);
+    const isSynKind = card.kind === 'produce' && !pat && !!word.lemma;
     const candidates = isSynKind ? findOverlapCandidates(word, q.words(store, card.lang), card.dismissAlts || []) : [];
     const rights = pat
       ? [pex.text, ...(pex.alts || [])]
@@ -359,10 +353,8 @@ export function reviewView(app, params, query) {
         ? [verbTable(cl, word.lemma, word.pos)?.[activeTense]?.[personIdx]]
         : card.kind === 'fix'
           ? mistakeAnswers(mistake)
-          : card.kind === 'cloze'
-            ? [parts?.answer, card.back]
-            : [card.back, word.lemma, ...caps.map((c) => c.text)];
-    const targetWord = (card.kind === 'cloze' ? parts?.answer : card.back) || word.lemma || '';
+          : [card.back, word.lemma, ...caps.map((c) => c.text)];
+    const targetWord = card.back || word.lemma || '';
     let field = null;
     if (canType) {
       field = h('input', {
@@ -414,7 +406,6 @@ export function reviewView(app, params, query) {
           rights,
           kind: card.kind,
           word,
-          clozeAnswer: parts?.answer,
           acceptAlso: card.acceptAlso || [],
           candidates,
           lemmatizer: q.lemmatizer(store, card.lang),
@@ -428,13 +419,6 @@ export function reviewView(app, params, query) {
           draw();
           return;
         }
-        if (res.status === 'wrong-form' && retryNote?.kind !== 'wrong-form') {
-          feel.tap(store);
-          typed = { text: field.value, right: false };
-          retryNote = { kind: 'wrong-form', message: 'Right word — match the form in the sentence.' };
-          draw();
-          return;
-        }
         if (res.status === 'alt') {
           deferredSiblings.add(`word:${card.lang}:${fold(res.matched)}`);
           if (altCount === 0) {
@@ -445,9 +429,7 @@ export function reviewView(app, params, query) {
             retryNote = {
               kind: 'alt',
               matched: res.matched,
-              message: card.kind === 'cloze'
-                ? `“${res.matched}” fits here too — your source used another word.`
-                : `Yes, “${res.matched}” fits — try the other word.`,
+              message: `Yes, “${res.matched}” fits — try the other word.`,
               showFirstLetter: false,
             };
             draw();
@@ -772,9 +754,23 @@ export function reviewView(app, params, query) {
       donePlayed = true;
       feel.complete(store);
     }
-    const later = q.laterToday(store, langId);
+    const st = q.reviewStatus(store, langId, Date.now(), { extra });
+    const { later } = st;
+    // The day's cards are done, or reviews over the daily limit are waiting: never "Nothing due".
+    const more = practice ? 0 : st.overflowCount;
+    const dayDone = !practice && (st.capReached || more > 0);
+    const daySub = dayDone && st.capReached && (results.length > 0
+      ? `That's your ${plural(extra > 0 ? st.doneToday : st.dailyCards, 'card')} for today.`
+      : `You've done your ${plural(st.dailyCards, 'card')} for today.`);
+    const reviewMore = () => {
+      extra = Math.max(0, st.doneToday - st.dailyCards) + 10;
+      donePlayed = false;
+      enterAnim = 'rise';
+      next();
+    };
     const known = q.knownKeys(store, langId);
-    const soonest = q.cards(store, langId).filter((c) => !c.suspended && q.isScheduled(c) && !q.isCardResting(store, c) && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
+    // Past the daily limit only learning steps may come early, not tonight's reviews.
+    const soonest = q.cards(store, langId).filter((c) => !c.suspended && !(st.capReached && c.fsrs.state === 'review') && q.isScheduled(c) && !q.isCardResting(store, c) && !(c.wordKey && known.has(c.wordKey)) && c.fsrs.state !== 'new' && c.fsrs.due > Date.now()).sort((a, b) => a.fsrs.due - b.fsrs.due)[0];
     const mins = soonest ? Math.max(1, Math.round((soonest.fsrs.due - Date.now()) / 60_000)) : null;
     const remembered = results.filter((r) => r.grade >= 3).length;
     const pct = done ? Math.round((remembered / done) * 100) : 0;
@@ -788,19 +784,22 @@ export function reviewView(app, params, query) {
     }
     return screen({
       back: { href: back, label: backLabel }, tag: l?.name,
-      title: done ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
-      body: h('section', { class: 'card pad stack done-card' },
+      title: done || dayDone ? '¡Listo!' : practice ? 'Nothing to practice' : 'Nothing due',
+      body: [daySub && h('p', { class: 'done-sub' }, daySub), h('section', { class: 'card pad stack done-card' },
         done > 0 && h('div', { class: 'progress thin' }, h('div', { style: { width: '100%' } })),
         done > 0 && h('div', { class: 'done-stats' },
           h('div', { class: 'done-stat' }, doneNumEl, h('span', { class: 'tiny muted' }, practice ? 'practised' : 'reviewed')),
           h('div', { class: 'done-stat' }, pctNumEl, h('span', { class: 'tiny muted' }, `${remembered} remembered`))),
         practice && !done && h('p', { style: { margin: 0 } }, query.kind === 'fix' ? 'No past mistakes left to practise. Retired ones stay under Words › Mistakes.' : 'Nothing matches that. Try a wider filter on the Study page.'),
-        !done && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
+        !done && !dayDone && h('p', { style: { margin: 0, fontSize: '17px' } }, 'Nothing is waiting right now.'),
         summary(),
         (undo?.retired || undo?.meet) && smallButton(undo.meet ? '↶ Undo' : '↶ Undo “Got it”', { style: { alignSelf: 'flex-start' }, onclick: undoLast }),
         !practice && later > 0 && h('p', { class: 'muted', style: { margin: 0 } }, `${later} come back later today${mins && mins < 60 ? ` (the next in ${mins} min)` : ''}: short gaps while they're new.`),
-        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); meeting = false; card = soonest; pinConjPrompt(card); draw(); } })),
-      foot: roseButton(`Back to ${backLabel} →`, { href: back }),
+        !practice && mins != null && mins < 20 && ghostButton('Do the next one now', { onclick: () => { donePlayed = false; enterAnim = 'rise'; resetCardState(); meeting = false; card = soonest; pinConjPrompt(card); draw(); } }),
+        dayDone && h('div', { class: 'done-actions' },
+          h('a', { class: 'btn-coral full', href: back }, `Back to ${backLabel}`),
+          more > 0 && h('button', { type: 'button', class: 'btn-ghost', onclick: reviewMore }, `Review ${Math.min(10, more)} more`)))],
+      foot: !dayDone && roseButton(`Back to ${backLabel} →`, { href: back }),
     });
   }
 

@@ -86,7 +86,7 @@ export function importView(app, { lang: id }) {
     }
     const { rows } = parseImport(text.value);
     if (!rows.length) return toast('Nothing to import.');
-    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: false, hasTime: false, prefs: q.settings(store).practice }).filter((k) => WORD_KINDS.includes(k));
+    const chosen = defaultPracticeKinds({ signed: l.signed, hasTime: false, prefs: q.settings(store).practice }).filter((k) => WORD_KINDS.includes(k));
     let cards = 0;
     const pace = q.paceText(store, id);
     for (const r of rows) {

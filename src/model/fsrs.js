@@ -1,5 +1,5 @@
 // Spaced review: FSRS-5 (the scheduler modern Anki uses) with its published default weights,
-// aiming for 90% recall. Pure: a card's schedule is a small object, `schedule` returns the
+// aiming for 85% recall. Pure: a card's schedule is a small object, `schedule` returns the
 // four possible next states and `review` picks one.
 //
 // Card schedule: { state: 'new'|'learning'|'review'|'relearning', due, stability, difficulty,
@@ -12,7 +12,7 @@
 export const W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
 const DECAY = -0.5;
 const FACTOR = 19 / 81; // with DECAY, makes retrievability 0.9 when elapsed time = stability
-export const RETENTION = 0.9;
+export const RETENTION = 0.85;
 const MAX_DAYS = 36500;
 const MIN = 60_000;
 const DAY = 86_400_000;

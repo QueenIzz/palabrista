@@ -11,7 +11,7 @@ import { PATTERN_Q } from '../../model/patterns.js';
 import { isResolved } from '../../model/mistakes.js';
 import { canClipCapture } from '../../model/playable.js';
 
-export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', cloze: 'Fill-in', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
+export const KIND_NAME = { recognize: 'Word → meaning', produce: 'Meaning → word', listen: 'Listening', 'sign-recognize': 'Sign → meaning', 'sign-produce': 'Meaning → sign', fix: 'Mistake', conj: 'Conjugation', 'pattern-recognize': 'Pattern → meaning', 'pattern-produce': 'Meaning → pattern' };
 const STATES = [['', 'Any state'], ['due', 'Due now'], ['new', 'New'], ['learning', 'Learning'], ['review', 'In review'], ['paused', 'Paused'], ['slipping', 'Keep slipping']];
 export { PATTERN_Q };
 const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgotten'], ['az', 'A–Z']];
@@ -19,21 +19,18 @@ const SORTS = [['due', 'Due first'], ['added', 'Newest'], ['lapses', 'Most forgo
 const lemmaOf = (c) => (c.wordKey ? c.wordKey.split(':').slice(2).join(':') : '');
 const patternOf = (store, c) => (c.patternKey ? q.patterns(store, c.lang).find((p) => p.key === c.patternKey) : null);
 const dateShort = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-export const cardWhen = (c, now = Date.now()) => (c.suspended ? 'paused' : c.fsrs.state === 'new' ? 'new' : c.fsrs.due <= now ? 'due now' : `next ${dateShort(c.fsrs.due)}`);
+/** When a card comes up. One that's due but not in today's queue (the daily limit, or a sibling today) is waiting. */
+export const cardWhen = (store, c, now = Date.now()) => (c.suspended ? 'paused' : c.fsrs.state === 'new' ? 'new' : c.fsrs.due <= now ? (q.todayIds(store, c.lang, now).has(c.id) ? 'due now' : 'waiting its turn') : `next ${dateShort(c.fsrs.due)}`);
 
 const wideScreen = () => matchMedia('(min-width: 900px)').matches;
 
 /** What a card asks, in one short line (for the table). */
-function frontText(store, c, caps, words) {
+function frontText(store, c, words) {
   if (c.front) return c.front;
   const lemma = lemmaOf(c);
   const w = words.get(c.wordKey);
   if (c.kind === 'fix') return store.get(`mistake:${c.mistakeId}`)?.wrong || 'a mistake';
   if (c.patternKey) { const p = patternOf(store, c); return c.kind === 'pattern-produce' ? p?.meaning || p?.name || 'a pattern' : p?.name || 'a pattern'; }
-  if (c.kind === 'cloze') {
-    const cap = caps.get(c.captureId);
-    return cap?.sentence && cap.span ? `${cap.sentence.slice(0, cap.span[0])}____${cap.sentence.slice(cap.span[1])}` : lemma;
-  }
   if (c.kind === 'conj') return `${lemma} · ${c.tense || 'conjugation'}`;
   if (c.kind === 'listen') return `Listen: ${lemma}`;
   if (c.kind === 'produce' || c.kind === 'sign-produce') return w?.image && w.pictureCue !== false ? `${w.meaning || lemma} (picture)` : w?.meaning || lemma;
@@ -53,13 +50,14 @@ export function cardsView(app, { lang: id }, query) {
   const caps = new Map(q.captures(store, id).map((c) => [c.id, c]));
   const words = new Map(q.words(store, id).map((w) => [w.key, w]));
   const fromSource = f.src ? new Set(q.captures(store, id).filter((c) => c.sourceId === f.src).map((c) => `word:${id}:${c.lemma}`)) : null;
-  const all = q.cards(store, id).filter((c) => !q.isLegacyConj(c));
+  const all = q.cards(store, id).filter((c) => !q.isLegacyConj(c) && !q.isRetired(c));
+  const today = q.todayIds(store, id, now);
   const match = (c) => {
     const lemma = lemmaOf(c);
     if (f.kind && !f.kind.split(',').includes(c.kind)) return false;
     if (fromSource && !fromSource.has(c.wordKey)) return false;
     if (f.state && !q.isScheduled(c)) return false; // mistakes are practice only: no schedule to filter by
-    if (f.state === 'due' && (c.suspended || q.isCardResting(store, c) || c.fsrs.state === 'new' || c.fsrs.due > now)) return false;
+    if (f.state === 'due' && (c.fsrs.state === 'new' || !today.has(c.id))) return false;
     if (f.state === 'paused' && !c.suspended) return false;
     if (f.state === 'slipping' && (c.fsrs.lapses || 0) < 4) return false;
     if (['new', 'learning', 'review'].includes(f.state) && (c.suspended || (f.state === 'learning' ? !/learning/.test(c.fsrs.state) : c.fsrs.state !== f.state))) return false;
@@ -111,14 +109,14 @@ export function cardsView(app, { lang: id }, query) {
   drawBar();
   const tick = (c) => h('input', { type: 'checkbox', class: 'tick', 'aria-label': `Pick ${lemmaOf(c)}`, checked: selected.has(c.id) || null, onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? selected.add(c.id) : selected.delete(c.id); drawBar(); } });
   const open = (c) => (wide ? (history.replaceState(null, '', `#/l/${id}/cards?${params({ c: c.id })}`), app.rerender()) : editCard(app, c));
-  const dueText = (c) => (c.kind === 'fix' ? (isResolved(q.mistakeOf(store, c)) ? 'Resolved' : 'Practice only') : c.suspended ? 'Paused' : q.isCardResting(store, c) ? 'Resting' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? 'Today' : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
+  const dueText = (c) => (c.kind === 'fix' ? (isResolved(q.mistakeOf(store, c)) ? 'Resolved' : 'Practice only') : c.suspended ? 'Paused' : q.isCardResting(store, c) ? 'Resting' : c.fsrs.state === 'new' ? 'New' : c.fsrs.due <= now ? (today.has(c.id) ? 'Today' : 'Waiting') : q.whenText(c.fsrs.due, now).replace(/^in /, '').replace(/^on /, ''));
 
   // Marks before the front instead of words: ⚑ forgotten 4+ times, pause icon for paused. A legend explains them.
   const slipping = (c) => lapsesOf(c) >= 4;
   const paused = (c) => c.suspended && q.isScheduled(c);
   const marks = (c) => [slipping(c) && h('b', { class: 'cmark slip', title: 'Keeps slipping: forgotten 4 or more times. Try a new hint (a picture, a mnemonic, your own sentence).' }, '⚑'), paused(c) && h('b', { class: 'cmark', title: 'Paused' }, icon('pause', 12))].filter(Boolean);
   const legend = shown.some((c) => slipping(c) || paused(c)) && h('span', { class: 'tiny muted clegend' }, h('b', { class: 'cmark slip' }, '⚑'), ' keeps slipping · ', h('b', { class: 'cmark' }, icon('pause', 12)), ' paused');
-  const frontCell = (c) => h('span', { class: 'cfront-in' }, ...marks(c), h('span', { class: 'ellipsis' }, frontText(store, c, caps, words)));
+  const frontCell = (c) => h('span', { class: 'cfront-in' }, ...marks(c), h('span', { class: 'ellipsis' }, frontText(store, c, words)));
 
   const table = wide ? h('table', { class: 'ctable' },
     h('thead', null, h('tr', null, h('th', { class: 'tcol' }), h('th', null, 'Front'), h('th', null, 'Kind'), h('th', null, 'Due'), h('th', { class: 'num' }, 'Forgot'), h('th', null, 'Word'))),
@@ -231,22 +229,22 @@ export function cardEditor(app, c, done = () => {}) {
   const lemma = lemmaOf(c);
   const w = c.wordKey ? store.get(c.wordKey) : null;
   const canClip = (x) => canClipCapture(x, x.sourceId ? store.get(`source:${x.sourceId}`) : null, x.sourceId ? store.get(`transcript:${x.sourceId}`) : null);
-  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && (c.kind === 'cloze' ? (x.sentence && x.span) : c.kind === 'listen' ? canClip(x) : x.sentence));
-  const autoFront = { recognize: lemma, produce: w?.meaning, 'sign-produce': w?.meaning || lemma.toUpperCase(), cloze: 'the sentence with a blank' }[c.kind] || '';
-  const autoBack = { recognize: w?.meaning, produce: lemma, cloze: lemma, 'sign-recognize': lemma.toUpperCase(), 'sign-produce': lemma.toUpperCase(), listen: lemma }[c.kind] || '';
-  const front = input({ value: c.front || '', placeholder: autoFront || 'as it is', disabled: c.kind === 'cloze' || c.kind === 'listen' || c.kind === 'sign-recognize' || c.kind === 'fix' || null });
+  const caps = q.captures(store, c.lang).filter((x) => x.lemma === lemma && (c.kind === 'listen' ? canClip(x) : x.sentence));
+  const autoFront = { recognize: lemma, produce: w?.meaning, 'sign-produce': w?.meaning || lemma.toUpperCase() }[c.kind] || '';
+  const autoBack = { recognize: w?.meaning, produce: lemma, 'sign-recognize': lemma.toUpperCase(), 'sign-produce': lemma.toUpperCase(), listen: lemma }[c.kind] || '';
+  const front = input({ value: c.front || '', placeholder: autoFront || 'as it is', disabled: c.kind === 'listen' || c.kind === 'sign-recognize' || c.kind === 'fix' || null });
   const back = input({ value: c.back || '', placeholder: autoBack || 'as it is', disabled: c.kind === 'fix' || null });
-  const isSynKind = c.kind === 'produce' || c.kind === 'cloze';
+  const isSynKind = c.kind === 'produce';
   const cue = isSynKind && input({ value: c.cue || '', placeholder: 'e.g. "neat slice" or "starts with t"' });
   const acceptAlso = isSynKind && input({ value: (c.acceptAlso || []).join(', '), placeholder: 'e.g. pedazo, parte (triggers a retry nudge)' });
   let capId = c.captureId || '';
   const sentenceList = caps.length > 0 && h('div', { class: 'stack s' }, caps.map((x) => h('label', { class: 'pick-sentence' },
     h('input', { type: 'radio', name: 'sentence', checked: x.id === capId || null, onchange: () => (capId = x.id) }),
     h('span', { class: 'small' }, x.sentence ? ['“', marked(x.sentence, x.span), '”'] : `Clip at ${Math.floor(x.t / 60)}:${String(Math.floor(x.t % 60)).padStart(2, '0')}`))),
-    c.kind !== 'cloze' && c.kind !== 'listen' && h('label', { class: 'pick-sentence' }, h('input', { type: 'radio', name: 'sentence', checked: !capId || null, onchange: () => (capId = '') }), h('span', { class: 'small muted' }, 'A different one each time')));
+    c.kind !== 'listen' && h('label', { class: 'pick-sentence' }, h('input', { type: 'radio', name: 'sentence', checked: !capId || null, onchange: () => (capId = '') }), h('span', { class: 'small muted' }, 'A different one each time')));
   const preview = h('div', { class: 'cpreview' }, h('span', { class: 'tiny muted' }, 'Preview, front'), h('b', null, front.value || autoFront || lemma));
   front.addEventListener('input', () => (preview.lastChild.textContent = front.value || autoFront || lemma));
-  const sentenceLabel = c.kind === 'cloze' ? 'Sentence to blank' : c.kind === 'listen' ? 'Clip to play' : 'Shown after answering';
+  const sentenceLabel = c.kind === 'listen' ? 'Clip to play' : 'Shown after answering';
   return h('div', { class: 'stack' },
     h('div', { class: 'row between' }, h('h2', null, KIND_NAME[c.kind] || 'Card'), w ? h('a', { class: 'small muted', href: `#/l/${c.lang}/word/${encodeURIComponent(lemma)}`, onclick: done }, lemma, ' →') : h('span', { class: 'small muted' }, lemma)),
     preview,
@@ -271,7 +269,7 @@ export function cardEditor(app, c, done = () => {}) {
             back: back.value.trim() || null,
             ...(cue ? { cue: cue.value.trim() || null } : {}),
             ...(acceptAlso ? { acceptAlso: alts.length ? alts : null } : {}),
-            captureId: capId || (x.kind === 'cloze' || x.kind === 'listen' ? x.captureId : null),
+            captureId: capId || (x.kind === 'listen' ? x.captureId : null),
           });
           done();
           toast('Saved.');

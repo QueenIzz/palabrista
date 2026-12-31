@@ -411,7 +411,7 @@ function patternDetailBody(app, l, p, close) {
       h('h3', null, `Cards · ${(p.cards || []).length}`),
       (p.cards || []).map((c) => h('div', { class: 'row between small', style: { padding: '6px 0', borderTop: '1px solid var(--line)' } },
         h('b', null, KIND_NAME[c.kind] || c.kind),
-        h('span', { class: 'muted' }, cardWhen(c))))),
+        h('span', { class: 'muted' }, cardWhen(store, c))))),
     h('div', { class: 'row wrap', style: { gap: '8px' } },
       h('a', { class: 'btn-sky', style: { height: '38px', padding: '0 14px', fontSize: '13px' }, href: `#/review?${new URLSearchParams({ lang: l.id, practice: '1', from: 'words', kind: PATTERN_Q })}` }, 'Practice patterns →'),
       smallButton('Edit pattern', { onclick: () => { close?.(); patternSheet(app, l, p, { onSaved: () => app.rerender() }); } }),
@@ -531,7 +531,8 @@ function nextStep(app, l, w) {
   const rec = l.signed ? 'sign-recognize' : 'recognize';
   const prod = l.signed ? 'sign-produce' : 'produce';
   const line = (text, btn) => h('div', { class: 'next-step' }, h('span', null, h('b', null, 'Next: '), text), btn);
-  const due = w.cards.filter((c) => !c.suspended && q.isScheduled(c) && !q.isCardResting(store, c) && c.fsrs.state !== 'new' && c.fsrs.due <= Date.now()).length;
+  const today = q.todayIds(store, id); // only when review would show it now, not when it waits past the day's limit
+  const due = w.cards.some((c) => c.fsrs.state !== 'new' && today.has(c.id));
   if (w.stage <= 1) {
     if (!has(rec)) return line('start practising what it means.', smallButton('Start practising', { class: 'btn-small solid', onclick: () => q.addWordCards(store, id, w.lemma, [rec]) }));
     return line(`get it right a few days running when you see it (it holds after ${3} days).`, due ? smallButton('Review now', { class: 'btn-small solid', href: `#/review?lang=${id}` }) : h('span', { class: 'tiny muted' }, 'It comes back on its own.'));
@@ -754,7 +755,7 @@ function wordPane(app, l, w) {
   const visibleCards = w.cards.filter(q.isScheduled);
   const cardsList = h('div', { class: 'kind-chips' }, visibleCards.map((c) => h('button', { class: `kind-chip${c.suspended ? ' paused' : ''}`, title: 'Edit or pause', onclick: () => editCard(app, c) },
     h('b', { class: 'small' }, KIND_NAME[c.kind] || c.kind),
-    h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : q.isCardResting(store, c) ? 'resting' : cardWhen(c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
+    h('span', { class: 'tiny muted' }, c.suspended ? 'paused' : q.isCardResting(store, c) ? 'resting' : cardWhen(store, c), c.fsrs.reps ? ` · ${plural(c.fsrs.reps, 'review')}` : ''))));
   const missing = (l.signed ? ['sign-recognize', 'sign-produce'] : ['recognize', 'produce']).filter((k) => !visibleCards.some((c) => c.kind === k));
   const practice = visibleCards.some((c) => !c.suspended) && `#/review?${new URLSearchParams({ lang: id, practice: '1', word: lemma, limit: '20' })}`;
 
@@ -823,7 +824,7 @@ function startRow(app, l, w) {
   const undo = h('button', { class: 'btn-link small', onclick: () => set(null) }, 'Undo');
   if (st.today) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ Starting today. '), `${w.lemma} is first in today's new words, even past your daily limit.`), undo);
   if (st.paused) return h('div', { class: 'start-row' }, h('span', null, h('b', null, 'Waiting to start. '), 'New words per day is set to 0 in Settings.'), smallButton('Start today', { class: 'btn-small solid', onclick: () => set('today') }));
-  const when = st.offset > 1 ? `around ${q.dayText(st.offset)}` : q.dayText(st.offset);
+  const when = st.catchingUp ? 'after you catch up on reviews' : st.offset > 1 ? `around ${q.dayText(st.offset)}` : q.dayText(st.offset);
   if (st.first) return h('div', { class: 'start-row on' }, h('span', null, h('b', null, '✓ First in line. '), `It starts ${when}.`), h('span', { class: 'row', style: { gap: '12px' } }, st.offset > 0 && smallButton('Start today', { onclick: () => set('today') }), undo));
   return h('div', { class: 'start-row' },
     h('span', null, h('b', null, 'Waiting to start. '), st.ahead ? `${plural(st.ahead, 'word')} ${st.ahead === 1 ? 'is' : 'are'} ahead of it, so it starts ${when}. ` : `It starts ${when}. `, st.offset > 0 ? 'Want it sooner?' : ''),
@@ -879,7 +880,7 @@ export function newWordView(app, { lang: id }, query) {
       const hasMeaning = !!meaningInp.value.trim();
       const mText = meaningInp.value.trim() || (l.signed ? 'finished, already, done' : 'to make the most of, take advantage of');
       const exText = exampleInp.value.trim();
-      const planned = defaultPracticeKinds({ signed: l.signed, hasSentence: !!exText, hasTime: false, stage: 0, prefs: q.settings(store).practice })
+      const planned = defaultPracticeKinds({ signed: l.signed, hasTime: false, stage: 0, prefs: q.settings(store).practice })
         .filter((k) => k !== 'produce' || hasMeaning || !wordInp.value.trim());
       const cardCount = Math.max(1, planned.length);
       fill(previewCard,
@@ -893,7 +894,7 @@ export function newWordView(app, { lang: id }, query) {
           exText && h('div', { class: 'live-card-ex' }, `“${exText}”`)),
         h('p', { class: 'tiny muted', style: { margin: 0 } }, l.signed
           ? 'Palabrista automatically creates your chosen sign practice cards.'
-          : 'Adding an example sentence automatically unlocks fill-in-the-blank practice alongside recognition and recall.'));
+          : 'Practice starts with what the word means, then saying it from its meaning. An example sentence shows with the answer.'));
     } else {
       const pText = patNameInp.value.trim() || 'acabar de + infinitive';
       const mText = patMeaningInp.value.trim() || 'to have just done something';
@@ -942,13 +943,15 @@ export function newWordView(app, { lang: id }, query) {
         }
       }
     }
-    const chosen = defaultPracticeKinds({ signed: l.signed, hasSentence: selStart >= 0, hasTime: false, stage: st, prefs: q.settings(store).practice });
+    const chosen = defaultPracticeKinds({ signed: l.signed, hasTime: false, stage: st, prefs: q.settings(store).practice });
     const wordKinds = chosen.filter((k) => WORD_KINDS.includes(k) && (k !== 'produce' || meaningText));
-    let made = q.addWordCards(store, id, lemma, wordKinds).length;
+    // Recall needs a meaning to ask from: without one, a new word starts with Word → meaning.
+    if (!wordKinds.length && chosen.length && st < 2) wordKinds.push('recognize');
+    const made = q.addWordCards(store, id, lemma, wordKinds).length;
     if (ex) {
       const cap = captureFromText({ id: newId(), lang: id, text: ex, selStart: Math.max(0, selStart), selEnd: selStart >= 0 ? selEnd : 0, lemma, meaning: meaningText, now: Date.now() });
       if (selStart < 0) cap.span = null;
-      made += q.saveCapture(store, cap, chosen.filter((k) => k === 'cloze')).length;
+      q.saveCapture(store, cap);
     }
     feel.check(store);
     toast(['Added ', h('b', null, lemma), made ? ' to practise.' : '.']);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor, defaultPracticeKinds } from '../src/model/capture.js';
+import { captureFromSegment, captureFromText, quickCapture, captureFromClip, clozeParts, cardsFromCapture, exampleFor, defaultPracticeKinds, practicePrefs } from '../src/model/capture.js';
 import { parseTranscript } from '../src/model/transcript.js';
 import { stageOf, lemmasIn, usedInEntry, HOLD } from '../src/model/stages.js';
 import { makeLemmatizer } from '../src/model/lemma.js';
@@ -57,15 +57,15 @@ test('quick capture lands in the inbox; a word not found in the line still saves
   assert.equal(c.sentence.slice(...c.span), 'repente');
 });
 
-test('cards: no duplicate word cards, no cloze without a sentence, no listening without a time', () => {
+test('cards: no duplicate word cards, never a retired Fill-in, no listening without a time', () => {
   const seg = yt[1].text;
   const start = seg.indexOf('posada');
   const c = captureFromSegment({ id: 'c1', lang: 'es', sourceId: 's1', segments: yt, segIndex: 1, start, end: start + 6, lemma: 'posada', now: NOW });
   const cards = cardsFromCapture(c, ['cloze', 'listen', 'recognize', 'produce'], { now: NOW, newId, existing: new Set(['word:es:posada|recognize']) });
-  assert.deepEqual(cards.map((x) => x.kind), ['cloze', 'listen', 'produce']);
+  assert.deepEqual(cards.map((x) => x.kind), ['listen', 'produce']);
   assert.equal(cards[0].captureId, 'c1');
-  assert.equal(cards[2].captureId, null);
-  assert.equal(cards[2].wordKey, 'word:es:posada');
+  assert.equal(cards[1].captureId, null);
+  assert.equal(cards[1].wordKey, 'word:es:posada');
   assert.equal(cards[0].fsrs.state, 'new');
 
   const clip = captureFromClip({ id: 'k1', lang: 'asl', start: 134, end: 137.1, gloss: 'christmas', meaning: 'Christmas', now: NOW });
@@ -137,12 +137,20 @@ test('the diario finds words and phrases typed without accents', () => {
 });
 
 test('defaultPracticeKinds picks automatic practice modes from stage, context and Settings prefs', () => {
-  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: false, stage: 0 }), ['cloze', 'recognize', 'produce']);
-  assert.deepEqual(defaultPracticeKinds({ hasSentence: false, hasTime: false, stage: 0 }), ['recognize', 'produce']);
+  assert.deepEqual(defaultPracticeKinds({ hasTime: false, stage: 0 }), ['recognize', 'produce']);
   // Already at Recognize (stage 2): skips word → meaning.
-  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: false, stage: 2 }), ['cloze', 'produce']);
-  // Respects Settings → Study toggles (e.g. listening on, cloze off).
-  assert.deepEqual(defaultPracticeKinds({ hasSentence: true, hasTime: true, stage: 0, prefs: { cloze: false, listen: true } }), ['recognize', 'produce', 'listen']);
+  assert.deepEqual(defaultPracticeKinds({ hasTime: false, stage: 2 }), ['produce']);
+  // Respects Settings → Study toggles (e.g. listening on); an old Fill-in setting changes nothing.
+  for (const cloze of [true, false]) assert.deepEqual(defaultPracticeKinds({ hasTime: true, stage: 0, prefs: { cloze, listen: true } }), ['recognize', 'produce', 'listen']);
   // Listening is skipped when there is no timed clip.
-  assert.deepEqual(defaultPracticeKinds({ hasSentence: false, hasTime: false, stage: 0, prefs: { listen: true } }), ['recognize', 'produce']);
+  assert.deepEqual(defaultPracticeKinds({ hasTime: false, stage: 0, prefs: { listen: true } }), ['recognize', 'produce']);
+  // Only Fill-in was on: the word cards take its place, so a save never makes 0 cards.
+  const onlyCloze = { cloze: true, recognize: false, produce: false, listen: false };
+  assert.deepEqual(defaultPracticeKinds({ stage: 0, prefs: onlyCloze }), ['recognize', 'produce']);
+  assert.deepEqual(defaultPracticeKinds({ stage: 2, prefs: onlyCloze }), ['produce']);
+  assert.deepEqual(defaultPracticeKinds({ stage: 0, prefs: { ...onlyCloze, listen: true } }), ['recognize', 'produce'], 'Listening on, but no clip');
+  assert.deepEqual(defaultPracticeKinds({ stage: 2, prefs: { ...onlyCloze, recognize: true } }), ['produce']);
+  // Everything turned off on purpose stays off, and Settings shows what will really happen.
+  assert.deepEqual(defaultPracticeKinds({ stage: 0, prefs: { ...onlyCloze, cloze: false } }), []);
+  assert.deepEqual(practicePrefs(onlyCloze), { recognize: true, produce: true, listen: false });
 });

@@ -283,7 +283,7 @@ export function commonView(app, { lang: id }, query) {
         const np = sess.practice.length;
         const startInfo = q.newCardsStart(store, id);
         return h('section', { class: 'card cw-done' }, h('span', { class: 'small muted' }, bandLabel(band)), h('h2', null, 'All sorted'),
-          h('p', null, np ? [h('b', null, np), startInfo.paused ? ' to practise (new words per day is set to 0 in Settings).' : ` to practise: they start ${startInfo.offset > 1 ? `around ${q.dayText(startInfo.offset)}` : q.dayText(startInfo.offset)}, with your new words each day.`] : `Every ${unit.slice(0, -1)} here is sorted.`, sess.later.length ? [' ', h('b', null, sess.later.length), ' for later.'] : ''),
+          h('p', null, np ? [h('b', null, np), startInfo.paused ? ' to practise (new words per day is set to 0 in Settings).' : ` to practise: they start ${startInfo.catchingUp ? 'after you catch up on reviews' : startInfo.offset > 1 ? `around ${q.dayText(startInfo.offset)}` : q.dayText(startInfo.offset)}, with your new words each day.`] : `Every ${unit.slice(0, -1)} here is sorted.`, sess.later.length ? [' ', h('b', null, sess.later.length), ' for later.'] : ''),
           h('div', { class: 'row', style: { gap: '10px', justifyContent: 'center', flexWrap: 'wrap' } },
             nx && h('a', { class: 'btn-coral', href: `#/l/${id}/common?b=${nx[0]}` }, `Next: ${bandLabel(nx)} →`),
             h('a', { class: 'btn-ghost glass', href: `#/l/${id}/goals` }, 'Back to Goals')));
