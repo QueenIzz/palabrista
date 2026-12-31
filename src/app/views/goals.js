@@ -158,7 +158,7 @@ export function goalsView(app, { lang: id }) {
   }, g.done ? '✓' : '');
 
   // Your own goals
-  const goalText = input({ class: 'inp gadd-in', placeholder: 'Add a goal in your own words' });
+  const goalText = input({ class: 'inp gadd-in', placeholder: 'Add your own goal', 'aria-label': 'Add a goal in your own words' });
   const addOwn = (e) => {
     e?.preventDefault();
     if (!goalText.value.trim()) return goalText.focus();

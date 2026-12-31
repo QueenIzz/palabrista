@@ -1135,6 +1135,12 @@ textarea.dtext { overflow: hidden; height: auto; }
   .g-main, .g-side { display: contents; }
   .g-own { order: 1; } .g-level { order: 2; } .ev-card { order: 3; } .g-time { order: 4; } .g-capsule, .g-capsule-v2 { order: 5; }
   .g-head-btns { display: none; }
+  /* Own goals: the circle and × sit on the first line of a long goal, and "+" lines up under the circles. */
+  .g-own .grow-row { align-items: flex-start; }
+  .g-own .grow-row > .grow { line-height: 22px; }
+  .g-own .gx { flex: none; width: 44px; height: 44px; margin: -11px -14px -11px -12px; display: inline-flex; align-items: center; justify-content: center; }
+  .g-own .gadd { gap: 12px; padding-left: 13px; }
+  .g-own .gadd > span { flex: none; width: 22px; text-align: center; }
   .ev-num { font-size: 44px; }
   .lvl-row { grid-template-columns: 1fr auto; row-gap: 6px; }
   .lvl-row .progress { grid-column: 1 / -1; }

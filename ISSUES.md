@@ -9,6 +9,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [x] **Search closed the phone's keyboard on every letter** (Words): the redraw replaced the box being
   typed in. It now stays put (`keepSearchBox`).
 - [x] **"More tenses" ran off the phone's screen and had no clear way to close**: tables fit, and "Fewer tenses" closes it.
+- [x] **Your own goals lined up on a phone** (sw v104): circles and × sit on a goal's first line, and the add box matches the rows.
 
 ## Decided with Isabel (2026-12-16)
 - Review tick: done once every card due at the start of the day is reviewed; it stays ticked.
