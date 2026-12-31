@@ -446,14 +446,24 @@ function phoneList(app, l, list, known, lem, month, query, nav) {
     if (last?.k === monthKey(d)) last.n++;
     else earlier.push({ k: monthKey(d), d, n: 1 });
   }
+  // Today's prompt can be swapped here too; the writer opens with the one showing.
+  const draft = readDraftPrompt(id);
+  const promptEl = h('h2', { class: 'dprompt' }, mine ? mine.prompt || freeTitle(l) : draft ? draft.prompt || freeTitle(l) : promptFor(l, 0, store));
+  const another = () => {
+    const offset = (readDraftPrompt(id)?.offset || 0) + 1;
+    const next = promptFor(l, offset, store);
+    saveDraftPrompt(id, next, offset);
+    promptEl.textContent = next;
+  };
   const thisMonth = list.filter((e) => monthKey(new Date(e.createdAt)) === monthKey(now)).length;
   return {
     el: screen({
       kicker: [h('b', null, plural(thisMonth, 'entry', 'entries')), ` in ${now.toLocaleDateString(undefined, { month: 'long' })}`], title: 'Diario',
       body: [strip,
         h('section', { class: 'card pad stack dtoday' },
-          h('span', { class: 'eyebrow' }, mine ? 'Today' : "Today's prompt"),
-          h('h2', { class: 'dprompt' }, mine ? mine.prompt || freeTitle(l) : (() => { const d = readDraftPrompt(id); return d ? d.prompt || freeTitle(l) : promptFor(l, 0, store); })()),
+          h('div', { class: 'row between' }, h('span', { class: 'eyebrow' }, mine ? 'Today' : "Today's prompt"),
+            !mine && h('button', { type: 'button', class: 'pill-btn', 'aria-label': 'Another prompt', onclick: another }, '↻ Another')),
+          promptEl,
           mine ? h('span', { class: 'small muted' }, `${wordCount(mine.text)} ${wordsWord(l)} so far`) : tryNow.length > 0 && h('span', { class: 'small muted' }, 'Try: ', tryNow.map((w) => w.lemma).join(' · ')),
           h('div', { class: 'row wrap', style: { gap: '8px' } },
             h('a', { class: 'btn-big grow', href: mine ? `#/l/${id}/diario/${mine.id}` : `#/l/${id}/diario/new`, onclick: () => mine && doneToday.add(mine.id) }, mine ? 'View today’s entry' : 'Start writing'),

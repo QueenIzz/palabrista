@@ -9,6 +9,7 @@ why it happens. Tick an item ([x]) when the fix is deployed.
 - [x] **Search closed the phone's keyboard on every letter** (Words): the redraw replaced the box being
   typed in. It now stays put (`keepSearchBox`).
 - [x] **"More tenses" ran off the phone's screen and had no clear way to close**: tables fit, and "Fewer tenses" closes it.
+- [x] **"↻ Another" on the phone's Diario screen** (v106): swaps today's prompt before she starts writing.
 - [x] **Your own goals lined up on a phone** (sw v104): circles and × sit on a goal's first line, and the add box matches the rows. The card is as wide as the others, however short the goals (v105).
 
 ## Decided with Isabel (2026-12-16)
