@@ -1269,7 +1269,8 @@ redesign" and "Common words on desktop: the whole flow" on the canvas)
   touch; on short screens the start-it-at bar scrolls into view and drops its small lines. Still
   to try on her iPhone.
 - Phone (approved): the card on a small stack (two cards peeking behind); no speaker, no stamps.
-  - Card foot: "Tap to see the meaning · swipe to sort".
+  - Card foot: "Tap to see the meaning · swipe to sort". **Replaced 2026-12-30:** the whole card
+    flips (tap, click or P, both ways) to a sky-tinted back with the meaning set big.
   - Under the card, close: two flat circles (no shadow) with arrows, ← I know it (grey) and
     → Practice (rose), Later as a small pill between them. Learn is renamed Practice.
   - Dragging moves only the card: it tilts and blushes rose toward Practice (grey toward I know

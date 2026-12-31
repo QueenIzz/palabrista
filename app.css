@@ -1444,12 +1444,27 @@ body.kb-open .pick-bar { display: none; }
 .cw-focus { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 16px; min-height: min(290px, 38dvh); border-radius: 22px; touch-action: pan-y; user-select: none; -webkit-user-select: none; transform-origin: 50% 130%; will-change: transform; }
 .cw-wordbox { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
 .cw-focus .cw-big { font-size: 56px; text-align: center; }
-.cw-peek2 { align-self: stretch; text-align: left; background: none; border: 0; padding: 8px 0 0; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+/* The whole card turns over: the word on the front, a big meaning on a soft sky back. */
+.cw-focus { --cw-face: #fff; cursor: pointer; }
+.cw-focus.is-flipped { --cw-face: var(--sky3); background: var(--cw-face); border-color: var(--sky2); }
+.cw-pick { cursor: grab; }
+.cw-def { width: 100%; margin: 0; font-family: var(--title); font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.025em; color: var(--ink); text-align: center; text-wrap: balance; }
+.cw-def.long { font-size: 26px; line-height: 1.2; }
+.cw-def.none { color: var(--slate); font-weight: 500; }
+.cw-foot { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 36px; }
+.is-flipped .cw-foot { justify-content: space-between; }
+.cw-cue { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.cw-cue .ic { flex: none; }
+.is-flipped .cw-cue, .is-flipped .cw-top .muted { color: var(--slate); }
+.cw-focus.flip-in { animation: cw-flip-in .32s var(--ease-out); }
+.cw-focus.flip-out { animation: cw-flip-out .32s var(--ease-out); }
+.cw-focus.flip-in, .cw-focus.flip-out { transform-origin: 50% 50%; }
+@keyframes cw-flip-in { from { transform: perspective(1100px) rotateY(-75deg) scale(.97); } 65% { transform: perspective(1100px) rotateY(5deg); } to { transform: perspective(1100px) rotateY(0); } }
+@keyframes cw-flip-out { from { transform: perspective(1100px) rotateY(75deg) scale(.97); } 65% { transform: perspective(1100px) rotateY(-5deg); } to { transform: perspective(1100px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .cw-focus.flip-in, .cw-focus.flip-out { animation: none; } }
 .cw-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cw-pill-phrase { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: var(--active-bg); border: 1px solid var(--active-bd); color: var(--active-ink); font-size: 12px; font-weight: 700; letter-spacing: .01em; }
-.cw-meaning-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; }
-.cw-meaning { margin: 0; font-size: 17px; text-align: center; }
-.cw-lookup { font-weight: 700; color: var(--slate); text-decoration: none; }
+.cw-lookup { padding: 8px 0; font-size: 14px; line-height: 20px; white-space: nowrap; font-weight: 700; color: var(--slate); text-decoration: none; }
 .cw-lookup:hover { text-decoration: underline; }
 .cw-util { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 2px; }
 .cw-util-btn { background: none; border: 0; padding: 6px 10px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: background .15s var(--ease-out), color .15s var(--ease-out), transform .14s var(--ease-spring); }
@@ -1482,8 +1497,10 @@ body.kb-open .pick-bar { display: none; }
 /* Common words on a desktop (G2): the same card in the middle column, the session trail on the right. */
 .cw-mid { display: flex; justify-content: center; min-height: 0; overflow: auto; padding: 4px 4px 20px; }
 .cw-mid .cw-phone { width: 100%; max-width: 440px; padding-bottom: 0; }
-.cw-mid .cw-focus { min-height: 330px; cursor: grab; }
+.cw-mid .cw-focus { min-height: 330px; }
 .cw-mid .cw-focus:active { cursor: grabbing; }
+.cw-mid .cw-def { font-size: 40px; }
+.cw-mid .cw-def.long { font-size: 30px; }
 .cw-mid .cw-focus .cw-big { font-size: 64px; }
 .cw-mid .cw-circles { padding: 0 34px; }
 .cw-kb { display: inline-block; min-width: 14px; padding: 0 5px; margin-left: 2px; border-radius: 6px; background: #F5F6F4; border: 1px solid #DDE3E4; font: 700 11px/1.5 inherit; color: #44555D; text-align: center; vertical-align: 1px; }

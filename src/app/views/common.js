@@ -35,7 +35,7 @@ export function commonView(app, { lang: id }, query) {
   const band = bands.find(([a]) => a === Number(query.b)) || bands[0];
   const sess = { known: [], learn: [], practice: [], later: [], use: [], hidden: [], lv: {}, start: null, undo: [], ...JSON.parse(sessionStorage.getItem(sessionKey(id)) || 'null') };
   const save = () => sessionStorage.setItem(sessionKey(id), JSON.stringify(sess));
-  const peeked = new Set();
+  const flipped = new Set(); // words whose card is showing its back (the meaning)
   const signs = !!l.signed;
   const label = (w) => (signs ? w.toUpperCase() : w);
 
@@ -250,6 +250,7 @@ export function commonView(app, { lang: id }, query) {
     const todo = rows.filter((r) => !r.c && !r.mine);
     const cur = todo[0];
     const m = cur ? meaningOf(cur.w, cur.lemma) : '';
+    const back = !!cur && flipped.has(cur.lemma);
     const big = wide();
     const kb = (k) => big && h('kbd', { class: 'cw-kb' }, k);
     const tally = !big && h('p', { class: 'cw-tally small' }, `${todo.length} left here · `, h('b', null, sess.known.length + sess.use.length), ' known · ', h('b', null, sess.practice.length + sess.learn.length), ' to practise · ', h('b', null, sess.later.length), ' later');
@@ -259,16 +260,23 @@ export function commonView(app, { lang: id }, query) {
     const card = asking ? pickCard(last.lemma, kb) : cur
       ? h('div', { class: 'cw-stack' },
         h('div', { class: 'cw-plate p2', 'aria-hidden': 'true' }), h('div', { class: 'cw-plate p1', 'aria-hidden': 'true' }),
-        h('section', { class: 'card cw-focus' },
+        h('section', {
+          class: `card cw-focus${back ? ' is-flipped' : ''}`, tabindex: '0', role: 'group',
+          'aria-label': back ? `${label(cur.w)}: ${m || 'no meaning yet'}. Enter flips back.` : `${label(cur.w)}. Enter shows the meaning.`,
+          onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !e.repeat) { e.preventDefault(); flipCard(); } },
+        },
           h('div', { class: 'cw-top' },
-            h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')}`),
+            h('span', { class: 'small muted' }, `#${cur.rank.toLocaleString('en-US')}`, back && [' · ', h('span', { lang: l.code }, label(cur.w))]),
             cur.isPhrase && h('span', { class: 'cw-pill-phrase' }, 'phrase')),
-          h('div', { class: 'cw-wordbox' }, fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code })),
-          peeked.has(cur.lemma)
-            ? h('div', { class: 'cw-meaning-wrap' },
-              h('p', { class: 'cw-meaning' }, m || h('i', { class: 'muted' }, 'No meaning yet')),
-              h('a', { class: 'cw-lookup small', href: lookupUrl(l, cur.w), target: '_blank', rel: 'noopener' }, 'Look it up ↗'))
-            : h('button', { class: 'cw-peek2', onclick: () => { feel.tap(store); peeked.add(cur.lemma); redraw(); } }, big ? ['Click or press ', h('kbd', { class: 'cw-kb' }, 'P'), ' to see the meaning · drag to sort'] : 'Tap to see the meaning · swipe to sort')))
+          h('div', { class: 'cw-wordbox' }, back
+            ? fitText(h('p', { class: `cw-def fit${m.length > 28 ? ' long' : ''}${m ? '' : ' none'}` }, m || 'No meaning yet'), { min: 0.72, lang: 'en' })
+            : fitText(h('h2', { class: 'cw-big fit' }, label(cur.w)), { lang: l.code })),
+          back
+            ? h('div', { class: 'cw-foot' },
+              h('a', { class: 'cw-lookup', href: lookupUrl(l, cur.w), target: '_blank', rel: 'noopener', draggable: 'false', onclick: (e) => e.stopPropagation() }, 'Look it up ↗'),
+              h('span', { class: 'cw-cue' }, icon('flip', 14), h('span', null, big ? 'Click card to flip back' : 'Tap card to flip back')))
+            : h('div', { class: 'cw-foot' },
+              h('span', { class: 'cw-cue' }, icon('flip', 14), h('span', null, big ? ['Click card or press ', kb('P'), ' to flip · drag to sort'] : 'Tap card to flip · swipe to sort')))))
       : (() => {
         if (sess.undo.length > 0 && lastSort) feel.complete(store);
         const nx = bands[bands.indexOf(band) + 1];
@@ -305,9 +313,10 @@ export function commonView(app, { lang: id }, query) {
       !big && sess.learn.length > 0 && h('div', { class: 'cw-pbar glass' }, h('span', null, h('b', null, `${sess.learn.length} to learn`)), h('button', { class: 'btn-link', onclick: () => makeCards(false) }, h('b', null, 'Start practising →'))));
     wireSwipe();
     // Keep the choices (or the Undo line) clear of the tab bar on short phones.
-    if (after || asking) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose, .cw-pick')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
+    if ((after || asking) && !justFlipped) requestAnimationFrame(() => phoneEl.querySelector('.cw-choose, .cw-pick')?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }));
     const el = phoneEl.querySelector('.cw-focus');
-    if (el && flyBack && !still) {
+    if (el && justFlipped) el.classList.add(back ? 'flip-in' : 'flip-out');
+    else if (el && flyBack && !still) {
       el.style.transition = 'none';
       el.style.transform = `translateX(${flyBack * innerWidth}px) rotate(${flyBack * 14}deg)`;
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .35s cubic-bezier(.3, 1.3, .5, 1)'; el.style.transform = ''; }));
@@ -317,8 +326,21 @@ export function commonView(app, { lang: id }, query) {
       el.classList.add('wiggle');
     } else if (el && !still && lastSort) el.parentElement.classList.add('rise');
     flyBack = null;
+    justFlipped = false;
   };
   let flyBack = null;
+  let justFlipped = false;
+  // Turn the top card over: the word on the front, its meaning on the back.
+  function flipCard() {
+    const cur = rows.find((r) => !r.c && !r.mine);
+    if (!cur || flinging || choosing) return;
+    const keepFocus = phoneEl.querySelector('.cw-focus')?.matches(':focus-visible');
+    if (!flipped.delete(cur.lemma)) flipped.add(cur.lemma);
+    feel.flip(store);
+    justFlipped = true;
+    drawPhone();
+    if (keepFocus) phoneEl.querySelector('.cw-focus')?.focus({ preventScroll: true });
+  }
   let finishPick = null; // saves a pick whose card is still flying off (leaving the page runs it too)
   let gone = false;
   let choosing = null; // the word whose "Where should it start?" card is up
@@ -381,6 +403,7 @@ export function commonView(app, { lang: id }, query) {
     const w = card && rows.find((r) => !r.c && !r.mine)?.w;
     if (!card || !w) return;
     flinging = true;
+    card.classList.remove('wiggle', 'flip-in', 'flip-out');
     if (!dir) feel.flip(store);
     else feel.grade(store, kind === 'known' ? 4 : 3, sess.undo.length);
     const done = () => { flinging = false; flingTimer = null; lastSort = { lemma: lem(w), kind, dir }; choosing = kind === 'practice' ? lastSort.lemma : null; act(w, kind); };
@@ -404,26 +427,29 @@ export function commonView(app, { lang: id }, query) {
     const know = phoneEl.querySelector('.cw-cbtn.know'), prac = phoneEl.querySelector('.cw-cbtn.prac');
     const plate = phoneEl.querySelector('.cw-plate.p1');
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, mode = null; // mode: null (undecided) | 'x' (swiping) | 'y' (scrolling)
+    let didDrag = false; // this press moved, so the click that follows it isn't a tap
+    let down = false; // a mouse or pen press that began on the card (not on a button)
     const set = () => {
       card.style.transform = `translateX(${dx}px) rotate(${still ? 0 : dx / 22}deg)`;
       const k = Math.min(1, Math.abs(dx) / (card.offsetWidth / 3));
-      // White blends into rose (Practice) or grey (I know it): opaque all the way, so nothing shows
-      // through; a soft glow of the same colour grows under it, and the next card rises behind.
-      const mix = (c) => `rgb(${c.map((v) => Math.round(255 + (v - 255) * k)).join(', ')})`;
-      card.style.background = dx > 0 ? `linear-gradient(90deg, #fff 30%, ${mix([248, 208, 200])})` : dx < 0 ? `linear-gradient(270deg, #fff 30%, ${mix([222, 229, 231])})` : '';
+      // The face's own colour blends into rose (Practice) or grey (I know it): opaque all the way, so
+      // nothing shows through; a soft glow of the same colour grows under it, and the next card rises behind.
+      const mix = (c) => `color-mix(in srgb, rgb(${c.join(', ')}) ${Math.round(k * 100)}%, var(--cw-face))`;
+      card.style.background = dx > 0 ? `linear-gradient(90deg, var(--cw-face) 30%, ${mix([248, 208, 200])})` : dx < 0 ? `linear-gradient(270deg, var(--cw-face) 30%, ${mix([222, 229, 231])})` : '';
       card.style.boxShadow = dx ? `0 ${10 + 14 * k}px ${24 + 22 * k}px ${dx > 0 ? `rgba(227, 125, 114, ${0.12 + 0.2 * k})` : `rgba(30, 80, 96, ${0.12 + 0.12 * k})`}` : '';
       if (plate) plate.style.transform = dx ? `translateY(${8 - 6 * k}px) scale(${0.96 + 0.03 * k})` : '';
       if (plate) plate.style.opacity = dx ? String(0.75 + 0.25 * k) : '';
       prac?.classList.toggle('hot', dx > 0 && k > 0.5);
       know?.classList.toggle('hot', dx < 0 && k > 0.5);
     };
-    const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; card.style.transition = 'none'; card.classList.remove('wiggle'); };
+    const start = (x, y) => { x0 = x; y0 = y; t0 = performance.now(); dx = 0; mode = null; didDrag = false; card.style.transition = 'none'; card.classList.remove('wiggle', 'flip-in', 'flip-out'); };
     const move = (x, y, e) => {
       if (mode === 'y') return;
       const mx = x - x0, my = y - y0;
       if (!mode) {
         if (Math.hypot(mx, my) < 10) return;
         mode = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+        didDrag = true;
         if (mode === 'y') return;
       }
       e.cancelable && e.preventDefault();
@@ -443,17 +469,31 @@ export function commonView(app, { lang: id }, query) {
     card.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
     card.addEventListener('touchend', end);
     card.addEventListener('touchcancel', end);
-    card.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.target.closest('button')) return; start(e.clientX, e.clientY); card.setPointerCapture(e.pointerId); });
-    card.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && e.buttons) move(e.clientX, e.clientY, e); });
-    card.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(); });
+    // A captured press sends its click to the card, so one that began on a link waits for a real drag.
+    card.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.target.closest('button')) return;
+      down = true;
+      start(e.clientX, e.clientY);
+      if (!e.target.closest('a')) card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!down || e.pointerType === 'touch' || !e.buttons) return;
+      move(e.clientX, e.clientY, e);
+      if (mode === 'x' && !card.hasPointerCapture(e.pointerId)) card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch' && down) { down = false; end(); } });
+    // A clean tap or click anywhere on a word card turns it over. Only `click`, which touch sends
+    // too, so a tap never flips twice.
+    if (!asking) card.addEventListener('click', (e) => { if (!didDrag && !e.target.closest('a, button')) flipCard(); });
   }
 
   const redraw = () => { if (gone) return; drawPhone(); if (wide()) drawSides(); };
 
   // Keys (desktop): K or ← I know it, L or → Practice, Space later; on the card after Practice,
-  // 1 / 2 / 3 start it at Seen, Recognize, Recall (L or → again: Seen); P peek, Z undo.
+  // 1 / 2 / 3 start it at Seen, Recognize, Recall (L or → again: Seen); P flips the card, Z undo.
+  // Space does nothing on a link, so it still means Later with the card's "Look it up" focused.
   const onKey = (e) => {
-    if (!wide() || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement?.tagName || '') && e.key === ' ' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
+    if (!wide() || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement?.tagName || '') && !document.activeElement.closest('.cw-lookup') && e.key === ' ' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet-wrap')) return;
     const k = e.key.toLowerCase();
     const cur = rows.find((r) => !r.c && !r.mine);
     const last = sess.undo.at(-1);
@@ -468,7 +508,7 @@ export function commonView(app, { lang: id }, query) {
     if (k === 'k' || k === 'arrowleft') { e.preventDefault(); fling(-1, 'known'); }
     else if (k === 'l' || k === 'arrowright') { e.preventDefault(); fling(1, 'practice'); }
     else if (k === ' ') { e.preventDefault(); fling(0, 'later'); }
-    else if (k === 'p') { feel.tap(store); peeked.add(cur.lemma); redraw(); }
+    else if (k === 'p') { e.preventDefault(); if (!e.repeat) flipCard(); }
   };
   addEventListener('keydown', onKey);
 
